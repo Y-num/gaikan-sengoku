@@ -1,0 +1,47 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { getSprite } from '../render/sprite';
+import type { Badge, DiceInfo, Tag } from '../core/types';
+import { OUTCOME_LABEL, STAT_LABEL } from '../core/dice';
+import { tagDesc, tagTone } from '../data/tags';
+
+export function PixelSprite({ id, size = 44, dim = false }: { id: string; size?: number; dim?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const sp = getSprite(id); const k = Math.max(2, Math.ceil((size * Math.min(3, devicePixelRatio || 1)) / 26));
+    c.width = 26 * k; c.height = 26 * k;
+    const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+    g.drawImage(sp.canvas, Math.floor((26 - sp.w) / 2) * k, (26 - sp.h) * k, sp.w * k, sp.h * k);
+  }, [id, size]);
+  return <canvas ref={ref} className="sprite" style={{ width: size, height: size, opacity: dim ? 0.45 : 1 }} aria-hidden />;
+}
+
+export const Badges = ({ list }: { list?: Badge[] }) => (list?.length ? <div className="badges">{list.map((b, i) => <span key={i} className={`badge ${b.tone}`} style={{ animationDelay: `${Math.min(i, 10) * 45}ms` }}>{b.text}</span>)}</div> : null);
+
+export const Tags = ({ tags }: { tags: Tag[] }) => <>{tags.map((t) => <span key={t.name} className={`badge ${tagTone(t.name)}`} title={tagDesc(t.name)}>{t.name}{t.ttl > 0 ? <small>{t.ttl}</small> : null}</span>)}</>;
+
+const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+export const Die = ({ n, className = '' }: { n: number; className?: string }) => (
+  <span className={`die ${className}`} role="img" aria-label={`${n}`}>{Array.from({ length: 9 }, (_, i) => <i key={i} className={PIPS[n]!.includes(i) ? (n === 1 ? 'on one' : 'on') : ''} />)}</span>
+);
+
+export const DiceLine = ({ d }: { d: DiceInfo }) => (
+  <div className={`diceline ${d.outcome}`}>
+    <Die n={d.d1} className="mini" /><Die n={d.d2} className="mini" />
+    <span>{d.actor}・{STAT_LABEL[d.stat]} <b>{d.total}</b> / {d.dc}</span>
+    <em>{OUTCOME_LABEL[d.outcome]}</em>
+  </div>
+);
+
+export const Meter = ({ v, max = 100, tone, label }: { v: number; max?: number; tone: string; label: string }) => (
+  <div className="meter"><span>{label}</span><div className="bar"><div className={tone} style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} /></div><b>{Math.round(v)}{max !== 100 ? `/${max}` : ''}</b></div>
+);
+
+export const Sheet = ({ title, children, onClose, tone = '' }: { title: ReactNode; children: ReactNode; onClose?: () => void; tone?: string }) => (
+  <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
+    <div className={`sheet ${tone}`} role="dialog" aria-modal="true">
+      <header><h2>{title}</h2>{onClose && <button className="x" onClick={onClose} aria-label="閉じる">✕</button>}</header>
+      <div className="sheet-body">{children}</div>
+    </div>
+  </div>
+);
