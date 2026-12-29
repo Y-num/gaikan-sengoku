@@ -39,8 +39,8 @@ export function createAIGM(settings: () => LLMSettings, onFallback: (reason: str
           notes: [text(r.reason, 30), ...local.notes.filter((n) => n.startsWith('具体策') || (!!local.usedItem && n.startsWith(local.usedItem)))].filter((x): x is string => !!x),
           actorId: actor?.status === 'ally' ? actor.id : local.actorId,
           baseId: resolveBase(r.baseId) ?? local.baseId,
-          charId: ctx.charId ?? (char && char.status !== 'ally' ? char.id : null),
-          factionId: resolveFaction(r.factionId) ?? local.factionId,
+          charId: ctx.charId ?? (char && char.id !== 'noa' ? char.id : local.charId),
+          factionId: resolveFaction(r.factionId, ctx.state) ?? local.factionId,
           reason: text(r.label, 16) ?? local.reason,
         };
         return j;

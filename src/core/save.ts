@@ -1,5 +1,5 @@
-import type { GameState } from './types';
-import { SAVE_VERSION, newGame, normalizeFormation } from './state';
+import type { FactionState, GameState, Stance } from './types';
+import { SAVE_VERSION, newGame, normalizeFormation, syncFactionCache } from './state';
 
 const KEY = 'gaikan.save';
 
@@ -25,6 +25,24 @@ export function reviveState(raw: unknown): GameState | null {
   // 雛形にない可変データ（null 許容・追加キャラ・フラグ）は個別に引き継ぐ
   const charTpl = tpl.chars.noa!;
   for (const [id, c] of Object.entries(raw.chars)) if (/^x\d+$/.test(id)) s.chars[id] = conform({ ...charTpl, id }, c) as GameState['chars'][string];
+  if (isObj(raw.factions)) {
+    const fTpl: FactionState = { id: '', relation: 0, stance: 'neutral', stanceTtl: -1, alive: true };
+    const stances: Stance[] = ['war', 'neutral', 'truce', 'alliance', 'vassal'];
+    for (const [id, rf] of Object.entries(raw.factions)) {
+      if (!isObj(rf)) continue;
+      if (!Object.hasOwn(s.factions, id) && /^ind\d+$/.test(id)) {
+        s.factions[id] = {
+          ...(conform({ ...fTpl, id }, rf) as FactionState),
+          id,
+          stance: stances.includes(rf.stance as Stance) ? (rf.stance as Stance) : 'neutral',
+        };
+      }
+      const dst = s.factions[id];
+      if (!dst) continue;
+      for (const k of ['name', 'short', 'color', 'dark', 'capital', 'desc'] as const) if (typeof rf[k] === 'string') dst[k] = rf[k];
+      if (typeof rf.aggression === 'number' && Number.isFinite(rf.aggression)) dst.aggression = rf.aggression;
+    }
+  }
   for (const id of Object.keys(s.chars)) {
     const src = raw.chars[id];
     s.chars[id]!.baseId = isObj(src) && typeof src.baseId === 'string' && Object.hasOwn(s.bases, src.baseId) ? src.baseId : null;
@@ -36,10 +54,15 @@ export function reviveState(raw: unknown): GameState | null {
   s.pendingAttack = isObj(raw.pendingAttack) && Object.hasOwn(s.bases, String(raw.pendingAttack.baseId)) && Object.hasOwn(s.factions, String(raw.pendingAttack.faction)) ? raw.pendingAttack as unknown as GameState['pendingAttack'] : null;
   s.battle = isObj(raw.battle) && Array.isArray(raw.battle.units) && Array.isArray(raw.battle.order) ? raw.battle as unknown as GameState['battle'] : null;
   s.ending = typeof raw.ending === 'string' ? raw.ending : null;
+  s.customEnding = isObj(raw.customEnding) && typeof raw.customEnding.title === 'string' && typeof raw.customEnding.text === 'string'
+    ? { title: raw.customEnding.title, text: raw.customEnding.text, win: !!raw.customEnding.win }
+    : null;
+  s.suzerain = typeof raw.suzerain === 'string' && Object.hasOwn(s.factions, raw.suzerain) && raw.suzerain !== 'wolf' ? raw.suzerain : null;
   const objs = <T,>(a: T[]) => a.filter((x) => isObj(x));
   s.log = objs(s.log).filter((l) => typeof l.text === 'string'); s.items = objs(s.items); s.battleMods = objs(s.battleMods); s.suggestions = objs(s.suggestions);
   s.memory.recent = objs(s.memory.recent);
   normalizeFormation(s);
+  syncFactionCache(s);
   return s;
 }
 const tagsOf = (t: unknown[]) => t.filter((x): x is { name: string; ttl: number } => isObj(x) && typeof x.name === 'string' && typeof x.ttl === 'number');

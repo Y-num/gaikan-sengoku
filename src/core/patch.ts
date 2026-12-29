@@ -11,7 +11,7 @@ import { CLASSES } from '../data/classes';
 import type { Badge, BattleModifier, CharState, ClassId, GameState, ItemKind, ModType, RepKey, Stance, StatKey } from './types';
 import { clamp } from './rng';
 import {
-  PLAYER, addItem, addTag, basesOf, baseName, factionName, joinAlly, normalizeFormation, refreshFactions, removeItem, removeTag,
+  PLAYER, addItem, addTag, allies, basesOf, baseName, factionName, isReachable, joinAlly, normalizeFormation, refreshFactions, removeItem, removeTag, spawnFaction, syncFactionCache,
 } from './state';
 import { REP_LABEL, addRep, refreshTitle } from './reputation';
 import { STAT_LABEL } from './dice';
@@ -42,10 +42,14 @@ export function resolveBase(v: unknown): string | null {
   if (!s) return null;
   return BASES.find((b) => b.id === s || b.name === s || b.aliases.includes(s))?.id ?? null;
 }
-export function resolveFaction(v: unknown): string | null {
+export function resolveFaction(v: unknown, state?: GameState): string | null {
   const s = str(v, 30);
   if (!s) return null;
   if (s === 'player' || s === 'プレイヤー') return PLAYER;
+  if (state) {
+    const dyn = Object.values(state.factions).find((f) => f.id === s || f.name === s || f.short === s);
+    if (dyn) return dyn.id;
+  }
   return FACTIONS.find((f) => f.id === s || f.name === s || f.short === s || f.aliases.includes(s))?.id ?? null;
 }
 export function resolveChar(state: GameState, v: unknown): CharState | null {
@@ -137,15 +141,15 @@ export function applyStatePatch(prev: GameState, input: unknown): PatchResult {
       const id = resolveBase(b.id);
       if (!id) { rejected.push('bases.id'); continue; }
       const base = s.bases[id]!;
-      const owner = b.owner === undefined ? null : resolveFaction(b.owner);
+      const owner = b.owner === undefined ? null : resolveFaction(b.owner, s);
       if (owner && owner !== base.owner) {
-        // 1手で動く拠点は1つまで。最後の自拠点は奪えない
+        // 1手で動く拠点は1つまで。最後の自拠点は通常の bases パッチでは奪えない
         const lastOwn = base.owner === PLAYER && basesOf(s, PLAYER).length <= 1;
         if (flips >= 1 || lastOwn || !s.factions[owner]!.alive) rejected.push('bases.owner');
         else {
           flips++;
           transferBase(s, id, owner);
-          badge(`${baseName(id)}→${factionName(owner)}`, owner === PLAYER ? 'good' : 'bad');
+          badge(`${baseName(id)}→${factionName(owner, s)}`, owner === PLAYER ? 'good' : 'bad');
         }
       }
       const g = num(b.garrison, -160, 160);
@@ -210,7 +214,7 @@ export function applyStatePatch(prev: GameState, input: unknown): PatchResult {
       const status = oneOf(c.status, ['ally', 'enemy', 'captive', 'free', 'dead'] as const);
       if (status && status !== ch.status) {
         if (isPlayer) rejected.push('chars.status');
-        else changeStatus(s, ch, status, resolveFaction(c.faction), badge);
+        else changeStatus(s, ch, status, resolveFaction(c.faction, s), badge);
       }
     }
   });
@@ -240,7 +244,7 @@ export function applyStatePatch(prev: GameState, input: unknown): PatchResult {
   section('factions', () => {
     for (const raw of list(p.factions, 5)) {
       const f = rec(raw);
-      const id = resolveFaction(f.id);
+      const id = resolveFaction(f.id, s);
       if (!id || id === PLAYER) { rejected.push('factions.id'); continue; }
       const fs = s.factions[id]!;
       if (!fs.alive) continue;
@@ -248,14 +252,228 @@ export function applyStatePatch(prev: GameState, input: unknown): PatchResult {
       if (d !== null) {
         const before = fs.relation;
         fs.relation = clamp(before + d, -100, 100);
-        if (fs.relation !== before) badge(`${factionName(id)} 友好${signed(fs.relation - before)}`, d > 0 ? 'good' : 'bad');
+        if (fs.relation !== before) badge(`${factionName(id, s)} 友好${signed(fs.relation - before)}`, d > 0 ? 'good' : 'bad');
       }
       const st = oneOf(f.stance, STANCES);
       if (st && st !== fs.stance) {
         // 総大将と多数の拠点を抱える勢力がひと言で従属することはない
         if (st === 'vassal' && basesOf(s, id).length > 1 && fs.relation < 60) { rejected.push('factions.stance'); continue; }
         setStance(s, id, st);
-        badge(`${factionName(id)} ${{ war: '開戦', neutral: '中立化', truce: '停戦', alliance: '同盟', vassal: '従属' }[st]}`, st === 'war' ? 'bad' : 'good');
+        if (st === 'war' && s.suzerain === id) { s.suzerain = null; badge('臣従破棄・独立！', 'info'); }
+        badge(`${factionName(id, s)} ${{ war: '開戦', neutral: '中立化', truce: '停戦', alliance: '同盟', vassal: '従属' }[st]}`, st === 'war' ? 'bad' : 'good');
+      }
+    }
+  });
+
+  section('politics', () => {
+    // 勢力名の改称
+    if (isRec(p.renameFaction)) {
+      const rf = p.renameFaction;
+      const fid = rf.id ? resolveFaction(rf.id, s) : PLAYER;
+      const name = str(rf.name, 14);
+      if (fid && s.factions[fid] && name) {
+        s.factions[fid]!.name = name;
+        s.factions[fid]!.short = str(rf.short, 4) ?? ([...name.replace(/(衆|軍|党|国|家|団|帝国|商会|教国)$/, '')].slice(0, 3).join('') || [...name].slice(0, 2).join(''));
+        syncFactionCache(s);
+        badge(`勢力名「${name}」`, 'info');
+      }
+    }
+
+    // 宗主国への臣従・または臣従からの独立
+    if (p.suzerain !== undefined) {
+      if (p.suzerain === null || p.suzerain === '' || p.suzerain === 'none') {
+        if (s.suzerain) {
+          const old = s.suzerain;
+          s.suzerain = null;
+          if (s.factions[old]?.alive) {
+            setStance(s, old, 'war');
+            s.factions[old]!.relation = clamp(s.factions[old]!.relation - 35, -100, 100);
+          }
+          badge(`${factionName(old, s)}から独立！`, 'good');
+        }
+      } else {
+        const master = resolveFaction(p.suzerain, s);
+        if (master && master !== PLAYER && s.factions[master]?.alive) {
+          s.suzerain = master;
+          setStance(s, master, 'truce');
+          s.factions[master]!.stanceTtl = -1;
+          if (s.pendingAttack?.faction === master) s.pendingAttack = null;
+          badge(`${factionName(master, s)}に臣従`, 'dark');
+        } else rejected.push('suzerain');
+      }
+    }
+
+    // 他拠点・武将の分離独立（新勢力の誕生）
+    for (const raw of list(p.newFactions, 2)) {
+      const nf = rec(raw);
+      const baseId = resolveBase(nf.baseId);
+      if (!baseId) { rejected.push('newFactions.baseId'); continue; }
+      const base = s.bases[baseId]!;
+      if (base.owner === PLAYER && basesOf(s, PLAYER).length <= 1) { rejected.push('newFactions.lastOwn'); continue; }
+      const leader = nf.leaderId ? resolveChar(s, nf.leaderId) : null;
+      const leaderId = leader && leader.id !== 'noa' && leader.status !== 'dead' ? leader.id : null;
+      const name = str(nf.name, 14) ?? (leaderId ? `${s.chars[leaderId]!.name}独立軍` : `${baseName(baseId)}自治領`);
+      const stance = oneOf(nf.stance, STANCES) ?? 'neutral';
+      const rel = num(nf.relation, -100, 100) ?? 15;
+      const oldOwner = base.owner;
+      const fid = spawnFaction(s, {
+        name,
+        short: str(nf.short, 4) ?? undefined,
+        baseId,
+        leaderId,
+        stance,
+        relation: rel,
+        color: str(nf.color, 9) ?? undefined,
+        dark: str(nf.dark, 9) ?? undefined,
+      });
+      transferBase(s, baseId, fid);
+      if (leaderId) {
+        s.chars[leaderId]!.status = 'enemy';
+        s.chars[leaderId]!.faction = fid;
+        s.chars[leaderId]!.baseId = baseId;
+        s.chars[leaderId]!.lord = true;
+      }
+      s.bases[baseId]!.garrison = Math.max(90, s.bases[baseId]!.garrison);
+      badge(`《${name}》が${baseName(baseId)}で独立！`, oldOwner === PLAYER ? 'info' : 'good');
+    }
+
+    // プレイヤー自身の独立（従属からの反旗、または現勢力を旧家に残して単身/少数で新勢力旗揚げ）
+    if (isRec(p.playerIndependence)) {
+      const pi = p.playerIndependence;
+      const customName = str(pi.newName, 14);
+      if (s.suzerain) {
+        const old = s.suzerain;
+        s.suzerain = null;
+        if (customName) {
+          s.factions[PLAYER]!.name = customName;
+          s.factions[PLAYER]!.short = [...customName.replace(/(衆|軍|党|国|家|団)$/, '')].slice(0, 3).join('') || [...customName].slice(0, 2).join('');
+        }
+        if (s.factions[old]?.alive) {
+          setStance(s, old, 'war');
+          s.factions[old]!.relation = clamp(s.factions[old]!.relation - 35, -100, 100);
+        }
+        syncFactionCache(s);
+        badge(`${factionName(old, s)}から独立！`, 'good');
+      } else {
+        const myBases = basesOf(s, PLAYER);
+        const curName = factionName(PLAYER, s);
+        const oldName = curName.startsWith('旧') ? `${curName}本家` : `旧${curName}`;
+        const newName = customName && customName !== curName ? customName : curName === '灰狼衆' ? '孤狼衆' : `新${curName.replace(/^新/, '')}`;
+        const retainers = allies(s).filter((c) => c.id !== 'noa');
+        const keep = pi.keepAllyId ? resolveChar(s, pi.keepAllyId) : null;
+        const stayWithOld = retainers.filter((c) => !keep || c.id !== keep.id);
+        const oldLeader = [...stayWithOld].sort((a, b) => b.loyalty - a.loyalty)[0] ?? null;
+
+        let newBaseId: string;
+        let oldHomeId: string;
+        if (myBases.length >= 2) {
+          const req = pi.targetBaseId ? resolveBase(pi.targetBaseId) : null;
+          newBaseId = req && s.bases[req]!.owner === PLAYER ? req : myBases[myBases.length - 1]!.id;
+          oldHomeId = myBases.find((b) => b.id !== newBaseId)!.id;
+        } else {
+          oldHomeId = myBases[0]?.id ?? 'fort';
+          const req = pi.targetBaseId ? resolveBase(pi.targetBaseId) : null;
+          const reach = Object.values(s.bases).filter((b) => b.owner !== PLAYER && isReachable(s, b.id));
+          const weakestBase = [...(reach.length ? reach : Object.values(s.bases).filter((b) => b.owner !== PLAYER))]
+            .sort((a, b) => a.garrison - b.garrison)[0];
+          newBaseId = (req && req !== oldHomeId ? req : weakestBase?.id) ?? 'ferry';
+          const prevOwner = s.bases[newBaseId]!.owner;
+          if (prevOwner !== PLAYER && s.factions[prevOwner]?.alive) {
+            setStance(s, prevOwner, 'war');
+            s.factions[prevOwner]!.relation = clamp(s.factions[prevOwner]!.relation - 25, -100, 100);
+          }
+          transferBase(s, newBaseId, PLAYER);
+          s.bases[newBaseId]!.garrison = 75;
+        }
+
+        // 旧本家を別勢力として分離する
+        const oldColor = s.factions[PLAYER]!.color ?? '#9fb4c8';
+        const oldDark = s.factions[PLAYER]!.dark ?? '#4a5b70';
+        const oldFid = spawnFaction(s, {
+          name: oldName,
+          short: oldName.slice(0, 3),
+          baseId: oldHomeId,
+          leaderId: oldLeader?.id ?? null,
+          stance: 'neutral',
+          relation: -10,
+          color: oldColor,
+          dark: oldDark,
+          desc: `${s.chars.noa!.name}が飛び出した後に残された旧本家。`,
+        });
+        for (const b of myBases) {
+          if (b.id !== newBaseId) {
+            transferBase(s, b.id, oldFid);
+            s.bases[b.id]!.garrison = Math.max(95, s.bases[b.id]!.garrison);
+          }
+        }
+        for (const c of stayWithOld) {
+          c.status = 'enemy';
+          c.faction = oldFid;
+          c.baseId = oldHomeId;
+          c.lord = c.id === oldLeader?.id;
+          c.loyalty = 80;
+          s.formation = s.formation.map((x) => (x === c.id ? null : x));
+        }
+
+        // プレイヤー勢力を新旗色で刷新
+        const bannerPool: [string, string][] = [['#e25b45', '#782318'], ['#3ea8d8', '#1c4d6b'], ['#d99b26', '#6e4a0c'], ['#b86ee0', '#532673']];
+        const [nc, nd] = bannerPool[(s.flags.indSeq ?? 1) % bannerPool.length]!;
+        s.factions[PLAYER]!.name = newName;
+        s.factions[PLAYER]!.short = [...newName.replace(/(衆|軍|党|国|家|団)$/, '')].slice(0, 3).join('') || [...newName].slice(0, 2).join('');
+        s.factions[PLAYER]!.color = nc;
+        s.factions[PLAYER]!.dark = nd;
+        s.factions[PLAYER]!.capital = newBaseId;
+        s.chars.noa!.baseId = newBaseId;
+        if (keep && keep.status === 'ally') keep.baseId = newBaseId;
+        s.gold = Math.max(80, Math.round(s.gold * 0.6));
+        s.food = Math.max(70, Math.round(s.food * 0.65));
+        s.troops = Math.max(40, Math.round(s.troops * 0.5));
+        s.title = '独立不羈の狼';
+        s.titleLocked = 5;
+        syncFactionCache(s);
+        badge(`《${newName}》として${baseName(newBaseId)}で独立！`, 'good');
+        badge(`《${oldName}》と袂を分かった`, 'info');
+      }
+    }
+
+    // 自拠点の割譲・放棄
+    if (isRec(p.cedeBase)) {
+      const cb = p.cedeBase;
+      const baseId = resolveBase(cb.id);
+      if (baseId && s.bases[baseId]!.owner === PLAYER) {
+        const myCount = basesOf(s, PLAYER).length;
+        if (myCount <= 1 && !cb.allowLast) rejected.push('cedeBase.last');
+        else {
+          let to = cb.to ? resolveFaction(cb.to, s) : null;
+          if (!to || to === PLAYER || !s.factions[to]?.alive) {
+            to = spawnFaction(s, { name: `${baseName(baseId)}自由市`, short: baseName(baseId).slice(0, 2), baseId, stance: 'neutral', relation: 10 });
+          }
+          transferBase(s, baseId, to);
+          s.bases[baseId]!.garrison = Math.max(90, s.bases[baseId]!.garrison);
+          badge(`${baseName(baseId)}を${factionName(to, s)}へ明け渡した`, 'bad');
+        }
+      }
+    }
+
+    // 家督譲渡・引退・解散
+    if (isRec(p.retire)) {
+      const rt = p.retire;
+      const succ = rt.successorId ? resolveChar(s, rt.successorId) : null;
+      if (succ && succ.status === 'ally' && succ.id !== 'noa') {
+        succ.lord = true;
+        s.chars.noa!.epithet = '隠居した前当主';
+        succ.epithet = `${factionName(PLAYER, s)}の新当主`;
+        s.title = `${succ.name}政権`;
+        s.titleLocked = 8;
+        badge(`${succ.name}に家督を譲った`, 'info');
+      } else {
+        s.ending = 'retired';
+        s.customEnding = {
+          title: str(rt.title, 20) ?? '野に還る狼',
+          text: str(rt.text, 260) ?? '冠も、領地も、血塗られた玉座もくれてやった。朝霧の街道を、ただ一人の旅人が歩いていく。冥州の誰よりも軽い足取りで。',
+          win: false,
+        };
+        badge('野に下った', 'info');
       }
     }
   });

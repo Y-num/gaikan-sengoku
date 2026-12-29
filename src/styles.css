@@ -1,6 +1,6 @@
 :root {
-  --ink: #14111c; --ink2: #1d1828; --ink3: #2a2338; --line: #3d3350; --ash: #d9d2e0; --dim: #9a90a8;
-  --gold: #e9b44c; --blood: #d8485a; --jade: #6fcf9c; --sky: #8fc1ee; --violet: #b795ea;
+  --ink: #120e1a; --ink2: #1b1526; --ink3: #281f36; --line: #46385c; --ash: #ece4f0; --dim: #a498b4;
+  --gold: #f2be4c; --blood: #e03c4e; --jade: #64d49c; --sky: #8fc4f2; --violet: #be98f0;
   --dot: "DotGothic16", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", monospace;
   --book: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
   color-scheme: dark;
@@ -16,6 +16,11 @@ h1, h2, h3, h4, p, ul, dl, dd, figure { margin: 0; padding: 0; }
 ul { list-style: none; }
 small { font-size: 11px; }
 canvas { display: block; image-rendering: pixelated; }
+.portrait { position: relative; display: inline-block; flex: none; background: #120c1a; border: 1px solid #b58832; box-shadow: inset 0 0 0 1px #120c1a, 0 0 0 1px #09060e; overflow: hidden; }
+.portrait.lord { border-color: #ffe07a; box-shadow: inset 0 0 0 1px #6a1c28, 0 0 0 1px #b58832; }
+.portrait canvas { width: 100%; height: 100%; }
+.suzerain-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; margin-bottom: 6px; background: #361828; box-shadow: inset 0 0 0 1px #8c3452; font-size: 12px; color: #ffd4de; }
+.suzerain-bar .btn { min-height: 30px; padding: 3px 8px; font-size: 12px; }
 
 .stage { height: var(--app-h, 100dvh); display: grid; place-items: center; background: radial-gradient(ellipse at 50% 20%, #221a30, #0c0a12 70%); }
 .phone { position: relative; width: 100%; max-width: 430px; height: 100%; max-height: 932px; background: var(--ink); overflow: hidden; }
@@ -110,7 +115,7 @@ input:not([type=file]) { flex: 1; min-width: 0; width: 100%; height: 42px; paddi
 .sheet-body { overflow-y: auto; padding: 4px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); overscroll-behavior: contain; }
 .sheet section { display: grid; gap: 8px; } .sheet label:not(.btn) { display: grid; gap: 3px; font-size: 12px; color: var(--dim); } .sheet label input { color: var(--ash); }
 .choice { text-align: left; min-height: 48px; } .choice small { color: var(--gold); }
-.officer { display: flex; gap: 16px; align-items: center; } .officer dl { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; } .officer dl div, .score div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); } .officer dt, .score dt { color: var(--dim); } .officer dd { font-size: 18px; line-height: 1.2; }
+.officer { display: flex; gap: 12px; align-items: center; } .officer-art { display: flex; align-items: flex-end; gap: 6px; flex: none; } .officer dl { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; } .officer dl div, .score div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); } .officer dt, .score dt { color: var(--dim); } .officer dd { font-size: 18px; line-height: 1.2; }
 .skills li { font-size: 12px; color: var(--dim); padding: 3px 0; } .skills b { font-weight: 400; color: var(--gold); margin-right: 8px; }
 .report li { font-family: var(--book); font-size: 15px; line-height: 1.7; padding: 3px 0; } figure { text-align: center; } figcaption { font-size: 13px; } figcaption small { display: block; color: var(--gold); }
 .score { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 13px; }

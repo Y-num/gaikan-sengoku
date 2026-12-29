@@ -4,11 +4,11 @@
  */
 import { BASES, BASE } from '../data/bases';
 import { CHAR_DEF } from '../data/characters';
-import { FACTIONS, FACTION, PLAYER } from '../data/world';
+import { FACTIONS, PLAYER } from '../data/world';
 import { FLAVOR, INTENT, INTENTS, OTHER_NARR, type IntentDef } from '../data/intents';
 import type { BattleEffect, CharState, ClassId, DiceInfo, GameState, Outcome, StatKey, StatePatch, Suggestion } from '../core/types';
 import { chance, clamp, hashStr, irand, pick } from '../core/rng';
-import { allies, baseName, basesOf, charDef, enemiesAt, factionName, foodUpkeep, hasTag, isReachable, lordOf } from '../core/state';
+import { allies, baseName, basesOf, charDef, enemiesAt, factionInfo, factionName, foodUpkeep, hasTag, isReachable, lordOf } from '../core/state';
 import type { BattleJudgement, BattleResolution, BattleTrickContext, GameMaster, GMContext, Judgement, Resolution } from './types';
 
 const OTHER: IntentDef = {
@@ -39,7 +39,11 @@ export function findBase(text: string): string | null {
   if (/森/.test(text)) return 'forest';
   return null;
 }
-export function findFaction(text: string): string | null {
+export function findFaction(text: string, s?: GameState): string | null {
+  if (s) {
+    const dyn = Object.values(s.factions).find((f) => f.id !== PLAYER && f.alive && ((f.name && text.includes(f.name)) || (f.short && f.short.length >= 2 && text.includes(f.short))));
+    if (dyn) return dyn.id;
+  }
   return FACTIONS.find((f) => f.id !== PLAYER && f.aliases.some((a) => text.includes(a)))?.id ?? null;
 }
 function findChars(state: GameState, text: string): CharState[] {
@@ -75,6 +79,17 @@ const STAT_WORDS: [RegExp, StatKey][] = [
   [/話|歌|踊|笑|心|愛|友|頼|演説|魅|感動/, 'charm'],
 ];
 
+/** 文中から「〇〇国として独立」「勢力名を〇〇にする」等の新名称を抽出する */
+function extractCustomName(text: string): string | null {
+  const q = text.match(/[「『]([^」』]{1,12})[」』]/);
+  if (q?.[1]) return q[1].trim();
+  const m = text.match(/(?:国号|勢力名|軍名|名前)を([^\s、。をにへと]{2,12})(?:に|へ|と)/)
+    ?? text.match(/([^\s、。からをにへ]{2,12})(?:として独立|を旗揚げ|を建国)/);
+  const cand = m?.[1]?.trim();
+  if (!cand || /^(自分|俺|私|自ら|単独|一人|完全|正式|今日|今すぐ)$/.test(cand)) return null;
+  return cand;
+}
+
 export function interpret(ctx: GMContext): Judgement {
   const s = ctx.state;
   const text = ctx.text.trim();
@@ -88,15 +103,98 @@ export function interpret(ctx: GMContext): Judgement {
   const mentioned = findChars(s, text);
   const targets = mentioned.filter((c) => c.status !== 'ally');
   const mine = mentioned.filter((c) => c.status === 'ally');
+  const namedAlly = mine.find((c) => c.id !== 'noa') ?? null;
+
+  // 当主の専権事項（国号変更・引退/解散/家督譲渡・配下の追放/処刑・自拠点の割譲）は判定や敵工作にすり替えず直接扱う
+  if (!tagged) {
+    if (/(国号|勢力名|軍名|党名)を.*(変|改|する|名乗)|[「『][^」』]{1,12}[」』]と(改名|改称|名乗)/.test(text)) {
+      return { intent: 'rename', noRoll: true, stat: 'charm', dc: 0, bonus: 0, notes: [], actorId: 'noa', reason: '改称', baseId: basesOf(s, PLAYER)[0]?.id ?? 'fort', charId: null, factionId: null };
+    }
+    if (/家督を.*譲|当主を.*譲|後継に/.test(text) && namedAlly) {
+      return { intent: 'retire', noRoll: true, stat: 'charm', dc: 0, bonus: 0, notes: [], actorId: 'noa', reason: `家督譲渡：${namedAlly.name}`, baseId: basesOf(s, PLAYER)[0]?.id ?? 'fort', charId: namedAlly.id, factionId: null };
+    }
+    if (/^(もう)?(引退|隠居|解散|夜逃げ|逃亡|亡命|自害|切腹)(する|します|だ|しよう|したい)|((灰狼衆|我が軍|勢力|国|軍)を(解散|畳む))/.test(text)) {
+      return { intent: 'retire', noRoll: true, stat: 'wit', dc: 0, bonus: 0, notes: [], actorId: 'noa', reason: '野に下る', baseId: basesOf(s, PLAYER)[0]?.id ?? 'fort', charId: null, factionId: null };
+    }
+    if (namedAlly && !targets.length && /(追放|解雇|クビ|破門|暇を出|放逐|処刑|粛清|斬首|切腹させ|殺す|殺せ|始末)/.test(text)) {
+      return { intent: 'purge_ally', noRoll: true, stat: 'might', dc: 0, bonus: 0, notes: [], actorId: 'noa', reason: `処断：${namedAlly.name}`, baseId: basesOf(s, PLAYER)[0]?.id ?? 'fort', charId: namedAlly.id, factionId: null };
+    }
+    const explicitBase = findBase(text);
+    const cedeTargetBase = explicitBase && s.bases[explicitBase]?.owner === PLAYER ? explicitBase
+      : /(砦|城|領地|拠点)を.*(明け渡|割譲|譲る|譲り|放棄|捨てる|捨てて|返還)/.test(text) ? (ctx.selectedBase && s.bases[ctx.selectedBase]?.owner === PLAYER ? ctx.selectedBase : basesOf(s, PLAYER)[0]?.id ?? null) : null;
+    if (cedeTargetBase && /(明け渡|割譲|譲る|譲り|放棄|捨てる|捨てて|返還|売る|売却)/.test(text) && !/明け渡せ|放棄させ/.test(text)) {
+      const toFaction = findFaction(text, s);
+      return { intent: 'cede', noRoll: true, stat: 'wit', dc: 0, bonus: 0, notes: [], actorId: 'noa', reason: `割譲：${baseName(cedeTargetBase)}`, baseId: cedeTargetBase, charId: null, factionId: toFaction };
+    }
+  }
 
   let target: CharState | null = ctx.charId && Object.hasOwn(s.chars, ctx.charId) ? s.chars[ctx.charId]! : targets[0] ?? null;
-  const id = tagged && (!scores.length || !scores.some((x) => x.id === tagged)) ? tagged : tagged ?? scores[0]?.id ?? 'other';
+  let id = tagged && (!scores.length || !scores.some((x) => x.id === tagged)) ? tagged : tagged ?? scores[0]?.id ?? 'other';
+
+  // 「独立」「臣従/降伏」「寝返り」の主語（自分 vs 味方 vs 敵）を正確に判別する
+  if (!tagged) {
+    if (/独立|旗揚げ|分家|建国|立国|反旗/.test(text) || (s.suzerain && /謀反|反乱/.test(text))) id = 'independ';
+    else if (!target && /(に|へ|の).*(降伏|降参|投降|臣従|服従|恭順|傘下|軍門に降|膝を屈|仕え|寝返)|^(俺たちが|我が軍は)?(降伏|降参|投降|臣従|恭順)(する|します|だ|しよう)$/.test(text) && !/させ|しろ|せよ|勧告/.test(text)) {
+      id = 'submit';
+    }
+  }
+
   const def = intentDef(id);
   const secondary = scores.find((x) => x.id !== id)?.id ?? null;
 
-  let factionId = findFaction(text);
+  let factionId = findFaction(text, s);
   let baseId = findBase(text);
   const sel = ctx.selectedBase ?? null;
+
+  if (id === 'independ') {
+    const causEnemy = !!target || (!!baseId && s.bases[baseId]!.owner !== PLAYER && /(を|に).*(独立させ|独立を促|独立国に|分離|分立)|から独立させ/.test(text));
+    const causAlly = !target && !!namedAlly && /(を|が|に).*(独立|分家|旗揚げ)/.test(text);
+    if (causAlly) {
+      target = namedAlly;
+      baseId = baseId ?? (sel && s.bases[sel]!.owner === PLAYER && basesOf(s, PLAYER).length >= 2 ? sel : basesOf(s, PLAYER).slice(-1)[0]?.id ?? 'fort');
+      return { intent: 'independ', secondary: null, stat: 'charm', dc: 8, bonus: 0, notes: ['分家独立'], actorId: 'noa', reason: `独立承認：${namedAlly.name}`, baseId, charId: namedAlly.id, factionId: null };
+    }
+    if (causEnemy) {
+      if (!baseId && target?.baseId) baseId = target.baseId;
+      if (!baseId) baseId = sel && s.bases[sel]!.owner !== PLAYER ? sel : defaultEnemyBase(s);
+      if (!target) target = enemiesAt(s, baseId).find((c) => !c.lord) ?? null;
+      factionId = factionId ?? s.bases[baseId]!.owner;
+      const actor = mine.find((c) => c.id !== target?.id) ?? [...allies(s)].sort((a, b) => b.stats.charm - a.stats.charm)[0] ?? s.chars.noa!;
+      const dc = clamp(11 + (target?.lord ? 3 : target ? Math.round((target.loyalty - 55) / 20) : 0), 7, 15);
+      return { intent: 'independ', secondary: null, stat: /偽|計|離間|唆/.test(text) ? 'wit' : 'charm', dc, bonus: [...text].length >= 20 ? 1 : 0, notes: ['独立工作'], actorId: actor.id, reason: `独立工作：${target?.name ?? baseName(baseId)}`, baseId, charId: target?.id ?? null, factionId };
+    }
+    // プレイヤー自身の独立（従属からの反旗、または現勢力からの単身独立・新勢力旗揚げ）
+    const targetBase = s.suzerain
+      ? (basesOf(s, PLAYER)[0]?.id ?? 'fort')
+      : (baseId && baseId !== (basesOf(s, PLAYER)[0]?.id ?? 'fort') ? baseId : sel && s.bases[sel]!.owner !== PLAYER && isReachable(s, sel) ? sel : defaultEnemyBase(s));
+    return {
+      intent: 'independ', secondary: null, stat: 'charm', dc: s.suzerain ? 9 : 10, bonus: [...text].length >= 20 ? 1 : 0,
+      notes: [s.suzerain ? `${factionName(s.suzerain, s)}から独立` : '新勢力旗揚げ'],
+      actorId: 'noa', reason: s.suzerain ? `独立：対${factionName(s.suzerain, s)}` : '独立旗揚げ',
+      baseId: targetBase, charId: null, factionId: s.suzerain,
+    };
+  }
+
+  if (id === 'submit') {
+    const aliveFactions = Object.values(s.factions).filter((f) => f.id !== PLAYER && f.alive);
+    const to = factionId && s.factions[factionId]?.alive ? factionId
+      : (baseId && s.bases[baseId]!.owner !== PLAYER ? s.bases[baseId]!.owner : sel && s.bases[sel]!.owner !== PLAYER ? s.bases[sel]!.owner : aliveFactions[0]?.id ?? 'coffin');
+    return {
+      intent: 'submit', secondary: null, stat: 'charm', dc: 8, bonus: 0, notes: ['傘下入り'],
+      actorId: 'noa', reason: `${factionName(to, s)}へ臣従`, baseId: basesOf(s, PLAYER)[0]?.id ?? 'fort', charId: null, factionId: to,
+    };
+  }
+
+  if (id === 'declare_war') {
+    const aliveFactions = Object.values(s.factions).filter((f) => f.id !== PLAYER && f.alive);
+    const to = factionId && s.factions[factionId]?.alive ? factionId
+      : (baseId && s.bases[baseId]!.owner !== PLAYER ? s.bases[baseId]!.owner : sel && s.bases[sel]!.owner !== PLAYER ? s.bases[sel]!.owner : s.suzerain ?? aliveFactions[0]?.id ?? 'coffin');
+    return {
+      intent: 'declare_war', secondary: null, stat: 'might', dc: 7, bonus: 1, notes: ['開戦布告'],
+      actorId: 'noa', reason: `${factionName(to, s)}と開戦`, baseId: basesOf(s, to)[0]?.id ?? defaultEnemyBase(s), charId: null, factionId: to,
+    };
+  }
+
   const ownScope = def.scope === 'own';
   if (!baseId && target?.status === 'enemy') baseId = target.baseId;
   if (!baseId && factionId && !ownScope) baseId = basesOf(s, factionId).find((b) => isReachable(s, b.id))?.id ?? basesOf(s, factionId)[0]?.id ?? null;
@@ -150,7 +248,7 @@ function difficulty(
     if (hasTag(base, '厳戒')) adj(2, '厳戒');
     if (hasTag(base, '内通者')) adj(-2, '内通者');
     if (hasTag(base, '疑心暗鬼')) adj(-1, '疑心');
-    if (base.id === FACTION[base.owner]!.capital) adj(1, '本拠地');
+    if (base.id === factionInfo(s, base.owner).capital) adj(1, '本拠地');
     if (!isReachable(s, base.id)) adj(1, '遠方');
   }
   if (p.target && def.risk !== 'own') {
@@ -205,17 +303,17 @@ interface EffectArgs {
 }
 
 function merge(a: StatePatch, b: StatePatch): StatePatch {
-  const out: StatePatch = { ...a };
-  if (b.resources) {
+  const out: StatePatch = { ...a, ...b };
+  if (a.resources || b.resources) {
     out.resources = { ...a.resources };
-    for (const [k, v] of Object.entries(b.resources) as [keyof NonNullable<StatePatch['resources']>, number][]) out.resources[k] = (out.resources[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(b.resources ?? {}) as [keyof NonNullable<StatePatch['resources']>, number][]) out.resources[k] = (out.resources[k] ?? 0) + v;
   }
-  for (const key of ['bases', 'chars', 'newChars', 'factions', 'battleMods'] as const) {
-    if (b[key]) (out as Record<string, unknown>)[key] = [...((a[key] as unknown[]) ?? []), ...(b[key] as unknown[])];
+  for (const key of ['bases', 'chars', 'newChars', 'factions', 'battleMods', 'newFactions'] as const) {
+    if (a[key] || b[key]) (out as Record<string, unknown>)[key] = [...((a[key] as unknown[]) ?? []), ...((b[key] as unknown[]) ?? [])];
   }
-  if (b.reputation) out.reputation = { ...a.reputation, ...b.reputation };
-  if (b.items) out.items = { add: [...(a.items?.add ?? []), ...(b.items.add ?? [])], remove: [...(a.items?.remove ?? []), ...(b.items.remove ?? [])] };
-  if (b.title) out.title = b.title;
+  if (a.reputation || b.reputation) out.reputation = { ...a.reputation, ...b.reputation };
+  if (a.items || b.items) out.items = { add: [...(a.items?.add ?? []), ...(b.items?.add ?? [])], remove: [...(a.items?.remove ?? []), ...(b.items?.remove ?? [])] };
+  if (b.title ?? a.title) out.title = b.title ?? a.title;
   return out;
 }
 
@@ -427,6 +525,66 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
       battleMods: [{ type: 'buff_atk', side: 'ally', value: R(18 * k), label: `新兵器「${w}」`, baseId: null }, ...(crit ? [{ type: 'burn', side: 'enemy', value: 20, label: '新兵器の爆炎', baseId: null }] : [])],
     };
   },
+  independ: ({ s, text, baseId, k, crit, target }) => {
+    const customName = extractCustomName(text) ?? undefined;
+    // 1. 味方武将を分家独立させる
+    if (target && target.status === 'ally' && target.id !== 'noa') {
+      const myBases = basesOf(s, PLAYER);
+      const splitBase = myBases.length >= 2
+        ? (s.bases[baseId]?.owner === PLAYER ? baseId : myBases[myBases.length - 1]!.id)
+        : (Object.values(s.bases).find((b) => b.owner !== PLAYER && isReachable(s, b.id))?.id ?? defaultEnemyBase(s));
+      const fname = customName ?? `${target.name}独立軍`;
+      return {
+        newFactions: [{ name: fname, baseId: splitBase, leaderId: target.id, stance: crit ? 'vassal' : 'alliance', relation: crit ? 75 : 55 }],
+      };
+    }
+    // 2. 敵将または敵拠点を宗主から分離独立させる
+    const enemyTarget = target && target.status === 'enemy' ? target : null;
+    const isEnemyScheme = !!enemyTarget || (s.bases[baseId]?.owner !== PLAYER && /(を|に).*(独立させ|独立を促|独立国に|分離|分立)|から独立させ/.test(text));
+    if (isEnemyScheme) {
+      const bId = enemyTarget?.baseId ?? (s.bases[baseId]?.owner !== PLAYER ? baseId : defaultEnemyBase(s));
+      const owner = s.bases[bId]!.owner;
+      // 敵総大将かつ1拠点のみの場合は既に独立勢力なので内乱を誘発
+      if (enemyTarget?.lord && basesOf(s, owner).length <= 1) {
+        return { bases: [{ id: bId, garrison: -R(35 * k), addTags: ['疑心暗鬼'] }], battleMods: [{ type: 'confuse', value: crit ? 2 : 1, label: '独立派の内乱', baseId: bId }] };
+      }
+      const secedeBase = enemyTarget?.lord ? (basesOf(s, owner).find((b) => b.id !== bId)?.id ?? bId) : bId;
+      const leader = enemyTarget && !enemyTarget.lord ? enemyTarget : enemiesAt(s, secedeBase).find((c) => !c.lord) ?? null;
+      const fname = customName ?? (leader ? `${leader.name}独立軍` : `${baseName(secedeBase)}自由領`);
+      return {
+        newFactions: [{ name: fname, baseId: secedeBase, ...(leader ? { leaderId: leader.id } : {}), stance: crit ? 'alliance' : k >= 1 ? 'truce' : 'neutral', relation: crit ? 65 : 35 }],
+        ...(owner !== PLAYER ? { factions: [{ id: owner, relation: -15 }] } : {}),
+      };
+    }
+    // 3. プレイヤー自身の独立（従属からの反旗、または旧家を離れての新勢力旗揚げ）
+    const companion = crit ? allies(s).filter((c) => c.id !== 'noa').sort((a, b) => (b.affection + (100 - b.loyalty)) - (a.affection + (100 - a.loyalty)))[0] : null;
+    return {
+      playerIndependence: { ...(customName ? { newName: customName } : {}), targetBaseId: baseId, ...(companion ? { keepAllyId: companion.id } : {}) },
+      battleMods: [{ type: 'buff_atk', side: 'ally', value: crit ? 28 : 16, label: '独立の気概', baseId: null }],
+      ...(s.suzerain && crit ? { bases: [{ id: basesOf(s, s.suzerain)[0]?.id ?? baseId, addTags: ['疑心暗鬼'] }] } : {}),
+    };
+  },
+  submit: ({ s, factionId, k, crit }) => {
+    const master = factionId && factionId !== PLAYER && s.factions[factionId]?.alive
+      ? factionId
+      : Object.values(s.factions).find((f) => f.id !== PLAYER && f.alive)?.id ?? 'coffin';
+    const tribute = crit ? 0 : -Math.min(s.gold, R(60 / Math.max(0.5, k)));
+    return {
+      suzerain: master,
+      resources: { ...(tribute ? { gold: tribute } : {}), karma: -2 },
+      factions: [{ id: master, relation: R(20 * k) }],
+    };
+  },
+  declare_war: ({ s, factionId, crit }) => {
+    const foe = factionId && factionId !== PLAYER && s.factions[factionId]?.alive
+      ? factionId
+      : Object.values(s.factions).find((f) => f.id !== PLAYER && f.alive)?.id ?? 'coffin';
+    return {
+      ...(s.suzerain === foe ? { suzerain: null } : {}),
+      factions: [{ id: foe, stance: 'war', relation: -30 }],
+      battleMods: [{ type: 'buff_atk', side: 'ally', value: crit ? 24 : 12, label: '開戦の檄', baseId: null }],
+    };
+  },
   other: ({ text, baseId, k, crit, target }) => {
     const w = keyPhrase(text);
     const label = [...w].slice(0, 8).join('');
@@ -517,6 +675,72 @@ function fill(t: string, v: Record<string, string>) {
 
 export function resolveLocal(ctx: GMContext, j: Judgement, dice: DiceInfo | null): Resolution {
   const s = ctx.state;
+  if (j.intent === 'rename') {
+    const name = extractCustomName(ctx.text) ?? (keyPhrase(ctx.text).slice(0, 10) || '新灰狼衆');
+    return {
+      title: '🚩 勢力改称',
+      narration: `古い旗印を下ろし、今日より《${name}》を名乗る。冥州の諸侯がどう呼ぼうと、お前たちの名は、お前たちが決めるのだ。`,
+      patch: { renameFaction: { name }, title: `${name}の主` },
+    };
+  }
+  if (j.intent === 'retire') {
+    const succ = j.charId ? s.chars[j.charId] : null;
+    if (succ && succ.status === 'ally') {
+      return {
+        title: '👑 家督譲渡',
+        narration: `ノアは当主の証を机に置き、${succ.name}の肩を叩いた。「あとは好きにやれ」。${succ.name}は目を丸くし、やがて深く一礼した。`,
+        patch: { retire: { successorId: succ.id }, chars: [{ id: succ.id, loyalty: 30 }] },
+      };
+    }
+    const tragic = /自害|切腹/.test(ctx.text);
+    return {
+      title: tragic ? '🗡 最期の決断' : '🍃 野に下る',
+      narration: tragic
+        ? '誰の手にも掛からず、お前は自ら幕を引く道を選んだ。灰の降る中庭に、ただ一振りの剣だけが残された。'
+        : '「やめた。全部くれてやる」。玉座も骸冠も放り出し、お前は裏門からふらりと街道へ出た。これ以上の自由は、冥州のどこにもない。',
+      patch: {
+        retire: {
+          title: tragic ? '自ら幕を引いた狼' : '野に還る狼',
+          text: tragic
+            ? '乱世の盤上から、一人の当主が自ら駒を下ろした。残された者たちは呆然と空を見上げ、やがてそれぞれの戦へと散っていった。'
+            : '冠も、領地も、血塗られた玉座もくれてやった。朝霧の街道を、ただ一人の旅人が歩いていく。冥州の誰よりも軽い足取りで。',
+        },
+      },
+    };
+  }
+  if (j.intent === 'purge_ally') {
+    const ally = j.charId ? s.chars[j.charId] : null;
+    if (!ally) return council(s, j);
+    const kill = /処刑|粛清|斬首|切腹|殺|始末/.test(ctx.text);
+    const others = allies(s).filter((c) => c.id !== 'noa' && c.id !== ally.id);
+    return {
+      title: kill ? `⚰ 粛清：${ally.name}` : `🚪 追放：${ally.name}`,
+      narration: kill
+        ? `陣中に冷たい刃の音が響いた。昨日まで肩を並べた${ally.name}の処刑に、残された配下たちは蒼白な顔で口を閉ざしている。`
+        : `「二度と敷居を跨ぐな」。追われた${ally.name}は一度だけ振り返り、黙って灰の野へ消えていった。`,
+      patch: kill
+        ? { resources: { karma: -14, ap: -1 }, chars: [{ id: ally.id, status: 'dead' }, ...others.map((c) => ({ id: c.id, fear: 22, loyalty: -12 }))], reputation: { tyrant: 9, villain: 3 } }
+        : { resources: { ap: -1 }, chars: [{ id: ally.id, status: ally.loyalty < 45 ? 'enemy' : 'free', addTags: ['恨み'] }, ...others.map((c) => ({ id: c.id, loyalty: -5 }))] },
+    };
+  }
+  if (j.intent === 'cede') {
+    const bId = j.baseId ?? basesOf(s, PLAYER)[0]?.id ?? 'fort';
+    const sell = /売る|売却/.test(ctx.text);
+    const to = j.factionId;
+    const last = basesOf(s, PLAYER).length <= 1;
+    return {
+      title: `🏳 拠点割譲：${baseName(bId)}`,
+      narration: last
+        ? `${baseName(bId)}の門を開け放ち、旗を下ろした。最後の城を手放したお前たちに、もはや帰る場所はない。`
+        : `${baseName(bId)}の鍵を${to ? factionName(to, s) : '土地の民'}へ引き渡した。${sell ? '代わりにずっしりと重い金貨の袋が荷馬車に積まれる。' : '無理に抱え込むより、身軽になるのも一つの策だ。'}`,
+      patch: {
+        cedeBase: { id: bId, to, allowLast: true },
+        resources: { ap: -1, ...(sell ? { gold: 140 } : {}) },
+        ...(to ? { factions: [{ id: to, relation: 25, stance: 'truce' as const }] } : {}),
+        ...(last ? { retire: { title: '城を捨てた放浪者', text: `${baseName(bId)}を明け渡し、お前は一介の風来坊へと戻った。国はなくとも、命と自由だけは手元にある。` } } : {}),
+      },
+    };
+  }
   if (j.intent === 'ask' || !dice) return council(s, j);
   const def = intentDef(j.intent);
   const outcome = dice.outcome;
@@ -528,12 +752,31 @@ export function resolveLocal(ctx: GMContext, j: Judgement, dice: DiceInfo | null
     s, j, text: ctx.text, k: TIER[outcome], crit: outcome === 'critical', baseId, target, actor, factionId: j.factionId,
   };
 
-  let patch: StatePatch = won ? captiveEffect(e) ?? (EFFECTS[j.intent] ?? EFFECTS.other!)(e) : backlash(e, def.risk, outcome === 'fumble');
-  if (won) {
+  // 「自分の独立」「臣従」「宣戦・手切れ」は当主自身の決断なので、ダイス目にかかわらず決断自体は必ず成立させる（出目は条件の有利不利に反映）
+  const selfSovereign =
+    (j.intent === 'independ' && !(target?.status === 'enemy' || (s.bases[baseId]?.owner !== PLAYER && /(を|に).*(独立させ|独立を促|独立国に|分離|分立)|から独立させ/.test(ctx.text))))
+    || j.intent === 'submit'
+    || j.intent === 'declare_war';
+
+  let patch: StatePatch;
+  if (selfSovereign) {
+    patch = (EFFECTS[j.intent] ?? EFFECTS.other!)({ ...e, k: Math.max(0.5, e.k) });
+    if (!won) {
+      const harsh = outcome === 'fumble';
+      patch = merge(patch, {
+        resources: { gold: harsh ? -50 : -25, troops: harsh ? -25 : -10 },
+        ...(j.intent === 'independ' ? { battleMods: [{ type: 'alert', label: '追手の包囲', value: harsh ? 20 : 10, baseId: null }] } : {}),
+      });
+    }
+  } else {
+    patch = won ? captiveEffect(e) ?? (EFFECTS[j.intent] ?? EFFECTS.other!)(e) : backlash(e, def.risk, outcome === 'fumble');
+  }
+
+  if (won || selfSovereign) {
     const rep: StatePatch = { resources: { karma: R((def.karma ?? 0) * (outcome === 'partial' ? 0.6 : 1)) }, reputation: { ...def.rep } };
     patch = merge(rep, patch);
     // 複合作戦（「酒に毒を盛って火を放つ」等）は二の矢も弱く発動する
-    if (j.secondary && outcome !== 'partial' && target?.status !== 'captive') {
+    if (won && j.secondary && outcome !== 'partial' && target?.status !== 'captive' && !selfSovereign) {
       const sub = EFFECTS[j.secondary];
       if (sub) patch = merge(patch, onlyMods(sub({ ...e, k: 0.5, crit: false })));
     }
@@ -541,22 +784,22 @@ export function resolveLocal(ctx: GMContext, j: Judgement, dice: DiceInfo | null
   if (j.usedItem) patch = merge(patch, { items: { remove: [j.usedItem] } });
 
   const vars = {
-    a: actor.name, b: baseName(baseId), t: target?.name ?? '敵将', f: factionName(j.factionId ?? s.bases[baseId]!.owner), k: keyPhrase(ctx.text),
+    a: actor.name, b: baseName(baseId), t: target?.name ?? '敵将', f: factionName(j.factionId ?? s.bases[baseId]!.owner, s), k: keyPhrase(ctx.text),
   };
   const tier = outcome === 'partial' ? 'success' : outcome;
   const lines: string[] = [];
   const flavor = FLAVOR.find(([re]) => re.test(ctx.text));
   if (flavor) lines.push(pick(flavor[1]));
   if (j.usedItem) lines.push(`切り札は《${j.usedItem}》。`);
-  if (target?.status === 'captive') lines.push(captiveLine(target, actor, won, patch));
+  if (target?.status === 'captive' && !selfSovereign && j.intent !== 'independ') lines.push(captiveLine(target, actor, won, patch));
   else lines.push(fill(pick(def.narr[tier]), vars));
   if (outcome === 'partial') lines.push(pick(PARTIAL));
-  if (won && j.secondary && outcome !== 'partial' && target?.status !== 'captive') lines.push(`同時に仕掛けた${intentDef(j.secondary).label}の策も、じわりと効いている。`);
+  if (won && j.secondary && outcome !== 'partial' && target?.status !== 'captive' && !selfSovereign) lines.push(`同時に仕掛けた${intentDef(j.secondary).label}の策も、じわりと効いている。`);
   if (won && patch.battleMods?.some((m) => m.type === 'defect')) lines.push(`——${vars.t}は、次に刃を交える時、こちら側に立つだろう。`);
   const joined = patch.chars?.find((c) => c.status === 'ally');
   const join = joined && target?.status !== 'captive' ? charDef(joined.id)?.lines.join : null;
   if (join) lines.push(`「${join}」`);
-  if (!won && target?.status === 'enemy' && def.scope === 'person') {
+  if (!won && !selfSovereign && target?.status === 'enemy' && def.scope === 'person') {
     const line = charDef(target.id)?.lines.refuse;
     if (line) lines.push(`${target.name}「${line}」`);
   }
@@ -603,6 +846,7 @@ export function suggest(s: GameState, selected?: string | null): Suggestion[] {
   const own = s.bases[base]!.owner === PLAYER;
   const bn = baseName(base);
   const caps = Object.values(s.chars).filter((c) => c.status === 'captive');
+  if (s.suzerain && s.factions[s.suzerain]?.alive) add(`宗主《${factionName(s.suzerain, s)}》に反旗を翻し、独立を宣言する`, 'independ');
   if (caps.length) { const c = pick(caps); add(`捕虜の${c.name}と酒を酌み交わし、本音を聞き出す`, 'feast'); }
   if (s.food < foodUpkeep(s) * 2) add('夜宴商会の闇商人から兵糧を買い叩く', 'trade');
   if (!own) {

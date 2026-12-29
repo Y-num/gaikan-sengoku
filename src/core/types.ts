@@ -49,6 +49,13 @@ export interface FactionState {
   stance: Stance;
   stanceTtl: number;
   alive: boolean;
+  name?: string;
+  short?: string;
+  color?: string;
+  dark?: string;
+  capital?: string;
+  aggression?: number;
+  desc?: string;
 }
 
 export interface Item { id: string; name: string; desc: string; kind: ItemKind; qty: number }
@@ -128,6 +135,9 @@ export interface GameState {
   pendingAttack: { baseId: string; faction: string } | null;
   battle: BattleState | null;
   ending: string | null;
+  customEnding?: { title: string; text: string; win: boolean } | null;
+  /** 臣従中の宗主国ID。null なら独立勢力 */
+  suzerain: string | null;
   endless: boolean;
   stats: { battles: number; wins: number; schemes: number; crits: number; fumbles: number; captured: number };
 }
@@ -149,6 +159,18 @@ export interface StatePatch {
   title?: string;
   items?: { add?: { name: string; desc?: string; kind?: string }[]; remove?: string[] };
   battleMods?: { type: string; side?: string; value?: number; label?: string; baseId?: string | null; charId?: string; cls?: string }[];
+  /** 拠点・武将を分離して新勢力を旗揚げさせる */
+  newFactions?: { name: string; short?: string; baseId: string; leaderId?: string; stance?: Stance; relation?: number; color?: string; dark?: string }[];
+  /** プレイヤー自身の独立（従属からの独立、または現勢力を旧家に譲って新勢力として独立） */
+  playerIndependence?: { newName?: string; targetBaseId?: string; keepAllyId?: string };
+  /** 宗主国への臣従（勢力ID）または独立（null） */
+  suzerain?: string | null;
+  /** 勢力名の改称 */
+  renameFaction?: { id?: string; name: string; short?: string };
+  /** 自拠点の割譲・放棄 */
+  cedeBase?: { id: string; to?: string | null; allowLast?: boolean };
+  /** 引退・解散・家督譲渡 */
+  retire?: { title?: string; text?: string; successorId?: string };
 }
 
 /* ───────── 戦闘 ───────── */
@@ -210,6 +232,7 @@ export type BattleEvent =
   | { t: 'turncoat'; uid: string; slot: number }
   | { t: 'spawn'; unit: BattleUnit }
   | { t: 'scene'; fx: 'poison' | 'fire' | 'ambush' | 'gate' | 'chaos' | 'dark' }
+  | { t: 'cutin'; sprite: string; name: string; text: string; side: Side }
   | { t: 'log'; text: string };
 
 /** 戦闘中の奇策（TRPG割り込み）が起こす効果。AI-GM もこの形式で返す */

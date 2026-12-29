@@ -22,6 +22,8 @@ export function applyResolution(prev: GameState, text: string, j: Judgement, dic
     const k = repeatKey(j.intent, j.baseId, j.charId);
     s.flags[k] = (s.flags[k] ?? 0) + 1;
     remember(s, text, r.narration);
+  } else if (j.intent !== 'ask') {
+    remember(s, text, r.narration);
   }
   pushLog(s, { kind: 'gm', title: r.title, text: r.narration, badges, ...(dice ? { dice } : {}) });
   s.suggestions = mergeSuggestions(r.suggestions, suggest(s, selected));

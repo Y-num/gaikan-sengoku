@@ -212,7 +212,10 @@ export function startAttack(baseId: string) {
   const owner = g.bases[baseId]!.owner; const st = g.factions[owner]!.stance;
   let s = structuredClone(g);
   if (owner === PLAYER) return;
-  if (st === 'alliance' || st === 'vassal' || st === 'truce') {
+  if (s.suzerain === owner) {
+    const r = applyStatePatch(s, { suzerain: null, reputation: { schemer: 3, tyrant: 2 } });
+    s = r.state; pushLog(s, { kind: 'event', title: '反旗・独立', text: `宗主《${s.factions[owner]?.name ?? owner}》の鎖を断ち切り、独立の軍を進めた！`, badges: r.badges });
+  } else if (st === 'alliance' || st === 'vassal' || st === 'truce') {
     const r = applyStatePatch(s, { resources: { karma: -15 }, reputation: { villain: 8, schemer: 3 }, factions: [{ id: owner, relation: -40, stance: 'war' }] });
     s = r.state; pushLog(s, { kind: 'event', title: '背信', text: '盟約の書面が、まだ乾いてもいないうちに。灰狼の旗が、友の城へ向かって進み始めた。', badges: r.badges });
   } else if (st === 'neutral') {

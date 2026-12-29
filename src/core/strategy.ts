@@ -1,12 +1,12 @@
 /** 戦略フェーズのルール：内政・捕虜の処遇・ターン経過・敵勢力AI・戦後処理・結末 */
 import { BASES, BASE } from '../data/bases';
-import { FACTION, WORLD } from '../data/world';
+import { WORLD } from '../data/world';
 import { EVENTS } from '../data/events';
 import { CHAR_DEF } from '../data/characters';
 import type { Badge, BattleState, CharState, GameState, StatePatch } from './types';
 import { chance, clamp, irand, pick, rnd } from './rng';
 import {
-  PLAYER, allies, baseName, basesOf, factionName, foodUpkeep, hasTag, joinAlly, pacifiedCount, pushLog, refreshFactions, removeTag, isPacified,
+  PLAYER, allies, baseName, basesOf, factionInfo, factionName, foodUpkeep, hasTag, joinAlly, pacifiedCount, pushLog, refreshFactions, removeTag, isPacified,
 } from './state';
 import { applyStatePatch, setStance, transferBase } from './patch';
 import { addRep, dominantRep, refreshTitle } from './reputation';
@@ -147,6 +147,21 @@ export function endTurn(prev: GameState): GameState {
     }
   }
   s.gold += Math.round(gold); s.food += Math.round(food); s.troops += levy;
+  // 宗主国への貢納（臣従中のみ）
+  if (s.suzerain) {
+    const master = s.factions[s.suzerain];
+    if (!master?.alive) {
+      notes.push(`宗主《${factionName(s.suzerain, s)}》が滅び、臣従の鎖は解かれた。`);
+      s.suzerain = null;
+    } else if (master.stance === 'war') {
+      s.suzerain = null;
+    } else {
+      const trib = Math.min(s.gold, Math.max(15, Math.round(gold * 0.3)));
+      s.gold -= trib;
+      badges.push({ text: `貢納-${trib}`, tone: 'dark' });
+      notes.push(`宗主《${factionName(s.suzerain, s)}》へ貢納金${trib}を納めた。（「独立する」と宣言すればいつでも反旗を翻せる）`);
+    }
+  }
   const upkeep = foodUpkeep(s);
   s.food -= upkeep;
   badges.push({ text: `金+${Math.round(gold)}`, tone: 'good' }, { text: `兵糧${Math.round(food) - upkeep >= 0 ? '+' : ''}${Math.round(food) - upkeep}`, tone: food >= upkeep ? 'good' : 'bad' }, { text: `予備兵+${levy}`, tone: 'good' });
@@ -221,12 +236,12 @@ function factionWars(s: GameState, notes: string[]) {
   const a = s.bases[from]!; const d = s.bases[to]!;
   const la = irand(15, 40); const ld = irand(15, 45);
   a.garrison = Math.max(20, a.garrison - la); d.garrison = Math.max(20, d.garrison - ld);
-  if (a.garrison > d.garrison * 2.6 && FACTION[d.owner]!.capital !== to && rnd() < 0.5) {
+  if (a.garrison > d.garrison * 2.6 && factionInfo(s, d.owner).capital !== to && rnd() < 0.5) {
     const loser = d.owner;
     const winner = a.owner;
     transferBase(s, to, winner);
-    notes.push(`${factionName(winner)}が${baseName(to)}を攻め落とした。${factionName(loser)}の敗残兵が街道にあふれている。`);
-  } else notes.push(`${factionName(a.owner)}と${factionName(d.owner)}が${baseName(to)}付近で衝突した。双方に損害。`);
+    notes.push(`${factionName(winner, s)}が${baseName(to)}を攻め落とした。${factionName(loser, s)}の敗残兵が街道にあふれている。`);
+  } else notes.push(`${factionName(a.owner, s)}と${factionName(d.owner, s)}が${baseName(to)}付近で衝突した。双方に損害。`);
 }
 
 function planAttack(s: GameState) {
@@ -235,10 +250,10 @@ function planAttack(s: GameState) {
   for (const b of basesOf(s, PLAYER)) for (const l of BASE[b.id]!.links) {
     const o = s.bases[l]!.owner;
     const f = s.factions[o];
-    if (o === PLAYER || !f || f.stance !== 'war') continue;
+    if (o === PLAYER || o === s.suzerain || !f || f.stance !== 'war') continue;
     const near = s.bases[l]!;
     if (near.garrison < 70) continue;
-    cand.push({ baseId: b.id, faction: o, p: FACTION[o]!.aggression + 0.12 + (s.coalition > 0 ? 0.3 : 0) + (b.garrison < 50 ? 0.08 : 0) });
+    cand.push({ baseId: b.id, faction: o, p: factionInfo(s, o).aggression + 0.12 + (s.coalition > 0 ? 0.3 : 0) + (b.garrison < 50 ? 0.08 : 0) });
   }
   if (!cand.length) return;
   const c = pick(cand);
@@ -390,6 +405,7 @@ export const ENDINGS: Record<string, Ending> = {
   villain: { id: 'villain', win: true, title: '夜の帝王', text: '法は残した。破る楽しみがなくなるからだ。金庫は満ち、敵は消え、枕の下には三本の短剣。眠りは浅いが、夢見は悪くない。' },
   neutral: { id: 'neutral', win: true, title: '灰狼の世', text: '善でも悪でもなく、ただ生き延び、ただ勝った。歴史家は評価に困り、民は税が下がったことだけを喜んだ。それで十分だと、お前は思う。' },
   alliance: { id: 'alliance', win: true, title: '冥州大同盟', text: '最後の戦は、起こらなかった。円卓に並んだかつての敵たちが、互いの悪口を言いながら同じ酒を飲んでいる。剣で獲れる国より、こちらの方がよほど骨が折れた。' },
+  retired: { id: 'retired', win: false, title: '野に還る狼', text: '冠も、領地も、血塗られた玉座もくれてやった。朝霧の街道を、ただ一人の旅人が歩いていく。冥州の誰よりも軽い足取りで。' },
   fallen: { id: 'fallen', win: false, title: '牙の折れる音', text: '最後の砦が落ちた。灰狼の旗は泥に沈み、名は歴史書の脚注になる。——だが、焼け跡に一匹、灰色の狼が立っていたという者もいる。' },
   deadline: { id: 'deadline', win: false, title: '骸冠、還る', text: '三十日目の夜。鉄棺城の頂で、すべての欠片が独りでに集い、骸が目を開いた。魔王の帰還である。冥州を統べる者は、間に合わなかった。' },
 };

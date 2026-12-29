@@ -1,7 +1,7 @@
 import { BASES } from '../data/bases';
-import { FACTION, PLAYER } from '../data/world';
 import { MAP_TILES, TILE_COLORS, TILE_DECOR } from '../data/sprites';
 import type { GameState } from '../core/types';
+import { PLAYER, factionInfo } from '../core/state';
 import { getSprite } from './sprite';
 import { LW, Surface, noise } from './surface';
 
@@ -63,9 +63,9 @@ export class MapRenderer {
     return c;
   }
 
-  /** 勢力圏を薄い色面と濃い国境線で塗る。支配権が変わった時だけ再計算 */
+  /** 勢力圏を薄い色面と濃い国境線で塗る。支配権や旗色が変わった時だけ再計算 */
   private updateTint(s: GameState) {
-    const key = BASES.map((b) => s.bases[b.id]!.owner).join();
+    const key = BASES.map((b) => { const o = s.bases[b.id]!.owner; return `${o}:${factionInfo(s, o).color}`; }).join('|');
     if (key === this.tintKey) return;
     this.tintKey = key;
     const g = this.tint.getContext('2d')!;
@@ -79,7 +79,7 @@ export class MapRenderer {
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < LW; x++) {
       const o = map[y]![x]; if (!o) continue;
       const edge = map[y]![x + 1] !== o || map[y + 1]?.[x] !== o;
-      g.globalAlpha = edge ? 0.85 : 0.24; g.fillStyle = FACTION[o]!.color; g.fillRect(x, y, 1, 1);
+      g.globalAlpha = edge ? 0.88 : 0.25; g.fillStyle = factionInfo(s, o).color; g.fillRect(x, y, 1, 1);
     }
   }
 
@@ -91,26 +91,29 @@ export class MapRenderer {
     p.drawImage(this.terrain, 0, 0);
     p.drawImage(this.tint, 0, 0);
     for (const b of BASES) {
-      const st = s.bases[b.id]!; const f = FACTION[st.owner]!;
+      const st = s.bases[b.id]!; const f = factionInfo(s, st.owner);
       const sp = getSprite(`icon:${b.icon}:${st.owner}`);
-      const x = b.x - 9; const y = b.y - 6;
-      p.fillStyle = 'rgba(10,8,16,.45)'; p.fillRect(x + 1, y + 9, 17, 2);
+      const x = b.x - 9; const y = b.y - 8;
+      p.fillStyle = 'rgba(10,8,16,.55)'; p.fillRect(x + 1, y + 12, 16, 2);
       p.drawImage(sp.canvas, x, y);
-      // 旗
-      const wave = Math.floor(t / 260 + b.x) % 2;
-      p.fillStyle = '#120e18'; p.fillRect(b.x, y - 6, 1, 7);
-      p.fillStyle = f.color; p.fillRect(b.x + 1, y - 6 + wave, 5, 3); p.fillStyle = f.dark; p.fillRect(b.x + 4, y - 5 + wave, 2, 2);
+      // 戦国風のぼり旗
+      const wave = Math.floor(t / 240 + b.x) % 2;
+      const fx = x + 16; const fy = y - 3;
+      p.fillStyle = '#140d1c'; p.fillRect(fx, fy, 1, 13); p.fillRect(fx, fy, 5, 1);
+      p.fillStyle = f.color; p.fillRect(fx + 1, fy + 1 + wave, 4, 8);
+      p.fillStyle = '#f8cc54'; p.fillRect(fx + 2, fy + 3 + wave, 2, 2);
+      p.fillStyle = f.dark; p.fillRect(fx + 3, fy + 6 + wave, 2, 3);
       const tag = (n: string) => st.tags.some((x2) => x2.name === n);
       if (tag('炎上')) this.particles(p, b.x, b.y, t, ['#ffe07a', '#f58a2c', '#d8374a'], 9);
       if (tag('毒汚染') || tag('疫病')) this.particles(p, b.x, b.y, t, ['#a6e05a', '#6b9c3a', '#8a4fbf'], 7);
       if (tag('暴動')) this.particles(p, b.x, b.y, t, ['#f4f0e6', '#d8374a'], 5);
-      if (tag('要塞化')) { p.strokeStyle = '#e9b44c'; p.strokeRect(x + 0.5, y - 0.5, 17, 11); }
+      if (tag('要塞化')) { p.strokeStyle = '#e9b44c'; p.strokeRect(x - 0.5, y - 0.5, 19, 15); }
       if (b.id === this.selected) {
         const o = Math.floor(t / 300) % 2; p.fillStyle = '#ffe07a';
-        const L = x - 3 - o; const R = x + 20 + o; const T = y - 8 - o; const B = y + 12 + o;
+        const L = x - 2 - o; const R = x + 20 + o; const T = y - 4 - o; const B = y + 14 + o;
         for (const [cx, cy, dx, dy] of [[L, T, 1, 1], [R, T, -1, 1], [L, B, 1, -1], [R, B, -1, -1]] as const) for (let i = 0; i < 4; i++) { p.fillRect(cx + dx * i, cy, 1, 1); p.fillRect(cx, cy + dy * i, 1, 1); }
       }
-      if (s.pendingAttack?.baseId === b.id && Math.floor(t / 250) % 2) { p.fillStyle = '#d8374a'; p.fillRect(b.x - 1, y - 14, 3, 5); p.fillRect(b.x - 1, y - 8, 3, 2); }
+      if (s.pendingAttack?.baseId === b.id && Math.floor(t / 250) % 2) { p.fillStyle = '#d8374a'; p.fillRect(b.x - 1, y - 10, 3, 5); p.fillRect(b.x - 1, y - 4, 3, 2); }
     }
     // 降る灰
     for (let i = 0; i < 26; i++) {
@@ -121,9 +124,9 @@ export class MapRenderer {
     this.s.present();
     for (const b of BASES) {
       const st = s.bases[b.id]!;
-      this.s.text(b.name, b.x, b.y + 9, 6.2, b.id === this.selected ? '#ffe07a' : '#f4f0e6', { bold: true });
+      this.s.text(b.name, b.x, b.y + 10, 6.2, b.id === this.selected ? '#ffe07a' : '#f4f0e6', { bold: true });
       const mine = st.owner === PLAYER;
-      this.s.text(`${mine ? '守' : '兵'}${st.garrison}`, b.x, b.y + 15.8, 5.4, mine ? '#a9d4ff' : '#e6dfec', { bold: true });
+      this.s.text(`${mine ? '守' : '兵'}${st.garrison}`, b.x, b.y + 16.5, 5.4, mine ? '#a9d4ff' : '#e6dfec', { bold: true });
     }
   }
 

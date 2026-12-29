@@ -6,9 +6,9 @@ export class Surface {
   readonly p: CanvasRenderingContext2D;
   readonly out: CanvasRenderingContext2D;
   scale = 1;
-  constructor(readonly canvas: HTMLCanvasElement, readonly lh: number) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly lh: number, readonly lw = LW) {
     this.buf = document.createElement('canvas');
-    this.buf.width = LW; this.buf.height = lh;
+    this.buf.width = lw; this.buf.height = lh;
     this.p = this.buf.getContext('2d')!;
     this.p.imageSmoothingEnabled = false;
     this.out = canvas.getContext('2d')!;
@@ -16,9 +16,9 @@ export class Surface {
   fit() {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
-    const h = Math.max(1, Math.round((this.canvas.clientWidth * this.lh) / LW * dpr));
+    const h = Math.max(1, Math.round((this.canvas.clientWidth * this.lh) / this.lw * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    this.scale = w / LW;
+    this.scale = w / this.lw;
   }
   present(ox = 0, oy = 0) {
     this.out.imageSmoothingEnabled = false;

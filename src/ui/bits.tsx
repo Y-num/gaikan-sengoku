@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { getSprite } from '../render/sprite';
+import { getPortrait, getSprite } from '../render/sprite';
 import type { Badge, DiceInfo, Tag } from '../core/types';
 import { OUTCOME_LABEL, STAT_LABEL } from '../core/dice';
 import { tagDesc, tagTone } from '../data/tags';
@@ -8,12 +8,32 @@ export function PixelSprite({ id, size = 44, dim = false }: { id: string; size?:
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
-    const sp = getSprite(id); const k = Math.max(2, Math.ceil((size * Math.min(3, devicePixelRatio || 1)) / 26));
-    c.width = 26 * k; c.height = 26 * k;
+    const sp = getSprite(id); const box = 30;
+    const k = Math.max(2, Math.ceil((size * Math.min(3, devicePixelRatio || 1)) / box));
+    c.width = box * k; c.height = box * k;
     const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-    g.drawImage(sp.canvas, Math.floor((26 - sp.w) / 2) * k, (26 - sp.h) * k, sp.w * k, sp.h * k);
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(sp.canvas, Math.floor((box - sp.w) / 2) * k, (box - sp.h) * k, sp.w * k, sp.h * k);
   }, [id, size]);
   return <canvas ref={ref} className="sprite" style={{ width: size, height: size, opacity: dim ? 0.45 : 1 }} aria-hidden />;
+}
+
+/** 戦国ランス・大悪司風の漆＆金縁32x32アニメ顔グラ枠 */
+export function PixelPortrait({ id, size = 44, dim = false, lord = false }: { id: string; size?: number; dim?: boolean; lord?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const sp = getPortrait(id);
+    const k = Math.max(2, Math.ceil((size * Math.min(3, devicePixelRatio || 1)) / 32));
+    c.width = 32 * k; c.height = 32 * k;
+    const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+    g.drawImage(sp.canvas, 0, 0, 32 * k, 32 * k);
+  }, [id, size]);
+  return (
+    <span className={`portrait ${lord ? 'lord' : ''}`} style={{ width: size, height: size, opacity: dim ? 0.45 : 1 }} aria-hidden>
+      <canvas ref={ref} />
+    </span>
+  );
 }
 
 export const Badges = ({ list }: { list?: Badge[] }) => (list?.length ? <div className="badges">{list.map((b, i) => <span key={i} className={`badge ${b.tone}`} style={{ animationDelay: `${Math.min(i, 10) * 45}ms` }}>{b.text}</span>)}</div> : null);

@@ -5,12 +5,14 @@ import { BASE_TAGS, CHAR_TAGS } from '../data/tags';
 import type { BattleState, DiceInfo, GameState } from '../core/types';
 import { OUTCOME_LABEL, STAT_LABEL } from '../core/dice';
 import { karmaLabel } from '../core/reputation';
+import { factionName } from '../core/state';
 
 const WORLD_BIBLE = `あなたはダークファンタジー戦記TRPG『${WORLD.title}』の熟練ゲームマスター(GM)です。
 プレイヤーは灰狼衆の当主ノア。冥州の全拠点の平定を目指し、どんな無茶な作戦も宣言できます。
 
 # GMの心得
 - 「できません」と言わず、必ず判定と結果で応える。無茶な策ほど面白く転がす。
+- プレイヤーが「独立する」「〇〇を独立させる」「他勢力に臣従・降伏する」「拠点を譲る・捨てる」「味方を追放・処刑する」「国号を変える」「引退・解散する」といった政治的・構造的な決断を宣言した場合は、ごまかさず StatePatch（playerIndependence / newFactions / suzerain / cedeBase / chars / renameFaction / retire）を使って実際に世界の勢力図・身分を書き換えること。
 - 善行も悪行も等しく魅力的に描く。説教しない。結果は世界の反応で示す。
 - 文体は乾いたユーモアのある戦記文学調。日本語。2〜5文、200字以内。情景と人物の一言を入れる。
 - 登場人物は全員成人。性的描写や過度な残虐描写は暗転・示唆に留める。
@@ -34,7 +36,13 @@ const PATCH_SPEC = `# StatePatch（すべて任意。数値は増減量。省略
  "reputation": {"hero|tyrant|schemer|villain":±8},
  "title": "通り名(特筆すべき時だけ)",
  "items": {"add":[{"name":"","desc":"","kind":"key|letter|poison|treasure|weapon|medicine|curse|misc"}],"remove":["アイテム名"]},
- "battleMods": [{"type":種別,"value":数値,"label":"画面に出る短い名前","baseId":拠点ID,"charId":武将ID,"cls":兵種}]
+ "battleMods": [{"type":種別,"value":数値,"label":"画面に出る短い名前","baseId":拠点ID,"charId":武将ID,"cls":兵種}],
+ "newFactions": [{"name":"新勢力名","baseId":独立させる拠点ID,"leaderId":武将ID(任意),"stance":"neutral|truce|alliance|vassal|war","relation":20}],
+ "playerIndependence": {"newName":"新勢力名(任意)","targetBaseId":"旗揚げ先拠点ID(任意)"},
+ "suzerain": "臣従先の勢力ID または null(独立)",
+ "renameFaction": {"name":"新しい勢力名"},
+ "cedeBase": {"id":"手放す自拠点ID","to":"譲渡先勢力IDかnull","allowLast":true},
+ "retire": {"title":"結末の題名","text":"引退・解散エピローグ","successorId":"家督を譲る味方武将ID(任意)"}
 }
 battleMods の type: poison/burn/weaken(敵兵数-value%) defect(charId必須・総大将不可・寝返り) first_strike(味方先制) ambushed(敵先制) disable_class(cls必須・出撃不能) confuse(value=ターン) gate_open(城壁無効) reinforce(援軍value兵) buff_atk/buff_def(味方強化%) alert(敵強化) stun_lord(敵将足止め)
 敵拠点への工作が成功したら、次の戦闘で体感できるよう battleMods を1〜2個は必ず入れる。
@@ -80,9 +88,9 @@ export const SUMMARY_SYSTEM = `あなたは戦記の書記官です。これま�
 export function describeState(s: GameState, selected?: string | null): string {
   const t = (x: { tags: { name: string }[] }) => (x.tags.length ? `[${x.tags.map((y) => y.name).join(',')}]` : '');
   return [
-    `第${s.turn}日/${WORLD.deadline} AP${s.ap} 金${s.gold} 兵糧${s.food} 予備兵${s.troops}`,
+    `第${s.turn}日/${WORLD.deadline} AP${s.ap} 金${s.gold} 兵糧${s.food} 予備兵${s.troops} 自勢力名:${factionName(PLAYER, s)}${s.suzerain ? `（※${factionName(s.suzerain, s)}に臣従中）` : ''}`,
     `通り名「${s.title}」カルマ${s.karma}(${karmaLabel(s.karma)}) 英雄${s.rep.hero} 暴君${s.rep.tyrant} 策士${s.rep.schemer} 悪党${s.rep.villain}${s.coalition ? ' ※討伐連合が結成中' : ''}`,
-    `勢力: ${Object.values(s.factions).filter((f) => f.id !== PLAYER).map((f) => `${f.id}:${f.alive ? `${STANCE_LABEL[f.stance]}/友好${f.relation}` : '滅亡'}`).join(' ')}`,
+    `勢力: ${Object.values(s.factions).filter((f) => f.id !== PLAYER).map((f) => `${f.id}(${factionName(f.id, s)}):${f.alive ? `${STANCE_LABEL[f.stance]}/友好${f.relation}` : '滅亡'}`).join(' ')}`,
     `拠点: ${Object.values(s.bases).map((b) => `${b.id}:${b.owner}領/守${b.garrison}/防${b.defense}${t(b)}`).join(' ')}`,
     `味方: ${Object.values(s.chars).filter((c) => c.status === 'ally').map((c) => `${c.id}(${c.name}) 武${c.stats.might}知${c.stats.wit}魅${c.stats.charm}隠${c.stats.stealth} 忠${c.loyalty}${t(c)}`).join(' / ')}`,
     `敵将: ${Object.values(s.chars).filter((c) => c.status === 'enemy').map((c) => `${c.id}@${c.baseId}${c.lord ? '(総大将)' : ''} 忠${c.loyalty} 恐${c.fear} 好${c.affection}${t(c)}`).join(' / ')}`,

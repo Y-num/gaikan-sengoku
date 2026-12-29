@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { battleGM, commitBattle, concludeBattle, getUI, showDice, toast, useUI } from '../store/game';
-import { BattleRenderer, BATTLE_H, STATUS_ICON, slotPos } from '../render/battleRenderer';
-import { LW } from '../render/surface';
+import { BattleRenderer, BATTLE_H, BATTLE_W, STATUS_ICON, slotPos } from '../render/battleRenderer';
 import { act, alive, applyIntro, applyTrick, chooseAction, currentUnit, legalTargets, needsTarget, retreat, type BattleAction } from '../core/battle';
 import type { BattleEvent, BattleState, StatusKey } from '../core/types';
 import { OUTCOME_LABEL, STAT_LABEL, rollDice } from '../core/dice';
@@ -10,7 +9,7 @@ import { CLASSES } from '../data/classes';
 import { TRICKS } from '../gm/localGM';
 import { sfx } from '../audio/sfx';
 import { StatusBar } from './GameScreen';
-import { PixelSprite } from './bits';
+import { PixelPortrait } from './bits';
 
 type Mode = { k: 'menu' } | { k: 'target'; skill: string | null } | { k: 'trick' };
 
@@ -81,7 +80,10 @@ export function BattleScreen({ onSettings }: { onSettings: () => void }) {
       const [r] = await Promise.all([gm.resolveBattle(ctx, j, dice), showDice(dice)]);
       if (!mounted.current) return;
       say(`【${STAT_LABEL[dice.stat]} ${dice.total} / 目標${dice.dc} ─ ${OUTCOME_LABEL[dice.outcome]}】`); say(r.narration); running.current = false;
-      await run((x) => applyTrick(x, r.effects), r.patch);
+      const cut: BattleEvent[] = ['critical', 'success', 'partial'].includes(dice.outcome)
+        ? [{ t: 'cutin', sprite: unit.sprite, name: unit.name, text: j.reason, side: unit.side }]
+        : [];
+      await run((x) => [...cut, ...applyTrick(x, r.effects)], r.patch);
     } catch (e) { running.current = false; if (mounted.current) { setBusy(false); toast(`奇策を処理できませんでした：${e instanceof Error ? e.message : e}`); } }
   };
 
@@ -89,16 +91,16 @@ export function BattleScreen({ onSettings }: { onSettings: () => void }) {
   return (
     <main className="game battle">
       <StatusBar g={g} onSettings={onSettings} />
-      <div className="map bt"><div className="map-in" style={{ aspectRatio: `${LW}/${BATTLE_H}` }}>
+      <div className="map bt"><div className="map-in" style={{ aspectRatio: `${BATTLE_W}/${BATTLE_H}` }}>
         <canvas ref={canvas} aria-hidden />
-        {targets.map((u) => { const p = slotPos(u.side, u.slot); return <button key={u.uid} className="spot unit" style={{ left: `${(p.x / LW) * 100}%`, top: `${((p.y - 8) / BATTLE_H) * 100}%` }} onClick={() => hit(u.uid)} aria-label={`${u.name}を狙う`} />; })}
+        {targets.map((u) => { const p = slotPos(u.side, u.slot); return <button key={u.uid} className="spot unit" style={{ left: `${(p.x / BATTLE_W) * 100}%`, top: `${((p.y - 12) / BATTLE_H) * 100}%` }} onClick={() => hit(u.uid)} aria-label={`${u.name}を狙う`} />; })}
       </div></div>
       <div className="force" aria-label={`味方${us} 敵${foes}`}><b>{us}</b><div><i style={{ width: `${(us / Math.max(1, us + foes)) * 100}%` }} /></div><b>{foes}</b></div>
       <div className="log blog" ref={logEl} tabIndex={0} aria-label="戦況" aria-live="polite">{log.map((l, i) => <p key={i} className={l.startsWith('▶') ? 'me' : l.startsWith('【') ? 'big' : ''}>{l}</p>)}</div>
       <div className="panel bpanel">
         {b.result && !busy ? <button className="btn primary wide" onClick={concludeBattle}>{b.result === 'win' ? '勝鬨を上げる' : b.result === 'lose' ? '……退くぞ' : '兵を引く'}</button>
           : mine && !busy && unit ? <>
-            <div className="turn"><PixelSprite id={unit.sprite} size={40} /><div><b>{unit.name}</b><small>{CLASSES[unit.cls].name}・兵{unit.troops}/{unit.maxTroops}</small></div>
+            <div className="turn"><PixelPortrait id={unit.sprite} size={44} lord={unit.lord} /><div><b>{unit.name}</b><small>{CLASSES[unit.cls].name}・兵{unit.troops}/{unit.maxTroops}</small></div>
               <div className="badges">{(Object.keys(unit.status) as StatusKey[]).map((s) => <span key={s} className="badge info">{STATUS_ICON[s].label}</span>)}</div></div>
             {mode.k === 'menu' && <div className="cmdgrid">
               <button className="btn primary" onClick={() => use(null)}>攻撃</button>

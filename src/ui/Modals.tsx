@@ -2,10 +2,9 @@ import { backToTitle, bestAlly, chooseEvent, goEndless, respondAttack, setUI, st
 import { EVENT } from '../data/events';
 import { ENDINGS, type BattleReport } from '../core/strategy';
 import { STAT_LABEL } from '../core/dice';
-import { baseName, basesOf, factionName, PLAYER } from '../core/state';
-import { FACTION } from '../data/world';
+import { baseName, basesOf, factionInfo, factionName, PLAYER } from '../core/state';
 import { karmaLabel } from '../core/reputation';
-import { PixelSprite, Sheet } from './bits';
+import { PixelPortrait, PixelSprite, Sheet } from './bits';
 
 export function EventModal() {
   const ui = useUI(); const g = ui.game!; const e = EVENT[g.pendingEvent!];
@@ -30,7 +29,7 @@ export function AttackModal() {
   return (
     <Sheet title={`敵襲！ ${baseName(at.baseId)}`} tone="danger">
       <div className="row center"><PixelSprite id={`mob:${at.faction}:sword`} size={56} /><PixelSprite id={`mob:${at.faction}:guard`} size={56} /><PixelSprite id={`mob:${at.faction}:archer`} size={56} /></div>
-      <p className="prose">見張りの角笛が夜明けを裂いた。<b style={{ color: FACTION[at.faction]!.color }}>{factionName(at.faction)}</b>の軍旗が、{baseName(at.baseId)}へ押し寄せてくる。</p>
+      <p className="prose">見張りの角笛が夜明けを裂いた。<b style={{ color: factionInfo(g, at.faction).color }}>{factionName(at.faction, g)}</b>の軍旗が、{baseName(at.baseId)}へ押し寄せてくる。</p>
       <div className="stack">
         <button className="btn primary" onClick={() => respondAttack('fight')}>迎え撃つ</button>
         <button className="btn" disabled={g.gold < 60} onClick={() => respondAttack('tribute')}>貢物で帰ってもらう（金-{cost}）</button>
@@ -44,7 +43,7 @@ export function ReportModal({ report }: { report: BattleReport }) {
   const g = useUI().game!;
   return (
     <Sheet title={report.title} tone={report.result === 'win' ? 'win' : 'danger'}>
-      {[...report.captured, ...report.joined].length > 0 && <div className="row center">{[...report.captured, ...report.joined].map((id) => <figure key={id}><PixelSprite id={g.chars[id]!.sprite} size={62} /><figcaption>{g.chars[id]!.name}<small>{report.captured.includes(id) ? '捕獲' : '加入'}</small></figcaption></figure>)}</div>}
+      {[...report.captured, ...report.joined].length > 0 && <div className="row center">{[...report.captured, ...report.joined].map((id) => <figure key={id}><PixelPortrait id={g.chars[id]!.sprite} size={64} lord={g.chars[id]!.lord} /><figcaption>{g.chars[id]!.name}<small>{report.captured.includes(id) ? '捕獲' : '加入'}</small></figcaption></figure>)}</div>}
       <ul className="report">{report.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
       {report.captured.length > 0 && <p className="hint">捕虜の処遇は「武将」タブで決められる。</p>}
       <button className="btn primary" onClick={() => setUI({ report: null })}>続ける</button>
@@ -53,10 +52,10 @@ export function ReportModal({ report }: { report: BattleReport }) {
 }
 
 export function EndingModal() {
-  const g = useUI().game!; const e = ENDINGS[g.ending!] ?? ENDINGS.neutral!;
+  const g = useUI().game!; const e = g.customEnding ?? ENDINGS[g.ending!] ?? ENDINGS.neutral!;
   return (
     <Sheet title={e.title} tone={e.win ? 'win' : 'danger'}>
-      <div className="row center">{g.formation.filter((x): x is string => !!x && !!g.chars[x]).map((id) => <PixelSprite key={id} id={g.chars[id]!.sprite} size={48} />)}</div>
+      <div className="row center">{g.formation.filter((x): x is string => !!x && !!g.chars[x]).map((id) => <PixelPortrait key={id} id={g.chars[id]!.sprite} size={48} lord={g.chars[id]!.lord} />)}</div>
       <p className="prose">{e.text}</p>
       <dl className="score">
         <div><dt>通り名</dt><dd>{g.title}</dd></div><div><dt>到達</dt><dd>{g.turn}日目</dd></div><div><dt>カルマ</dt><dd>{g.karma}（{karmaLabel(g.karma)}）</dd></div>

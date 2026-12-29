@@ -1,11 +1,46 @@
 import { BASES, BASE } from '../data/bases';
 import { CHARACTERS, CHAR_DEF } from '../data/characters';
-import { FACTIONS, FACTION, PLAYER, WORLD } from '../data/world';
+import { FACTIONS, FACTION, PLAYER, WORLD, type FactionDef } from '../data/world';
 import { CLASSES } from '../data/classes';
-import type { BaseState, CharState, FactionState, GameState, LogEntry, Tag } from './types';
+import type { BaseState, CharState, FactionState, GameState, LogEntry, Stance, Tag } from './types';
 
 export const SAVE_VERSION = 1;
 export { PLAYER };
+
+/** 動的生成・改称された勢力の見た目キャッシュ（描画・1引数ヘルパ用） */
+const dynFactions: Record<string, Pick<FactionDef, 'name' | 'short' | 'color' | 'dark' | 'capital' | 'aggression' | 'desc'>> = {};
+
+export function syncFactionCache(s: GameState) {
+  for (const [id, f] of Object.entries(s.factions)) {
+    const base = FACTION[id];
+    dynFactions[id] = {
+      name: f.name ?? base?.name ?? id,
+      short: f.short ?? base?.short ?? [...(f.name ?? id)].slice(0, 2).join(''),
+      color: f.color ?? base?.color ?? '#6ec2b8',
+      dark: f.dark ?? base?.dark ?? '#2f5c58',
+      capital: f.capital ?? base?.capital ?? 'fort',
+      aggression: f.aggression ?? base?.aggression ?? 0.2,
+      desc: f.desc ?? base?.desc ?? '乱世に旗を揚げた独立勢力。',
+    };
+  }
+}
+
+export function factionInfo(s: GameState | null | undefined, id: string) {
+  const f = s?.factions[id];
+  const base = FACTION[id];
+  const cached = dynFactions[id];
+  const name = f?.name ?? base?.name ?? cached?.name ?? '無所属';
+  return {
+    id,
+    name,
+    short: f?.short ?? base?.short ?? cached?.short ?? ([...name].slice(0, 2).join('') || '独立'),
+    color: f?.color ?? base?.color ?? cached?.color ?? '#6ec2b8',
+    dark: f?.dark ?? base?.dark ?? cached?.dark ?? '#2f5c58',
+    capital: f?.capital ?? base?.capital ?? cached?.capital ?? 'fort',
+    aggression: f?.aggression ?? base?.aggression ?? cached?.aggression ?? 0.2,
+    desc: f?.desc ?? base?.desc ?? cached?.desc ?? '乱世に旗を揚げた独立勢力。',
+  };
+}
 
 export function newGame(): GameState {
   const chars: Record<string, CharState> = {};
@@ -28,9 +63,10 @@ export function newGame(): GameState {
     factions, bases, chars, items: [], battleMods: [],
     formation: ['noa', 'garm', null, 'melchi', 'tsubame', null],
     coalition: 0, log: [], logSeq: 0, memory: { summary: '', recent: [] }, suggestions: [],
-    flags: {}, pendingEvent: null, pendingAttack: null, battle: null, ending: null, endless: false,
+    flags: {}, pendingEvent: null, pendingAttack: null, battle: null, ending: null, customEnding: null, suzerain: null, endless: false,
     stats: { battles: 0, wins: 0, schemes: 0, crits: 0, fumbles: 0, captured: 0 },
   };
+  syncFactionCache(s);
   addItem(s, '灰狼の古い割符', 'letter', '先代が諸勢力と交わした割符の片割れ。交渉の切り札になるかもしれない。');
   pushLog(s, { kind: 'event', title: '序 —— 灰の夜明け', text: WORLD.intro });
   return s;
@@ -44,7 +80,7 @@ export const basesOf = (s: GameState, owner: string) => Object.values(s.bases).f
 export const hasTag = (x: { tags: Tag[] } | undefined | null, name: string) => !!x?.tags.some((t) => t.name === name);
 export const lordOf = (s: GameState, faction: string) => Object.values(s.chars).find((c) => c.lord && c.faction === faction);
 export const baseName = (id: string) => BASE[id]?.name ?? id;
-export const factionName = (id: string) => FACTION[id]?.name ?? '無所属';
+export const factionName = (id: string, s?: GameState | null) => s?.factions[id]?.name ?? FACTION[id]?.name ?? dynFactions[id]?.name ?? '無所属';
 export const className = (c: CharState) => CLASSES[c.cls].name;
 export const charDef = (id: string) => (Object.hasOwn(CHAR_DEF, id) ? CHAR_DEF[id] : undefined);
 
@@ -52,8 +88,9 @@ export const charDef = (id: string) => (Object.hasOwn(CHAR_DEF, id) ? CHAR_DEF[i
 export const isReachable = (s: GameState, baseId: string) =>
   BASE[baseId]!.links.some((l) => s.bases[l]!.owner === PLAYER);
 
-/** 自分・従属国・親密な同盟国の拠点は「平定済み」とみなす */
+/** 自分・従属国・親密な同盟国の拠点は「平定済み」とみなす（他国に臣従中は天下統一にならない） */
 export const isPacified = (s: GameState, b: BaseState) => {
+  if (s.suzerain && s.factions[s.suzerain]?.alive) return false;
   if (b.owner === PLAYER) return true;
   const f = s.factions[b.owner];
   return !!f && (f.stance === 'vassal' || (f.stance === 'alliance' && f.relation >= 80));
@@ -142,4 +179,47 @@ export function refreshFactions(s: GameState): string[] {
     }
   }
   return fallen;
+}
+
+const IND_PALETTES: [string, string][] = [
+  ['#5ec4e8', '#245870'], ['#e87846', '#7a3418'], ['#98cc54', '#44661e'],
+  ['#e46aa4', '#74284e'], ['#d6c258', '#6b5f1c'], ['#7a94f0', '#334280'],
+];
+
+/** 新しい独立勢力を盤上に誕生させる */
+export function spawnFaction(
+  s: GameState,
+  opts: { name: string; short?: string; baseId: string; leaderId?: string | null; stance?: Stance; relation?: number; color?: string; dark?: string; desc?: string },
+): string {
+  s.flags.indSeq = (s.flags.indSeq ?? 0) + 1;
+  const id = `ind${s.flags.indSeq}`;
+  const [defCol, defDark] = IND_PALETTES[(s.flags.indSeq - 1) % IND_PALETTES.length]!;
+  const clean = opts.name.trim().slice(0, 14) || `独立軍${s.flags.indSeq}`;
+  const short = (opts.short?.trim() || clean.replace(/(衆|軍|党|国|家|団|自治領|独立領|自由市|義勇軍)$/, '') || clean).slice(0, 4);
+  s.factions[id] = {
+    id,
+    name: clean,
+    short,
+    color: opts.color ?? defCol,
+    dark: opts.dark ?? defDark,
+    capital: opts.baseId,
+    aggression: 0.22,
+    desc: opts.desc ?? `${baseName(opts.baseId)}で独立の旗を揚げた新興勢力。`,
+    relation: opts.relation ?? 10,
+    stance: opts.stance ?? 'neutral',
+    stanceTtl: opts.stance === 'truce' ? 5 : -1,
+    alive: true,
+  };
+  syncFactionCache(s);
+  if (opts.leaderId && s.chars[opts.leaderId] && opts.leaderId !== 'noa') {
+    const c = s.chars[opts.leaderId]!;
+    c.status = 'enemy';
+    c.faction = id;
+    c.baseId = opts.baseId;
+    c.lord = true;
+    c.loyalty = 100;
+    c.troops = Math.max(c.troops, Math.round(c.maxTroops * 0.75));
+    s.formation = s.formation.map((x) => (x === c.id ? null : x));
+  }
+  return id;
 }

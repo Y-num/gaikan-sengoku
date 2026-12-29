@@ -7,8 +7,12 @@ import { interpret, resolveLocal } from '../src/gm/localGM';
 import { INTENTS } from '../src/data/intents';
 import { extractJson } from '../src/gm/providers';
 import { act, applyIntro, applyTrick, chooseAction, createBattle, currentUnit, legalTargets } from '../src/core/battle';
-import { rollFor } from '../src/core/actions';
-import { BODIES, BOSSES, HEADS, CHARACTER_SPRITES, BASE_ICONS, MAP_TILES, TILE_DECOR } from '../src/data/sprites';
+import { applyResolution, rollFor } from '../src/core/actions';
+import { reviveState } from '../src/core/save';
+import { endTurn } from '../src/core/strategy';
+import { BASE_PALETTE, BODIES, BOSSES, HEADS, CHARACTER_SPRITES, BASE_ICONS, MAP_TILES, TILE_DECOR, WEAPONS } from '../src/data/sprites';
+import { PORTRAITS } from '../src/data/portraits';
+import { CLASSES } from '../src/data/classes';
 import { CHARACTERS } from '../src/data/characters';
 import { SKILLS } from '../src/data/skills';
 import { BASES, BASE } from '../src/data/bases';
@@ -147,15 +151,99 @@ describe('戦闘', () => {
   });
 });
 
+describe('政治・独立・自由行動', () => {
+  it('「独立する」で旧家と袂を分かち、新勢力として実際に独立する（ファンブルでも成立）', () => {
+    let s = newGame();
+    const ctx = { state: s, text: '「黒狼党」として独立する', selectedBase: 'ferry' };
+    const j = interpret(ctx);
+    expect(j.intent).toBe('independ');
+    const dice = { ...rollFor(s, j), outcome: 'fumble' as const };
+    s = applyResolution(s, ctx.text, j, dice, resolveLocal(ctx, j, dice), 'ferry');
+    sane(s);
+    expect(s.factions.wolf!.name).toBe('黒狼党');
+    expect(s.bases.ferry!.owner).toBe('wolf');
+    expect(s.bases.fort!.owner).not.toBe('wolf');
+    expect(s.factions[s.bases.fort!.owner]!.name).toBe('旧灰狼衆');
+  });
+
+  it('他勢力への臣従と、臣従からの独立が一貫して機能する', () => {
+    let s = newGame();
+    const subCtx = { state: s, text: '鉄棺帝国に臣従する' };
+    const j1 = interpret(subCtx);
+    expect(j1.intent).toBe('submit');
+    s = applyResolution(s, subCtx.text, j1, { ...rollFor(s, j1), outcome: 'success' }, resolveLocal(subCtx, j1, { ...rollFor(s, j1), outcome: 'success' }));
+    expect(s.suzerain).toBe('coffin');
+    expect(s.factions.coffin!.stance).toBe('truce');
+
+    s = endTurn(s);
+    expect(s.suzerain).toBe('coffin');
+
+    const indCtx = { state: s, text: '独立する' };
+    const j2 = interpret(indCtx);
+    expect(j2.intent).toBe('independ');
+    s = applyResolution(s, indCtx.text, j2, { ...rollFor(s, j2), outcome: 'failure' }, resolveLocal(indCtx, j2, { ...rollFor(s, j2), outcome: 'failure' }));
+    expect(s.suzerain).toBeNull();
+    expect(s.factions.coffin!.stance).toBe('war');
+  });
+
+  it('敵将・味方武将の独立工作や追放・割譲・改名・引退が宣言どおり反映される', () => {
+    let s = newGame();
+    // 敵将を独立させる
+    const c1 = { state: s, text: 'ブリュンナを鉄棺帝国から独立させる' };
+    const j1 = interpret(c1);
+    expect(j1.intent).toBe('independ');
+    s = applyResolution(s, c1.text, j1, { ...rollFor(s, j1), outcome: 'success' }, resolveLocal(c1, j1, { ...rollFor(s, j1), outcome: 'success' }));
+    const mineOwner = s.bases.mine!.owner;
+    expect(mineOwner).toMatch(/^ind\d+$/);
+    expect(s.chars.brunna!.faction).toBe(mineOwner);
+    expect(s.chars.brunna!.lord).toBe(true);
+
+    // セーブ＆ロードで動的勢力が維持される
+    const revived = reviveState(JSON.parse(JSON.stringify(s)))!;
+    expect(revived.factions[mineOwner]?.name).toBe(s.factions[mineOwner]?.name);
+    expect(revived.bases.mine!.owner).toBe(mineOwner);
+
+    // 味方の追放
+    const c2 = { state: s, text: 'ツバメを追放する' };
+    const j2 = interpret(c2);
+    expect(j2.noRoll).toBe(true);
+    s = applyResolution(s, c2.text, j2, null, resolveLocal(c2, j2, null));
+    expect(s.chars.tsubame!.status).not.toBe('ally');
+
+    // 国号変更
+    const c3 = { state: s, text: '勢力名を「大悪狼衆」に変える' };
+    const j3 = interpret(c3);
+    s = applyResolution(s, c3.text, j3, null, resolveLocal(c3, j3, null));
+    expect(s.factions.wolf!.name).toBe('大悪狼衆');
+
+    // 引退
+    const c4 = { state: s, text: '引退する' };
+    const j4 = interpret(c4);
+    s = applyResolution(s, c4.text, j4, null, resolveLocal(c4, j4, null));
+    expect(s.ending).toBe('retired');
+    expect(s.customEnding?.title).toBeTruthy();
+  });
+});
+
 describe('データ整合性', () => {
-  it('ドット絵の寸法と参照先が正しい', () => {
-    for (const [k, h] of Object.entries(HEADS)) { expect(h, k).toHaveLength(10); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(7)); }
-    for (const [k, h] of Object.entries(BODIES)) { expect(h, k).toHaveLength(9); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(7)); }
-    for (const [k, h] of Object.entries(BOSSES)) { expect(h, k).toHaveLength(24); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(12)); }
-    for (const [k, h] of Object.entries(BASE_ICONS)) h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(8));
+  it('ドット絵と顔グラの寸法・パレット・参照先が正しい', () => {
+    const valid = new Set(['.', '~', ...Object.keys(BASE_PALETTE)]);
+    const checkChars = (tag: string, rows: string[]) => rows.forEach((r, idx) => [...r].forEach((ch) => expect(valid.has(ch), `${tag}[${idx}]:${ch}`).toBe(true)));
+    for (const [k, h] of Object.entries(PORTRAITS)) { expect(h, k).toHaveLength(32); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(32)); checkChars(`portrait:${k}`, h); }
+    for (const [k, h] of Object.entries(HEADS)) { expect(h, k).toHaveLength(12); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(18)); checkChars(`head:${k}`, h); }
+    for (const [k, h] of Object.entries(BODIES)) { expect(h, k).toHaveLength(12); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(18)); checkChars(`body:${k}`, h); }
+    for (const [k, h] of Object.entries(BOSSES)) { expect(h, k).toHaveLength(26); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(26)); checkChars(`boss:${k}`, h); }
+    for (const [k, h] of Object.entries(BASE_ICONS)) { expect(h, k).toHaveLength(12); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(16)); checkChars(`icon:${k}`, h); }
+    for (const [k, list] of Object.entries(WEAPONS)) list.forEach((o, i) => checkChars(`weapon:${k}:${i}`, o.rows));
     for (const [k, h] of Object.entries(TILE_DECOR)) h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(12));
     expect(MAP_TILES).toHaveLength(10); MAP_TILES.forEach((r) => expect(r.length).toBe(15));
-    for (const c of CHARACTERS) { expect(CHARACTER_SPRITES[c.id], c.id).toBeTruthy(); c.skills.forEach((k) => expect(SKILLS[k], k).toBeTruthy()); expect(BASE[c.baseId]).toBeTruthy(); }
+    for (const c of CHARACTERS) {
+      expect(CHARACTER_SPRITES[c.id], c.id).toBeTruthy();
+      expect(PORTRAITS[c.id], `portrait:${c.id}`).toBeTruthy();
+      c.skills.forEach((k) => expect(SKILLS[k], k).toBeTruthy());
+      expect(BASE[c.baseId]).toBeTruthy();
+    }
+    for (const cls of Object.keys(CLASSES)) expect(PORTRAITS[`class:${cls}`], `portrait:class:${cls}`).toBeTruthy();
     for (const b of BASES) for (const l of b.links) expect(BASE[l]!.links).toContain(b.id);
   });
 });

@@ -4,8 +4,8 @@ import { MapRenderer, MAP_H } from '../render/mapRenderer';
 import { LW } from '../render/surface';
 import { BASES } from '../data/bases';
 import { APPROACHES, INTENT } from '../data/intents';
-import { FACTION, PLAYER, STANCE_LABEL, WORLD } from '../data/world';
-import { baseName, captives, enemiesAt, factionName, foodUpkeep, hasTag, pacifiedCount } from '../core/state';
+import { PLAYER, STANCE_LABEL, WORLD } from '../data/world';
+import { baseName, captives, enemiesAt, factionInfo, factionName, foodUpkeep, hasTag, pacifiedCount } from '../core/state';
 import { karmaLabel } from '../core/reputation';
 import { isMuted, setMuted, sfx } from '../audio/sfx';
 import { isConfigured } from '../gm/providers';
@@ -23,7 +23,7 @@ export function StatusBar({ g, onSettings }: { g: GameState; onSettings: () => v
       <div className="status-top">
         <span className="day">{g.endless ? g.turn : Math.min(g.turn, WORLD.deadline)}<small>{g.endless ? '日目' : `/${WORLD.deadline}日`}</small></span>
         <span className="ap" aria-label={`行動力 ${g.ap}`}>{Array.from({ length: Math.max(g.maxAp, g.ap) }, (_, i) => <i key={i} className={i < g.ap ? 'on' : ''} />)}</span>
-        <span className="epithet">{g.title}</span>
+        <span className="epithet">{g.suzerain ? `【${factionInfo(g, g.suzerain).short}傘下】` : ''}{g.factions[PLAYER]?.name && g.factions[PLAYER]!.name !== '灰狼衆' ? `《${g.factions[PLAYER]!.name}》` : ''}{g.title}</span>
         <button className="icon" onClick={() => { setMuted(!mute); setM(!mute); if (mute) sfx('tap'); }} aria-label={mute ? '音を出す' : '消音'}>{mute ? '🔇' : '🔊'}</button>
         <button className="icon" onClick={onSettings} aria-label="設定">⚙</button>
       </div>
@@ -45,7 +45,7 @@ function MapView() {
     <div className="map">
       <div className="map-in">
         <canvas ref={ref} aria-hidden />
-        {BASES.map((b) => <button key={b.id} className="spot" style={{ left: `${(b.x / LW) * 100}%`, top: `${((b.y + 3) / MAP_H) * 100}%` }} onClick={() => selectBase(b.id)} aria-pressed={selected === b.id} aria-label={`${b.name}（${factionName(g.bases[b.id]!.owner)}）`} />)}
+        {BASES.map((b) => <button key={b.id} className="spot" style={{ left: `${(b.x / LW) * 100}%`, top: `${((b.y + 3) / MAP_H) * 100}%` }} onClick={() => selectBase(b.id)} aria-pressed={selected === b.id} aria-label={`${b.name}（${factionName(g.bases[b.id]!.owner, g)}）`} />)}
         {g.coalition > 0 && <div className="ribbon">灰狼討伐連合 あと{g.coalition}日</div>}
       </div>
     </div>
@@ -53,10 +53,10 @@ function MapView() {
 }
 
 export function BaseLine({ g, id }: { g: GameState; id: string }) {
-  const b = g.bases[id]!; const f = FACTION[b.owner]!; const here = enemiesAt(g, id);
+  const b = g.bases[id]!; const f = factionInfo(g, b.owner); const here = enemiesAt(g, id);
   return (
     <div className="baseline">
-      <b>{baseName(id)}</b><span style={{ color: f.color }}>{f.short}{b.owner !== PLAYER && `・${STANCE_LABEL[g.factions[b.owner]!.stance]}`}</span>
+      <b>{baseName(id)}</b><span style={{ color: f.color }}>{f.short}{b.owner !== PLAYER && g.factions[b.owner] && `・${STANCE_LABEL[g.factions[b.owner]!.stance]}`}</span>
       {here.length > 0 && <span>将：{here.map((c) => `${c.name}${hasTag(c, '弱点看破') ? '◎' : ''}`).join('、')}</span>}<Tags tags={b.tags} />
     </div>
   );
@@ -88,7 +88,7 @@ function ActPanel() {
   const sel = selected ?? 'ferry';
   const go = () => {
     const own = g.bases[sel]!.owner === PLAYER;
-    const t = text.trim() || (it ? `${it.scope === 'own' ? (own ? baseName(sel) : '灰狼砦') : baseName(sel)}で${it.label}を仕掛ける` : '');
+    const t = text.trim() || (it ? (it.id === 'independ' ? '独立を宣言し、新たな旗を掲げる' : `${it.scope === 'own' ? (own ? baseName(sel) : baseName(g.factions[PLAYER]?.capital ?? 'fort')) : baseName(sel)}で${it.label}を仕掛ける`) : '');
     if (!t) return;
     void performAction(t, { tag }); setText(''); setTag(null); (document.activeElement as HTMLElement | null)?.blur();
   };
