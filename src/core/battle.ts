@@ -220,7 +220,7 @@ function startRound(b: BattleState, ev: BattleEvent[]) {
   b.turnIdx = 0;
   const speed = (u: BattleUnit) => CLASSES[u.cls].spd + u.stats.stealth * 0.4 + rnd() * 4;
   b.order = alive(b).filter((u) => !(b.round === 1 && b.skipSide === u.side)).map((u) => [u.uid, speed(u)] as const).sort((x, y) => y[1] - x[1]).map((x) => x[0]);
-  if (b.round > 1) ev.push({ t: 'log', text: `── 第${b.round}合 ──` });
+  if (b.round > 1) ev.push({ t: 'log', text: `── ${b.round}ターン目 ──` });
 }
 
 export function currentUnit(b: BattleState): BattleUnit | null {
@@ -450,8 +450,8 @@ export function applyTrick(b: BattleState, effects: unknown): BattleEvent[] {
 
 export function retreat(b: BattleState) { b.result = b.kind === 'attack' ? 'retreat' : 'lose'; }
 
-/** 期待戦力比。UIの勝率表示とオート判断に使う */
-export function forceRatio(s: GameState, baseId: string): number {
+/** 攻め込んだ場合の戦力の見積もり。作戦の効果・城の守り・武勇込み */
+export function forces(s: GameState, baseId: string): { mine: number; theirs: number } {
   const mine = s.formation.reduce((a, id) => a + (id && s.chars[id] ? s.chars[id]!.troops * (1 + s.chars[id]!.stats.might / 20) : 0), 0) + reserveSquads(s) * RESERVE_UNIT;
   const base = s.bases[baseId]!;
   const mods = s.battleMods.filter((m) => m.baseId === baseId || m.baseId === null);
@@ -459,6 +459,7 @@ export function forceRatio(s: GameState, baseId: string): number {
   const theirs = (enemiesAt(s, baseId).reduce((a, c) => a + c.troops * (1 + c.stats.might / 20), 0) + base.garrison) * cut;
   const wall = mods.some((m) => m.type === 'gate_open') ? 1 : 1 + base.defense / 140;
   const swing = 1 + mods.filter((m) => ['defect', 'first_strike', 'confuse', 'reinforce'].includes(m.type)).length * 0.18;
-  return (mine * swing) / Math.max(20, theirs * wall);
+  return { mine: Math.round(mine * swing), theirs: Math.round(Math.max(20, theirs * wall)) };
 }
+export const forceRatio = (s: GameState, baseId: string) => { const f = forces(s, baseId); return f.mine / f.theirs; };
 

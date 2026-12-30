@@ -19,13 +19,13 @@ export interface Command {
 }
 
 export const COMMANDS: Command[] = [
-  { id: 'tax', label: '徴税', icon: '🪙', desc: '金を得る。民心は離れる', ap: 1, can: () => null,
+  { id: 'tax', label: '税を集める', icon: '🪙', desc: 'お金が増える。少し嫌われる', ap: 1, can: () => null,
     run: (s) => { const g = 50 + basesOf(s, PLAYER).length * 22; return { text: '徴税人が村々を回る。扉の閉まる音が、いつもより大きい。', patch: { resources: { gold: g, karma: -3 }, reputation: { tyrant: 1 } } }; } },
-  { id: 'food', label: '兵糧買付', icon: '🌾', desc: '金50 → 兵糧80', ap: 1, can: (s) => (s.gold < 50 ? '金が足りない' : null),
+  { id: 'food', label: '食料を買う', icon: '🌾', desc: '金50 で 食料80', ap: 1, can: (s) => (s.gold < 50 ? '金が足りない' : null),
     run: () => ({ text: '麦袋の列が倉に吸い込まれていく。これでしばらく、腹の音で目を覚まさずに済む。', patch: { resources: { gold: -50, food: 80 } } }) },
-  { id: 'levy', label: '募兵', icon: '📯', desc: '金60 → 予備兵75', ap: 1, can: (s) => (s.gold < 60 ? '金が足りない' : null),
+  { id: 'levy', label: '兵を雇う', icon: '📯', desc: '金60 で 控えの兵75', ap: 1, can: (s) => (s.gold < 60 ? '金が足りない' : null),
     run: () => ({ text: '募兵官の太鼓に、食い詰めた者たちが集まってくる。', patch: { resources: { gold: -60, troops: 75 } } }) },
-  { id: 'fort', label: '城壁修繕', icon: '🧱', desc: '金40 → 前線の防御+12 守備兵+20', ap: 1, can: (s) => (s.gold < 40 ? '金が足りない' : null),
+  { id: 'fort', label: '守りを固める', icon: '🧱', desc: '金40 で 前線の守りUP', ap: 1, can: (s) => (s.gold < 40 ? '金が足りない' : null),
     run: (s) => { const b = frontline(s); return { text: `${baseName(b)}の崩れた壁に、新しい石が積まれた。`, patch: { resources: { gold: -40 }, bases: [{ id: b, defense: 12, garrison: 20 }] } }; } },
 ];
 
@@ -36,7 +36,7 @@ function frontline(s: GameState) {
   return [...(edge.length ? edge : mine)].sort((a, b) => a.defense + a.garrison / 5 - b.defense - b.garrison / 5)[0]?.id ?? 'fort';
 }
 
-/** 予備兵を武将へ割り当てる（AP不要） */
+/** 控えの兵を武将へ割り当てる（AP不要） */
 export function refillTroops(s: GameState): number {
   let used = 0;
   const order = [...s.formation.filter((x): x is string => !!x), ...allies(s).map((c) => c.id)];
@@ -111,7 +111,7 @@ function worldReaction(s: GameState, notes: string[]) {
   if (s.rep.villain >= 45 && chance(0.3)) {
     const loss = irand(20, 50);
     s.troops = Math.max(0, s.troops - loss);
-    notes.push(`賞金稼ぎの一団が夜営を襲った。悪名の代償だ。（予備兵-${loss}）`);
+    notes.push(`賞金稼ぎの一団が夜営を襲った。悪名の代償だ。（控えの兵-${loss}）`);
   }
 }
 
@@ -164,12 +164,12 @@ export function endTurn(prev: GameState): GameState {
   }
   const upkeep = foodUpkeep(s);
   s.food -= upkeep;
-  badges.push({ text: `金+${Math.round(gold)}`, tone: 'good' }, { text: `兵糧${Math.round(food) - upkeep >= 0 ? '+' : ''}${Math.round(food) - upkeep}`, tone: food >= upkeep ? 'good' : 'bad' }, { text: `予備兵+${levy}`, tone: 'good' });
+  badges.push({ text: `金+${Math.round(gold)}`, tone: 'good' }, { text: `食料${Math.round(food) - upkeep >= 0 ? '+' : ''}${Math.round(food) - upkeep}`, tone: food >= upkeep ? 'good' : 'bad' }, { text: `控えの兵+${levy}`, tone: 'good' });
   if (s.food < 0) {
     s.food = 0;
     s.troops = Math.round(s.troops * 0.75);
     for (const c of allies(s)) { c.troops = Math.max(1, Math.round(c.troops * 0.88)); if (c.id !== 'noa') c.loyalty = clamp(c.loyalty - 5, 0, 100); }
-    notes.push('兵糧が尽きた。夜ごと、少しずつ焚き火の数が減っていく。脱走だ。');
+    notes.push('食料が尽きた。夜ごと、少しずつ焚き火の数が減っていく。脱走だ。');
   }
 
   // 将の回復・タグ経過
@@ -336,7 +336,7 @@ export function finishBattle(prev: GameState): { state: GameState; report: Battl
       removeTag(base, '飢餓');
       const g = irand(60, 110) + BASE[b.baseId]!.gold; const f = irand(20, 50);
       s.gold += g; s.food += f; s.troops += 25;
-      lines.unshift(`${baseName(b.baseId)}を制圧した！`, `戦利品：金+${g} 兵糧+${f} 予備兵+25`);
+      lines.unshift(`${baseName(b.baseId)}を制圧した！`, `戦利品：金+${g} 食料+${f} 控えの兵+25`);
     } else {
       settleGenerals(s, b.units.filter((u) => u.side === 'enemy' && u.charId), false, captured, lines);
       const src = basesOf(s, oldOwner)[0];

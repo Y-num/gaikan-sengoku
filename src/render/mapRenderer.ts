@@ -1,8 +1,10 @@
 import { BASES } from '../data/bases';
 import { MAP_TILES, TILE_COLORS, TILE_DECOR } from '../data/sprites';
 import type { GameState } from '../core/types';
-import { PLAYER, factionInfo } from '../core/state';
-import { getSprite } from './sprite';
+import { PLAYER, enemiesAt, factionInfo } from '../core/state';
+import { attackable, odds, type Odds } from '../core/guide';
+import { forceRatio } from '../core/battle';
+import { getPortrait, getSprite } from './sprite';
 import { LW, Surface, noise } from './surface';
 
 export const MAP_H = 120;
@@ -27,7 +29,11 @@ export class MapRenderer {
     this.raf = requestAnimationFrame(loop);
   }
   destroy() { cancelAnimationFrame(this.raf); }
-  update(state: GameState, selected: string | null) { this.state = state; this.selected = selected; }
+  private odds: Record<string, Odds> = {};
+  update(state: GameState, selected: string | null) {
+    if (state !== this.state) this.odds = Object.fromEntries(attackable(state).map((id) => [id, odds(forceRatio(state, id))]));
+    this.state = state; this.selected = selected;
+  }
 
   private bake() {
     const c = document.createElement('canvas'); c.width = LW; c.height = MAP_H;
@@ -126,8 +132,28 @@ export class MapRenderer {
       const st = s.bases[b.id]!;
       this.s.text(b.name, b.x, b.y + 10, 6.2, b.id === this.selected ? '#ffe07a' : '#f4f0e6', { bold: true });
       const mine = st.owner === PLAYER;
-      this.s.text(`${mine ? '守' : '兵'}${st.garrison}`, b.x, b.y + 16.5, 5.4, mine ? '#a9d4ff' : '#e6dfec', { bold: true });
+      this.s.text(`兵${st.garrison}`, b.x, b.y + 16.5, 5.4, mine ? '#a9d4ff' : '#e6dfec', { bold: true });
+      this.face(s, b.id, b.x - 20, b.y - 9);
+      const o = this.odds[b.id];
+      if (o) this.pill(`${o.mark}${o.label}`, b.x + 1, b.y - 13.5, o.tone);
     }
+  }
+
+  /** その拠点を守る将の顔。自分の拠点は主人公、将がいなければ描かない */
+  private face(s: GameState, id: string, x: number, y: number) {
+    const mine = s.bases[id]!.owner === PLAYER; const here = mine ? [] : enemiesAt(s, id);
+    const who = mine ? (id === (s.factions[PLAYER]?.capital ?? 'fort') ? 'noa' : null) : (here.find((c) => c.lord) ?? here[0])?.sprite;
+    if (!who) return;
+    const o = this.s.out; const k = this.s.scale; const f = factionInfo(s, s.bases[id]!.owner); const w = 13;
+    o.fillStyle = '#120e18'; o.fillRect((x - 1.4) * k, (y - 1.4) * k, (w + 2.8) * k, (w + 2.8) * k);
+    o.fillStyle = f.color; o.fillRect((x - 0.8) * k, (y - 0.8) * k, (w + 1.6) * k, (w + 1.6) * k);
+    o.imageSmoothingEnabled = true; o.drawImage(getPortrait(who).canvas, 6, 8, 52, 52, x * k, y * k, w * k, w * k); o.imageSmoothingEnabled = false;
+  }
+  private pill(text: string, x: number, y: number, tone: Odds['tone']) {
+    const o = this.s.out; const k = this.s.scale; const w = [...text].length * 5.4 + 4;
+    o.fillStyle = '#120e18'; o.fillRect((x - w / 2 - 0.7) * k, (y - 4.2) * k, (w + 1.4) * k, 8.4 * k);
+    o.fillStyle = tone === 'good' ? '#2f8a5c' : tone === 'warn' ? '#a8752a' : '#93293c'; o.fillRect((x - w / 2) * k, (y - 3.5) * k, w * k, 7 * k);
+    this.s.text(text, x, y + 0.2, 5.2, '#ffffff', { bold: true, stroke: 'rgba(0,0,0,.35)' });
   }
 
   private particles(p: CanvasRenderingContext2D, x: number, y: number, t: number, colors: string[], n: number) {

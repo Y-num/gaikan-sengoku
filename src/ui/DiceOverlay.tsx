@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DiceInfo } from '../core/types';
 import { OUTCOME_LABEL, STAT_LABEL } from '../core/dice';
+import { successRate, rateTone } from '../core/guide';
 import { finishDice } from '../store/game';
 import { sfx } from '../audio/sfx';
 import { Die } from './bits';
@@ -26,14 +27,15 @@ export function DiceOverlay({ dice }: { dice: DiceInfo }) {
     return () => clearTimeout(t);
   });
 
-  const bonus = dice.mod + dice.bonus;
+  const bonus = dice.mod + dice.bonus; const rate = successRate(bonus, dice.dc);
   return (
     <div className={`dice-veil ${stop ? dice.outcome : ''}`} onClick={() => stop && close()}>
       <div className="dice-box">
-        <p className="dice-title">{dice.actor}の<b>{STAT_LABEL[dice.stat]}</b>判定</p>
+        <p className="dice-title"><b>{dice.actor}</b>が挑戦！ <em className={`rate ${rateTone(rate)}`}><small>成功</small>{rate}%</em></p>
         <p className="dice-reason">{dice.reason}</p>
         <div className={`dice-row ${stop ? 'stop' : 'roll'}`}><Die n={face[0]} /><Die n={face[1]} /></div>
-        <p className="dice-math">{stop ? <><b>{dice.d1 + dice.d2}</b>＋{bonus} ＝ <strong>{dice.total}</strong></> : <>2d6＋{bonus}</>}<span>目標 {dice.dc}</span></p>
+        <p className="dice-math">{stop ? <>出目<b>{dice.d1 + dice.d2}</b>＋{STAT_LABEL[dice.stat]}<b>{bonus}</b>＝<strong>{dice.total}</strong></> : <>サイコロ＋{STAT_LABEL[dice.stat]}{bonus}</>}</p>
+        <p className="dice-goal">{dice.dc}以上で成功</p>
         <p className={`dice-result ${stop ? 'show' : ''}`}>{stop ? OUTCOME_LABEL[dice.outcome] : '…'}</p>
       </div>
     </div>

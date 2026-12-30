@@ -12,7 +12,7 @@ import { allies, baseName, basesOf, charDef, enemiesAt, factionInfo, factionName
 import type { BattleJudgement, BattleResolution, BattleTrickContext, GameMaster, GMContext, Judgement, Resolution } from './types';
 
 const OTHER: IntentDef = {
-  id: 'other', label: '奇策', icon: '✨', stat: 'wit', dc: 10, scope: 'enemy', risk: 'covert', words: /$^/, weight: 1, rep: { schemer: 2 }, narr: OTHER_NARR,
+  id: 'other', label: 'ひらめき', icon: '✨', stat: 'wit', dc: 10, scope: 'enemy', risk: 'covert', words: /$^/, weight: 1, rep: { schemer: 2 }, narr: OTHER_NARR,
 };
 export const intentDef = (id: string): IntentDef => (Object.hasOwn(INTENT, id) ? INTENT[id]! : OTHER);
 
@@ -62,7 +62,7 @@ const STOP = new Set(['灰狼', '敵', '味方', '拠点', '作戦', '自分', '
 export function keyPhrase(text: string): string {
   const words = text.match(/[一-龠々]{2,6}|[ァ-ヶー]{2,12}|[A-Za-z]{3,14}/g) ?? [];
   const w = words.filter((x) => !STOP.has(x) && !findBase(x) && !findFaction(x)).sort((a, b) => b.length - a.length)[0];
-  return w ?? ([...text].slice(0, 8).join('') || '奇策');
+  return w ?? ([...text].slice(0, 8).join('') || 'ひらめき');
 }
 
 function defaultEnemyBase(s: GameState): string {
@@ -432,7 +432,7 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
     return {
       bases: [{ id: baseId, addTags: k >= 1 ? ['内通者'] : [] }],
       chars: seen.map((c) => ({ id: c.id, addTags: crit ? ['弱点看破', '弱み'] : ['弱点看破'] })),
-      items: { add: [crit ? { name: `${baseName(baseId)}の合鍵`, kind: 'key', desc: '裏門の合鍵。行動文に書けば判定+2。' } : { name: `${baseName(baseId)}の見取り図`, kind: 'letter', desc: '抜け道と見張りの位置が記されている。行動文に書けば判定+2。' }] },
+      items: { add: [crit ? { name: `${baseName(baseId)}の合鍵`, kind: 'key', desc: '裏門の合鍵。行動文に書けば成功しやすくなる。' } : { name: `${baseName(baseId)}の見取り図`, kind: 'letter', desc: '抜け道と見張りの位置が記されている。行動文に書けば成功しやすくなる。' }] },
       battleMods: crit ? [{ type: 'gate_open', label: '裏門 開放', baseId }] : [],
     };
   },
@@ -446,7 +446,7 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
     const mods: NonNullable<StatePatch['battleMods']> = [];
     if (cls) mods.push({ type: 'disable_class', cls: cls[1], label: cls[2], baseId });
     if (gate || crit || !cls) mods.push({ type: 'gate_open', label: '城門に細工', baseId });
-    if (/馬|兵糧|食料|食糧/.test(text)) mods.push({ type: 'weaken', value: R(16 * k), label: '補給寸断', baseId });
+    if (/馬|兵糧|食料|食糧/.test(text)) mods.push({ type: 'weaken', value: R(16 * k), label: '食料不足', baseId });
     return { bases: [{ id: baseId, defense: -R(14 * k), garrison: -R(8 * k) }], battleMods: mods };
   },
   recruit: ({ s, k, crit }) => {
@@ -469,7 +469,7 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
     }
     const p: StatePatch = { resources: { troops: -10 }, battleMods: [{ type: 'weaken', value: R(20 * k), label: '呪詛', baseId }, { type: 'stun_lord', label: '敵将 悪夢', baseId }] };
     if (target?.id === 'gardrik') return merge(p, { chars: [{ id: 'gardrik', affection: R(20 * k) }], factions: [{ id: 'coffin', relation: R(20 * k) }] });
-    return merge(p, s.bases[baseId]!.owner !== PLAYER ? { bases: [{ id: baseId, addTags: ['疫病'] }] } : { items: { add: [{ name: '呪いの骨片', kind: 'curse', desc: '握ると誰かの心音がする。行動文に書けば判定+2。' }] } });
+    return merge(p, s.bases[baseId]!.owner !== PLAYER ? { bases: [{ id: baseId, addTags: ['疫病'] }] } : { items: { add: [{ name: '呪いの骨片', kind: 'curse', desc: '握ると誰かの心音がする。行動文に書けば成功しやすくなる。' }] } });
   },
   rescue: ({ s, baseId, k, crit, target, factionId }) => {
     const p: StatePatch = { resources: { troops: R(28 * k) }, bases: [{ id: baseId, garrison: -R(14 * k), addTags: crit ? ['暴動'] : [] }] };
@@ -503,7 +503,7 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
   },
   flood: ({ baseId, k, crit }) => ({
     bases: [{ id: baseId, garrison: -R(48 * k), defense: -R(12 * k), addTags: ['飢餓'] }],
-    battleMods: [{ type: 'weaken', value: R(22 * k), label: '水浸し・兵糧切れ', baseId }, ...(crit ? [{ type: 'gate_open', label: '外壁 崩壊', baseId }] : [])],
+    battleMods: [{ type: 'weaken', value: R(22 * k), label: '水浸し・食料切れ', baseId }, ...(crit ? [{ type: 'gate_open', label: '外壁 崩壊', baseId }] : [])],
   }),
   revolt: ({ baseId, k, crit, s, factionId }) => {
     const b = s.bases[baseId]!;
@@ -521,7 +521,7 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
     const w = keyPhrase(text);
     return {
       resources: { gold: -Math.min(s.gold, 40) },
-      items: { add: [{ name: `試作「${w}」`, kind: 'weapon', desc: '灰狼工房の新発明。行動文に書けば判定+2。' }] },
+      items: { add: [{ name: `試作「${w}」`, kind: 'weapon', desc: '灰狼工房の新発明。行動文に書けば成功しやすくなる。' }] },
       battleMods: [{ type: 'buff_atk', side: 'ally', value: R(18 * k), label: `新兵器「${w}」`, baseId: null }, ...(crit ? [{ type: 'burn', side: 'enemy', value: 20, label: '新兵器の爆炎', baseId: null }] : [])],
     };
   },
@@ -597,20 +597,20 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
     ];
     const p = merge(variants[hashStr(w) % variants.length]!, { bases: [{ id: baseId, addTags: [`${[...w].slice(0, 6).join('')}騒動`] }] });
     if (target?.status === 'enemy') return merge(p, { chars: [{ id: target.id, loyalty: target.lord ? 0 : -R(10 * k), affection: R(8 * k) }] });
-    if (crit) return merge(p, { items: { add: [{ name: `伝説の${label}`, kind: 'treasure', desc: '語り草になった奇策の記念品。行動文に書けば判定+2。' }] }, title: `${label}の狼` });
+    if (crit) return merge(p, { items: { add: [{ name: `伝説の${label}`, kind: 'treasure', desc: '語り草になった奇策の記念品。行動文に書けば成功しやすくなる。' }] }, title: `${label}の狼` });
     return p;
   },
 };
 
 const TREASURES = [
-  { name: '眠り茸の毒薬', kind: 'poison', desc: '無味無臭。行動文に「眠り茸の毒薬」と書けば判定+2。' },
+  { name: '眠り茸の毒薬', kind: 'poison', desc: '無味無臭。行動文に「眠り茸の毒薬」と書けば成功しやすくなる。' },
   { name: '鉄棺帝国の軍令印', kind: 'letter', desc: '本物の印章。偽伝令に使えば疑う者はいない。' },
-  { name: '禁書「灰血論」', kind: 'curse', desc: '読むと鼻血が出る。儀式に使えば判定+2。' },
+  { name: '禁書「灰血論」', kind: 'curse', desc: '読むと鼻血が出る。儀式に使えば成功しやすくなる。' },
   { name: '夜宴の通行証', kind: 'key', desc: '闇商人の顔パス。潜入や取引に。' },
-  { name: '竜殺しの銘酒', kind: 'treasure', desc: '獣王も唸る逸品。宴に使えば判定+2。' },
+  { name: '竜殺しの銘酒', kind: 'treasure', desc: '獣王も唸る逸品。宴に使えば成功しやすくなる。' },
   { name: '魔王の指輪', kind: 'treasure', desc: '嵌めると囁き声が聞こえる。脅しにも交渉にも。' },
-  { name: '変装道具一式', kind: 'misc', desc: '髭が三種類。潜入や偽伝令に使えば判定+2。' },
-  { name: '聖火の種火', kind: 'weapon', desc: '水でも消えない火。放火に使えば判定+2。' },
+  { name: '変装道具一式', kind: 'misc', desc: '髭が三種類。潜入や偽伝令に使えば成功しやすくなる。' },
+  { name: '聖火の種火', kind: 'weapon', desc: '水でも消えない火。放火に使えば成功しやすくなる。' },
 ] as const;
 const pickTreasure = () => pick(TREASURES);
 
@@ -829,12 +829,12 @@ function council(s: GameState, j: Judgement): Resolution {
     const d = charDef(c.id);
     if (d) tips.push(hasTag(c, '弱点看破') ? `${c.name}の弱み——${d.hint}。` : `${c.name}の腹の内は読めません。まず潜入して探らせては。`);
   }
-  if (s.food < foodUpkeep(s) * 2) tips.push('兵糧が危うい。交易か……まあ、略奪という手も。');
-  if (s.battleMods.length) tips.push(`仕込みは${s.battleMods.length}件。熱いうちに出陣を。`);
+  if (s.food < foodUpkeep(s) * 2) tips.push('食料が足りなくなりそうです。交易か……まあ、略奪という手も。');
+  if (s.battleMods.length) tips.push(`次の戦いで発動する作戦が${s.battleMods.length}つあります。消える前に攻めましょう。`);
   else tips.push('正面から当たるのは下策。毒、流言、買収——先に崩してから攻めましょう。');
   if (s.coalition > 0) tips.push('討伐連合を相手に正攻法は無謀です。どこか一勢力と停戦し、綻びを作るべきかと。');
   const speaker = s.chars.melchi?.status === 'ally' ? 'メルキオラ' : '老軍師';
-  return { title: '🕯 軍議', narration: `${speaker}が地図に指を置く。\n${tips.map((t) => `・${t}`).join('\n')}`, patch: {} };
+  return { title: '🕯 軍師の助言', narration: `${speaker}が地図に指を置く。\n${tips.map((t) => `・${t}`).join('\n')}`, patch: {} };
 }
 
 /* ───── 提案 ───── */
@@ -848,7 +848,7 @@ export function suggest(s: GameState, selected?: string | null): Suggestion[] {
   const caps = Object.values(s.chars).filter((c) => c.status === 'captive');
   if (s.suzerain && s.factions[s.suzerain]?.alive) add(`宗主《${factionName(s.suzerain, s)}》に反旗を翻し、独立を宣言する`, 'independ');
   if (caps.length) { const c = pick(caps); add(`捕虜の${c.name}と酒を酌み交わし、本音を聞き出す`, 'feast'); }
-  if (s.food < foodUpkeep(s) * 2) add('夜宴商会の闇商人から兵糧を買い叩く', 'trade');
+  if (s.food < foodUpkeep(s) * 2) add('夜宴商会の商人から食料を安く買い取る', 'trade');
   if (!own) {
     const here = enemiesAt(s, base).filter((c) => !c.lord);
     const known = here.find((c) => hasTag(c, '弱点看破'));
@@ -864,7 +864,7 @@ export function suggest(s: GameState, selected?: string | null): Suggestion[] {
       else add(`${bn}へ忍び込み、${c.name}の弱みを探る`, 'infiltrate');
     }
     const pool: [string, string][] = [
-      [`${bn}の井戸に毒を盛る`, 'poison'], [`偽伝令を放ち${bn}の兵を同士討ちさせる`, 'disinfo'], [`夜陰に紛れ${bn}の兵糧庫に火を放つ`, 'arson'],
+      [`${bn}の井戸に毒を盛る`, 'poison'], [`偽伝令を放ち${bn}の兵を同士討ちさせる`, 'disinfo'], [`夜陰に紛れ${bn}の食料庫に火を放つ`, 'arson'],
       [`${bn}の弓兵の弦を切り城門に細工する`, 'sabotage'], [`${bn}の城下に領主の悪評を流す`, 'rumor'], [`${bn}の民を扇動し蜂起させる`, 'revolt'], [`獣道から${bn}の背後に伏兵を回す`, 'raid'],
     ];
     const start = irand(0, pool.length - 1);
@@ -882,10 +882,10 @@ export function suggest(s: GameState, selected?: string | null): Suggestion[] {
 /* ───── 戦闘中の奇策 ───── */
 
 export const TRICKS: Record<string, { label: string; icon: string; stat: StatKey; dc: number; desc: string }> = {
-  demand: { label: '降伏勧告', icon: '🏳', stat: 'charm', dc: 12, desc: '敵が弱っているほど成功しやすい' },
-  capture: { label: '捕獲狙い', icon: '🪢', stat: 'might', dc: 10, desc: '敵将1名に縄をかける。撤退時に必ず捕獲' },
-  bluff: { label: 'ハッタリ', icon: '🎭', stat: 'wit', dc: 10, desc: '敵を混乱・足止めする' },
-  terrain: { label: '地形利用', icon: '⛰', stat: 'wit', dc: 10, desc: 'その土地ならではの一撃' },
+  demand: { label: '降伏させる', icon: '🏳', stat: 'charm', dc: 12, desc: '敵が弱っているほど成功しやすい' },
+  capture: { label: '捕まえる', icon: '🪢', stat: 'might', dc: 10, desc: '倒した時に必ず捕虜にできる' },
+  bluff: { label: 'ハッタリ', icon: '🎭', stat: 'wit', dc: 10, desc: '敵が同士討ちする' },
+  terrain: { label: '地形を使う', icon: '⛰', stat: 'wit', dc: 10, desc: '敵全員にダメージ' },
   free: { label: '自由行動', icon: '✍', stat: 'wit', dc: 10, desc: '何でも宣言できる' },
 };
 

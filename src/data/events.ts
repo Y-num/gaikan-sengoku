@@ -20,7 +20,7 @@ export const EVENTS: GameEvent[] = [
   { id: 'refugees', title: '灰の難民', weight: 10, cond: (s) => s.turn >= 2,
     text: '焼け出された難民の列が砦の前で足を止めた。先頭の老人が、何も言わずに頭を下げる。',
     choices: [
-      { label: '受け入れる（兵糧-30）', text: '門を開けた。泣き声と、湯気と、少しの笑い声が砦に満ちる。何人かは槍を手に取った。', patch: { resources: { food: -30, troops: 35, karma: 8 }, reputation: { hero: 5 } } },
+      { label: '受け入れる（食料-30）', text: '門を開けた。泣き声と、湯気と、少しの笑い声が砦に満ちる。何人かは槍を手に取った。', patch: { resources: { food: -30, troops: 35, karma: 8 }, reputation: { hero: 5 } } },
       { label: '働ける者だけ選ぶ', text: '列は二つに分けられた。選ばれなかった者たちは、来た時より静かに去っていった。', patch: { resources: { troops: 45, karma: -5 }, reputation: { tyrant: 4 } } },
       { label: '身ぐるみ剥いで追い返す', text: '彼らが最後まで隠していた小さな銀の匙まで、灰狼衆は見逃さなかった。', patch: { resources: { gold: 45, karma: -12 }, reputation: { villain: 7 } } },
     ] },
@@ -58,7 +58,7 @@ export const EVENTS: GameEvent[] = [
   { id: 'melchi_book', title: '術師のおねだり', once: true, weight: 8, cond: (s) => isAlly(s, 'melchi') && s.turn >= 3,
     text: 'メルキオラが珍しく興奮している。「地下から灰血の結晶が出ました。解剖用の……いえ、実験用の献体を数名、いただけますか？」',
     choices: [
-      { label: '志願者を募る（予備兵-15）', text: '志願者は、三倍に増えた影とともに戻ってきた。本人たちは調子がいいと言っている。', patch: { resources: { troops: -15 }, chars: [{ id: 'melchi', loyalty: 10, stats: { wit: 1 }, maxTroops: 20 }] } },
+      { label: '志願者を募る（控えの兵-15）', text: '志願者は、三倍に増えた影とともに戻ってきた。本人たちは調子がいいと言っている。', patch: { resources: { troops: -15 }, chars: [{ id: 'melchi', loyalty: 10, stats: { wit: 1 }, maxTroops: 20 }] } },
       { label: '捕虜を使わせる', text: '地下から響いた声について、城内では誰も口にしない。', patch: { resources: { karma: -14 }, chars: [{ id: 'melchi', loyalty: 16, stats: { wit: 1 } }], battleMods: [{ type: 'buff_atk', side: 'ally', value: 25, label: '灰血強化兵', baseId: null }], reputation: { villain: 7 } } },
       { label: '却下。結晶は封印する', text: '「……嘆かわしい」。彼は三日、口をきかなかった。', patch: { resources: { karma: 4 }, chars: [{ id: 'melchi', loyalty: -10 }] } },
     ] },

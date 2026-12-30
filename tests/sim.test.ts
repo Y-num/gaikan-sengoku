@@ -7,6 +7,8 @@ import { act, applyIntro, chooseAction, createBattle, forceRatio } from '../src/
 import { applyResolution, rollFor } from '../src/core/actions';
 import { interpret, resolveLocal } from '../src/gm/localGM';
 import { EVENT } from '../src/data/events';
+import { nextStep, preview } from '../src/core/guide';
+import { suggest } from '../src/gm/localGM';
 import type { GameState } from '../src/core/types';
 
 afterEach(() => setRandom(null));
@@ -73,3 +75,36 @@ describe('全編シミュレーション', () => {
     console.log(style, ends, 'win', won, 'avgTurn', (turns / Math.max(1, won)).toFixed(1), 'battles W/L', (wins / N).toFixed(1), (lost / N).toFixed(1), 'coal', coalition);
   }, 60000);
 });
+
+/** 画面の「つぎは」の案内だけに従って遊ぶ（初心者の遊び方） */
+function follow(seed: number) {
+  setRandom(mulberry32(seed));
+  let s = newGame(); let guard = 0; let wins = 0; let lost = 0;
+  const cmd = (id: string) => { s = applyStatePatch(s, COMMANDS.find((c) => c.id === id)!.run(s).patch).state; s.ap--; };
+  while (!s.ending && guard++ < 700) {
+    if (s.pendingEvent) { const c = EVENT[s.pendingEvent]!.choices[0]!; s = applyStatePatch(s, c.check && chance(0.4) ? c.failPatch : c.patch).state; s.pendingEvent = null; }
+    if (s.pendingAttack) { const r = fight(s, s.pendingAttack.baseId, 'defense', s.pendingAttack.faction); s = r.state; if (r.report.result !== 'win') lost++; continue; }
+    const st = nextStep(s);
+    if (st.go === 'next') { s = endTurn(s); continue; }
+    if (st.go === 'refill') { s = structuredClone(s); expect(refillTroops(s)).toBeGreaterThan(0); continue; }
+    const cap = captives(s)[0];
+    if (st.go.tab === 'officers' && cap) s = scheme(s, '登用', 'persuade', 'fort', cap.id);
+    else if (st.go.tab === 'home') cmd(st.button === '食料を買う' ? 'food' : 'levy');
+    else if (st.go.tab === 'march' && st.go.base) { s.ap -= 2; const r = fight(s, st.go.base, 'attack'); s = r.state; if (r.report.result === 'win') wins++; else lost++; }
+    else if (st.go.tab === 'march') { s = structuredClone(s); const idle = allies(s).find((c) => !s.formation.includes(c.id))!; s.formation[s.formation.findIndex((x) => !x)] = idle.id; }
+    else {
+      const base = st.go.base ?? Object.values(s.bases).find((b) => b.owner !== 'wolf')!.id;
+      const best = st.go.base ? suggest(s, base).map((x) => ({ x, p: preview(s, x.text, x.tag, base)?.rate ?? 0 })).sort((a, b) => b.p - a.p)[0]?.x : undefined;
+      s = scheme(s, best?.text ?? '話し合う', best?.tag ?? 'negotiate', base);
+    }
+  }
+  return { s, wins, lost };
+}
+it('案内どおりに進めれば、たいてい期限内に勝てる', () => {
+  let won = 0; let turns = 0; let w = 0; let l = 0; const N = 80; const ends: Record<string, number> = {};
+  for (let i = 0; i < N; i++) { const r = follow(i * 17 + 3); const e = r.s.ending ?? 'none'; ends[e] = (ends[e] ?? 0) + 1; w += r.wins; l += r.lost; if (!['fallen', 'deadline', 'none'].includes(e)) { won++; turns += r.s.turn; } }
+  console.log('guide', ends, 'win', won, '/', N, 'avgTurn', (turns / Math.max(1, won)).toFixed(1), 'W/L', w / N, l / N);
+  expect(ends.none ?? 0).toBe(0);
+  expect(won / N).toBeGreaterThan(0.7);
+}, 60000);
+

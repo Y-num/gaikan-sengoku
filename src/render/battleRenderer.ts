@@ -1,11 +1,11 @@
 import { BASE, type Terrain } from '../data/bases';
 import type { BattleEvent, BattleState, BattleUnit, FxKind, Side, StatusKey } from '../core/types';
-import { getPortrait, getSprite } from './sprite';
+import { getBust, getSprite } from './sprite';
 import { Surface, noise } from './surface';
 import { sfx } from '../audio/sfx';
 
 export const BATTLE_W = 240;
-export const BATTLE_H = 176;
+export const BATTLE_H = 186;
 
 interface View {
   uid: string; name: string; sprite: string; side: Side; slot: number; lord: boolean; general: boolean;
@@ -21,7 +21,7 @@ interface Cutin { sprite: string; name: string; text: string; side: Side; born: 
 export function slotPos(side: Side, slot: number): { x: number; y: number } {
   const row = slot % 3; const front = slot < 3;
   const x = front ? 88 : 40;
-  const y = 78 + row * 41 + (front ? 0 : -3);
+  const y = 88 + row * 43 + (front ? 0 : -3);
   const lean = (row - 1) * 5;
   return { x: side === 'ally' ? x - lean : BATTLE_W - x + lean, y };
 }
@@ -116,11 +116,11 @@ export class BattleRenderer {
             if (v.general) {
               this.cutin = { sprite: v.sprite, name: v.name, text: e.name, side: v.side, born: performance.now(), life: 950 / this.speed };
             } else {
-              this.pops.push({ x: v.hx, y: v.hy - 36, text: e.name, color: '#ffe07a', size: 7.5, born: performance.now(), life: 800 / this.speed });
+              this.pops.push({ x: v.hx, y: v.hy - 44, text: e.name, color: '#ffe07a', size: 7.5, born: performance.now(), life: 800 / this.speed });
             }
           }
           const t = this.views.get(e.targets[0] ?? '');
-          if (e.style === 'melee' && t) { v.x = t.x + (v.side === 'ally' ? -24 : 24); v.y = t.y + 1; await this.wait(160); }
+          if (e.style === 'melee' && t) { v.x = t.x + (v.side === 'ally' ? -32 : 32); v.y = t.y + 1; await this.wait(160); }
           else {
             v.x = v.hx + (v.side === 'ally' ? 9 : -9);
             if (e.style === 'ranged' && t) { sfx('shoot'); for (const id of e.targets.slice(0, 6)) { const d = this.views.get(id); if (d) this.streaks.push({ kind: 'line', x: v.hx, y: v.hy - 12, x2: d.x, y2: d.y - 12, color: '#f4f0e6', born: performance.now(), life: 170 / this.speed }); } }
@@ -134,7 +134,7 @@ export class BattleRenderer {
           const v = this.views.get(e.uid); if (!v) break;
           this.hitFx(v, e.fx, !!e.crit);
           v.troops = e.troops; v.flash = 1; v.shake = e.crit ? 6 : 3.5;
-          this.pops.push({ x: v.x + (noise(i, e.dmg) - 0.5) * 10, y: v.y - 25, text: `${e.dmg}`, color: e.crit ? '#ffe07a' : v.side === 'ally' ? '#ff9a8a' : '#ffffff', size: e.crit ? 14 : 10, born: performance.now(), life: 850 / this.speed });
+          this.pops.push({ x: v.x + (noise(i, e.dmg) - 0.5) * 10, y: v.y - 32, text: `${e.dmg}`, color: e.crit ? '#ffe07a' : v.side === 'ally' ? '#ff9a8a' : '#ffffff', size: e.crit ? 14 : 10, born: performance.now(), life: 850 / this.speed });
           if (e.crit) this.quake = 4.5;
           sfx(e.crit ? 'crit' : e.fx === 'fire' ? 'fire' : e.fx === 'poison' ? 'poison' : 'hit');
           await this.wait(events[i + 1]?.t === 'hit' ? 90 : 260);
@@ -144,12 +144,12 @@ export class BattleRenderer {
         case 'heal': {
           const v = this.views.get(e.uid); if (!v) break;
           v.troops = e.troops; this.burst(v.x, v.y - 10, FX_COLORS.heal, 18, 0.85, -0.03); sfx('heal');
-          this.pops.push({ x: v.x, y: v.y - 25, text: `+${e.amount}`, color: '#9cf0a0', size: 10, born: performance.now(), life: 850 / this.speed });
+          this.pops.push({ x: v.x, y: v.y - 32, text: `+${e.amount}`, color: '#9cf0a0', size: 10, born: performance.now(), life: 850 / this.speed });
           await this.wait(150); this.sendHome(); break;
         }
         case 'status': {
           const v = this.views.get(e.uid); if (!v) break;
-          if (e.on) { v.status.add(e.status); this.pops.push({ x: v.x, y: v.y - 31, text: STATUS_ICON[e.status].label, color: STATUS_ICON[e.status].color, size: 7, born: performance.now(), life: 750 / this.speed }); await this.wait(60); }
+          if (e.on) { v.status.add(e.status); this.pops.push({ x: v.x, y: v.y - 40, text: STATUS_ICON[e.status].label, color: STATUS_ICON[e.status].color, size: 7, born: performance.now(), life: 750 / this.speed }); await this.wait(60); }
           else v.status.delete(e.status);
           break;
         }
@@ -202,7 +202,7 @@ export class BattleRenderer {
     }
   }
   private hitFx(v: View, fx: FxKind, crit: boolean) {
-    const now = performance.now(); const y = v.y - 12;
+    const now = performance.now(); const y = v.y - 20;
     const c = FX_COLORS[fx];
     if (fx === 'slash') this.streaks.push({ kind: 'slash', x: v.x - 14, y: y - 12, x2: v.x + 14, y2: y + 12, color: c[0]!, born: now, life: 210 });
     if (fx === 'claw') this.streaks.push({ kind: 'claw', x: v.x, y, x2: 0, y2: 0, color: c[1]!, born: now, life: 230 });
@@ -216,13 +216,13 @@ export class BattleRenderer {
     for (const side of ['ally', 'enemy'] as const) {
       for (let slot = 0; slot < 6; slot++) {
         const pos = slotPos(side, slot);
-        const mx = Math.round(pos.x - 15);
+        const mx = Math.round(pos.x - 19);
         const my = Math.round(pos.y - 4);
         p.fillStyle = side === 'ally' ? 'rgba(26,48,68,0.34)' : 'rgba(68,22,30,0.34)';
-        p.fillRect(mx + 2, my, 26, 7);
+        p.fillRect(mx + 2, my, 34, 7);
         p.fillStyle = side === 'ally' ? 'rgba(130,196,240,0.38)' : 'rgba(232,110,110,0.38)';
-        p.fillRect(mx + 2, my, 26, 1);
-        p.fillRect(mx, my + 6, 30, 1);
+        p.fillRect(mx + 2, my, 34, 1);
+        p.fillRect(mx, my + 6, 38, 1);
       }
     }
     // 中央の合戦境界線（控えめな金砂）
@@ -252,15 +252,21 @@ export class BattleRenderer {
       const sx = Math.round(v.x - sp.w / 2 + (v.shake ? Math.sin(t / 18) * v.shake * 0.6 : 0));
       const sy = Math.round(v.y - sp.h + 3 + bob);
       p.globalAlpha = v.alpha * 0.5; p.fillStyle = '#08060c';
-      p.fillRect(Math.round(v.x - 10), Math.round(v.y + 1), 20, 2);
-      p.fillRect(Math.round(v.x - 8), Math.round(v.y), 16, 4);
+      p.fillRect(Math.round(v.x - 14), Math.round(v.y + 1), 28, 2);
+      p.fillRect(Math.round(v.x - 11), Math.round(v.y), 22, 4);
       p.globalAlpha = v.alpha;
       if (v.uid === this.active || this.targets.has(v.uid)) {
         p.fillStyle = v.uid === this.active ? '#ffd86b' : '#ff6a7a';
-        const w = 12 + (Math.floor(t / 200) % 2);
+        const w = 17 + (Math.floor(t / 200) % 2);
         p.fillRect(Math.round(v.x - w), Math.round(v.y + 4), w * 2, 1);
         p.fillRect(Math.round(v.x - w), Math.round(v.y), 1, 4);
         p.fillRect(Math.round(v.x + w - 1), Math.round(v.y), 1, 4);
+      }
+      // 手番は金、狙える相手は赤の矢印を頭上に出す
+      if (v.uid === this.active || this.targets.has(v.uid)) {
+        const ax = Math.round(v.x); const ay = Math.round(v.y - 53 + Math.abs(Math.sin(t / 220)) * 3);
+        for (let i = 0; i < 5; i++) { p.fillStyle = '#1c1226'; p.fillRect(ax - 6 + i, ay + i - 1, 12 - i * 2, 3); }
+        for (let i = 0; i < 5; i++) { p.fillStyle = v.uid === this.active ? '#ffd86b' : '#ff5a6c'; p.fillRect(ax - 5 + i, ay + i, 10 - i * 2, 1); }
       }
       const img = v.flash > 0.45 ? sp.white : sp.canvas;
       if (v.side === 'enemy') { p.save(); p.translate(sx + sp.w, sy); p.scale(-1, 1); p.drawImage(img, 0, 0); p.restore(); }
@@ -296,15 +302,15 @@ export class BattleRenderer {
     const o = this.s.out; const k = this.s.scale;
     for (const v of list) {
       if (v.alpha < 0.3 || v.gone) continue;
-      const w = 34; const x = v.hx - w / 2; const y = v.hy + 4.8; const r = Math.max(0, v.shown / v.max);
+      const w = 36; const x = v.hx - w / 2; const y = v.hy + 4.6; const r = Math.max(0, v.shown / v.max);
       // 漆塗り＋金縁の戦国ランス風兵数プレート
       o.fillStyle = '#a87c2d'; o.fillRect((x - 1.3) * k, (y - 1.3) * k, (w + 2.6) * k, 5.2 * k);
       o.fillStyle = '#120d18'; o.fillRect((x - 0.6) * k, (y - 0.6) * k, (w + 1.2) * k, 3.8 * k);
       o.fillStyle = r > 0.5 ? (v.side === 'ally' ? '#58cc98' : '#e46854') : r > 0.22 ? '#f0bc4c' : '#df384a';
       o.fillRect(x * k, y * k, w * r * k, 2.6 * k);
       this.s.text(`${Math.round(v.shown)}`, v.hx, y + 1.3, 6.6, '#ffffff', { bold: true });
-      if (v.general) this.s.text(`${v.lord ? '★' : ''}${v.name}`, v.hx, v.hy - 28.5, 6.4, v.side === 'ally' ? '#ffe8a6' : '#ffc4b8', { bold: true });
-      let i = 0; for (const st of v.status) { if (i >= 3) break; const ic = STATUS_ICON[st]; this.s.text(ic.ch, v.hx + (v.side === 'ally' ? -17 : 17), v.hy - 20 + i * 7.5, 6.2, ic.color, { bold: true }); i++; }
+      if (v.general) this.s.text(`${v.lord ? '★' : ''}${v.name}`, v.hx, v.hy - 1.2, 6.4, v.side === 'ally' ? '#ffe8a6' : '#ffc4b8', { bold: true });
+      let i = 0; for (const st of v.status) { if (i >= 3) break; const ic = STATUS_ICON[st]; this.s.text(ic.ch, v.hx + (v.side === 'ally' ? -21 : 21), v.hy - 32 + i * 7.5, 6.2, ic.color, { bold: true }); i++; }
     }
     this.pops = this.pops.filter((q) => now - q.born < q.life);
     for (const q of this.pops) { const u = (now - q.born) / q.life; this.s.text(q.text, Math.max(16, Math.min(BATTLE_W - 16, q.x)), Math.max(8, q.y - Math.sin(Math.min(1, u * 1.6) * Math.PI / 2) * 12), q.size, q.color, { bold: true, alpha: u > 0.7 ? (1 - u) / 0.3 : 1 }); }
@@ -316,30 +322,30 @@ export class BattleRenderer {
       else {
         const a = Math.min(1, u * 9, (1 - u) * 5);
         const slide = (1 - Math.min(1, u * 7)) * (this.cutin.side === 'ally' ? -30 : 30);
-        const cy = 10; const ch = 36;
+        const cy = 16; const ch = 46;
         o.save();
         o.globalAlpha = a * 0.94;
         o.fillStyle = this.cutin.side === 'ally' ? '#172844' : '#4a1422';
         o.fillRect(0, cy * k, BATTLE_W * k, ch * k);
         // 疾走線
         o.fillStyle = this.cutin.side === 'ally' ? 'rgba(130,200,255,0.22)' : 'rgba(255,140,120,0.22)';
-        for (let i = 0; i < 6; i++) o.fillRect(((i * 37) % BATTLE_W) * k, (cy + 4 + i * 5) * k, 72 * k, 1.2 * k);
+        for (let i = 0; i < 8; i++) o.fillRect(((i * 37 + u * 90) % BATTLE_W) * k, (cy + 4 + i * 5) * k, 72 * k, 1.2 * k);
         // 上下の金箔二重線
         o.fillStyle = '#f8cc54';
         o.fillRect(0, cy * k, BATTLE_W * k, 1.3 * k);
         o.fillRect(0, (cy + ch - 1.3) * k, BATTLE_W * k, 1.3 * k);
-        // 32x32 顔グラ描画
-        const port = getPortrait(this.cutin.sprite);
-        const px = (this.cutin.side === 'ally' ? 12 : BATTLE_W - 46) + slide;
+        // 帯から頭がはみ出す大きな胸像（96x96原画を論理60x60枠に高精細ドット描画）
+        const bust = getBust(this.cutin.sprite);
+        const bw = 60; const bh = 60;
+        const px = (this.cutin.side === 'ally' ? 6 : BATTLE_W - 6 - bw) + slide; const py = cy + ch - 1.3 - bh;
         o.imageSmoothingEnabled = false;
-        o.fillStyle = '#f8cc54';
-        o.fillRect((px - 1.2) * k, (cy + 0.8) * k, 36.4 * k, 34.4 * k);
-        o.drawImage(port.canvas, px * k, (cy + 2) * k, 34 * k, 32 * k);
+        if (this.cutin.side === 'enemy') { o.translate((px + bw) * k, py * k); o.scale(-1, 1); o.drawImage(bust.canvas, 0, 0, bw * k, bh * k); }
+        else o.drawImage(bust.canvas, px * k, py * k, bw * k, bh * k);
         o.restore();
-        const tx = this.cutin.side === 'ally' ? 56 + slide * 0.4 : BATTLE_W - 56 + slide * 0.4;
+        const tx = this.cutin.side === 'ally' ? 74 + slide * 0.4 : BATTLE_W - 74 + slide * 0.4;
         const align: CanvasTextAlign = this.cutin.side === 'ally' ? 'left' : 'right';
-        this.s.text(this.cutin.name, tx, cy + 11, 7.2, '#f8cc54', { align, bold: true, alpha: a });
-        this.s.text(this.cutin.text, tx, cy + 24, 11.5, '#ffffff', { align, bold: true, alpha: a });
+        this.s.text(this.cutin.name, tx, cy + 15, 8.5, '#f8cc54', { align, bold: true, alpha: a });
+        this.s.text(this.cutin.text, tx, cy + 30, 13, '#ffffff', { align, bold: true, alpha: a });
       }
     }
 

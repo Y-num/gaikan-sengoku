@@ -7,6 +7,7 @@ import { applyResolution, rollFor } from '../core/actions';
 import { rollDice } from '../core/dice';
 import { COMMANDS, answerAttack, checkEnding, endTurn, finishBattle, refillTroops, treatCaptive, type BattleReport, type Treatment } from '../core/strategy';
 import { createBattle } from '../core/battle';
+import { attackable } from '../core/guide';
 import { clearLocal, loadLocal, saveLocal } from '../core/save';
 import { foldLocally, foldWith, needsFold, remember } from '../core/memory';
 import { EVENT } from '../data/events';
@@ -24,6 +25,10 @@ export interface UIState {
   selected: string | null;
   report: BattleReport | null;
   toast: { text: string; id: number } | null;
+  /** 結果の場面。log の id と、左右に立つ人物の絵 */
+  scene: { log: number; left?: string; right?: string } | null;
+  /** あそびかたの表示 */
+  help: boolean;
   llm: LLMSettings;
 }
 
@@ -42,7 +47,7 @@ function loadLLM(): LLMSettings {
   return d;
 }
 
-let ui: UIState = { game: null, hasSave: !!loadLocal(), busy: null, dice: null, selected: null, report: null, toast: null, llm: loadLLM() };
+let ui: UIState = { game: null, hasSave: !!loadLocal(), busy: null, dice: null, selected: null, report: null, toast: null, scene: null, help: false, llm: loadLLM() };
 const subs = new Set<() => void>();
 /** やり直しやロード後に、古い非同期処理の結果を捨てるための世代番号 */
 let session = 0;
@@ -75,7 +80,7 @@ export function startNew() {
   session++;
   const g = newGame();
   g.suggestions = suggest(g, 'ferry');
-  commit(g, { busy: null, dice: null, report: null, selected: 'ferry' });
+  commit(g, { busy: null, dice: null, report: null, scene: null, selected: 'ferry', help: true });
 }
 export function continueSave() {
   const g = loadLocal();
@@ -84,9 +89,9 @@ export function continueSave() {
 export function loadGame(g: GameState) {
   session++;
   if (!g.suggestions.length) g.suggestions = suggest(g);
-  commit(g, { busy: null, dice: null, report: null, selected: null });
+  commit(g, { busy: null, dice: null, report: null, scene: null, selected: attackable(g)[0] ?? null });
 }
-export function backToTitle() { session++; setUI({ game: null, busy: null, dice: null, report: null }); }
+export function backToTitle() { session++; setUI({ game: null, busy: null, dice: null, report: null, scene: null }); }
 export function resetAll() { clearLocal(); startNew(); }
 
 /* ───── TRPG 行動 ───── */
@@ -95,7 +100,7 @@ export async function performAction(text: string, opt: { tag?: string | null; ch
   if (!g0 || ui.busy || g0.battle || g0.pendingEvent || g0.pendingAttack || g0.ending) return;
   const clean = [...text.trim()].slice(0, 300).join('');
   if (!clean) return;
-  if (g0.ap <= 0) { toast('APが尽きた。「夜を明かす」で次の日へ'); sfx('cancel'); return; }
+  if (g0.ap <= 0) { toast('今日はもう行動できません。「次の日へ」を押してください'); sfx('cancel'); return; }
   const my = session;
   sfx('confirm');
   const g1 = structuredClone(g0);
@@ -114,7 +119,9 @@ export async function performAction(text: string, opt: { tag?: string | null; ch
     if (my !== session) return;
     const g2 = applyResolution(g1, clean, j, dice, r, ui.selected);
     checkEnding(g2);
-    commit(g2, { busy: null });
+    const face = (id: string | null) => (id ? (g2.chars[id] ?? g1.chars[id])?.sprite : undefined);
+    const right = j.charId && j.charId !== j.actorId ? face(j.charId) : undefined;
+    commit(g2, { busy: null, scene: { log: g2.logSeq, left: face(j.actorId), right } });
     void foldMemory();
   } catch (e) {
     if (my !== session) return;
@@ -140,19 +147,19 @@ const idle = () => { const g = ui.game; return g && !ui.busy && !g.battle && !g.
 export function runCommand(id: string) {
   const g = idle(); const c = COMMANDS.find((x) => x.id === id);
   if (!g || !c) return;
-  const no = g.ap < c.ap ? 'APが足りない' : c.can(g);
+  const no = g.ap < c.ap ? '行動回数が足りません' : c.can(g);
   if (no) { toast(no); sfx('cancel'); return; }
   const r = c.run(g);
   const { state, badges } = applyStatePatch(g, r.patch);
   state.ap -= c.ap;
   pushLog(state, { kind: 'gm', title: `${c.icon} ${c.label}`, text: r.text, badges });
-  sfx('confirm'); commit(state);
+  sfx('confirm'); commit(state); toast(`${c.label}：${badges.map((b) => b.text).join('　')}`);
 }
 export function refill() {
   const g = idle(); if (!g) return;
   const s = structuredClone(g); const n = refillTroops(s);
-  if (!n) { toast(g.troops ? '全隊、満員です' : '予備兵がいません'); sfx('cancel'); return; }
-  toast(`予備兵${n}を各隊に補充した`); sfx('buff'); commit(s);
+  if (!n) { toast(g.troops ? 'どの部隊も満員です' : '控えの兵がいません'); sfx('cancel'); return; }
+  toast(`控えの兵${n}人を部隊に補充しました`); sfx('buff'); commit(s);
 }
 export function treat(id: string, how: Treatment) {
   const g = idle(); if (!g) return;
@@ -162,14 +169,14 @@ export function treat(id: string, how: Treatment) {
   const label = { ransom: '💰 身代金', release: '🕊 解放', execute: '⚰ 処刑' }[how];
   pushLog(state, { kind: 'gm', title: `${label}：${name}`, text: r.text, badges });
   remember(state, `捕虜${name}を${label.slice(2).trim()}`, r.text);
-  sfx(how === 'execute' ? 'down' : how === 'release' ? 'success' : 'confirm'); commit(state);
+  sfx(how === 'execute' ? 'down' : how === 'release' ? 'success' : 'confirm'); commit(state, { scene: { log: state.logSeq, left: 'noa', right: state.chars[id]?.sprite } });
 }
 export function setFormation(f: (string | null)[]) { const g = ui.game; if (!g || g.battle) return; const s = structuredClone(g); s.formation = f; sfx('tap'); commit(s); }
 export function nextTurn() {
   const g = idle(); if (!g) return;
   const s = endTurn(g);
   s.suggestions = suggest(s, ui.selected);
-  sfx(s.pendingAttack ? 'gong' : 'turn'); commit(s);
+  sfx(s.pendingAttack ? 'gong' : 'turn'); commit(s, { scene: { log: s.log.findLast((l) => l.kind === 'system')?.id ?? s.logSeq } });
 }
 export function selectBase(id: string) {
   sfx('tap');
@@ -200,15 +207,15 @@ export async function chooseEvent(i: number) {
   pushLog(state, { kind: 'event', title: `${e.title} ─ ${c.label.replace(/（.*）$/, '')}`, text, badges, ...(dice ? { dice } : {}) });
   remember(state, `${e.title}:${c.label}`, text);
   checkEnding(state);
-  commit(state, { busy: null });
+  commit(state, { busy: null, scene: { log: state.logSeq, left: dice ? bestAlly(g, c.check!.stat).sprite : 'noa' } });
 }
 export const bestAlly = (g: GameState, stat: StatKey) => [...allies(g)].sort((a, b) => b.stats[stat] - a.stats[stat])[0]!;
 
 /* ───── 戦闘 ───── */
 export function startAttack(baseId: string) {
   const g = idle(); if (!g) return;
-  if (g.ap < 2) { toast('出陣にはAPが2必要'); sfx('cancel'); return; }
-  if (!g.formation.some((id) => id && g.chars[id]!.troops > 0)) { toast('出陣できる武将がいません'); sfx('cancel'); return; }
+  if (g.ap < 2) { toast('攻めるには行動が2回必要です'); sfx('cancel'); return; }
+  if (!g.formation.some((id) => id && g.chars[id]!.troops > 0)) { toast('戦える仲間がいません。兵を補充してください'); sfx('cancel'); return; }
   const owner = g.bases[baseId]!.owner; const st = g.factions[owner]!.stance;
   let s = structuredClone(g);
   if (owner === PLAYER) return;

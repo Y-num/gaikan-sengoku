@@ -10,8 +10,11 @@ import { act, applyIntro, applyTrick, chooseAction, createBattle, currentUnit, l
 import { applyResolution, rollFor } from '../src/core/actions';
 import { reviveState } from '../src/core/save';
 import { endTurn } from '../src/core/strategy';
-import { BASE_PALETTE, BODIES, BOSSES, HEADS, CHARACTER_SPRITES, BASE_ICONS, MAP_TILES, TILE_DECOR, WEAPONS } from '../src/data/sprites';
-import { PORTRAITS } from '../src/data/portraits';
+import { BASE_PALETTE, BASE_ICONS, MAP_TILES, TILE_DECOR } from '../src/data/sprites';
+import { LOOKS, MOBS, MOB_STYLE, lookFor } from '../src/data/looks';
+import { drawPortrait, drawSD } from '../src/render/figure';
+import { PORTRAIT_SIZE, PORTRAIT_SPECS, renderPortraitBuf } from '../src/data/portraits';
+import { renderBattleUnitBuf, resolveUnitVisual, SD_H, SD_W } from '../src/render/battleSprite';
 import { CLASSES } from '../src/data/classes';
 import { CHARACTERS } from '../src/data/characters';
 import { SKILLS } from '../src/data/skills';
@@ -229,21 +232,40 @@ describe('データ整合性', () => {
   it('ドット絵と顔グラの寸法・パレット・参照先が正しい', () => {
     const valid = new Set(['.', '~', ...Object.keys(BASE_PALETTE)]);
     const checkChars = (tag: string, rows: string[]) => rows.forEach((r, idx) => [...r].forEach((ch) => expect(valid.has(ch), `${tag}[${idx}]:${ch}`).toBe(true)));
-    for (const [k, h] of Object.entries(PORTRAITS)) { expect(h, k).toHaveLength(32); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(32)); checkChars(`portrait:${k}`, h); }
-    for (const [k, h] of Object.entries(HEADS)) { expect(h, k).toHaveLength(12); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(18)); checkChars(`head:${k}`, h); }
-    for (const [k, h] of Object.entries(BODIES)) { expect(h, k).toHaveLength(12); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(18)); checkChars(`body:${k}`, h); }
-    for (const [k, h] of Object.entries(BOSSES)) { expect(h, k).toHaveLength(26); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(26)); checkChars(`boss:${k}`, h); }
     for (const [k, h] of Object.entries(BASE_ICONS)) { expect(h, k).toHaveLength(12); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(16)); checkChars(`icon:${k}`, h); }
-    for (const [k, list] of Object.entries(WEAPONS)) list.forEach((o, i) => checkChars(`weapon:${k}:${i}`, o.rows));
+    // 全武将と、勢力×兵種の全組み合わせが顔・SDとも正しい色で描ける
+    const keys = [...Object.keys(LOOKS), ...Object.keys(MOBS).map((c) => `class:${c}`), ...[...Object.keys(MOB_STYLE), 'ind1'].flatMap((f) => Object.keys(MOBS).map((c) => `mob:${f}:${c}`))];
+    for (const k of keys) {
+      for (const a of [drawPortrait(lookFor(k, '#4f86c8')), drawSD(lookFor(k, '#4f86c8'))]) {
+        const used = a.px.filter((c): c is string => !!c);
+        expect(used.length, k).toBeGreaterThan(500);
+        expect(used.every((c) => /^#[0-9a-f]{6}$/i.test(c)), k).toBe(true);
+      }
+      // 96x96 PC-98／大悪司調顔グラ（背景あり・透過胸像）および 52x56 高密度SDユニットの描画整合性
+      const uv = resolveUnitVisual(k);
+      const isCoffinSkull = k.startsWith('mob:coffin:') && !k.endsWith(':guard') && !k.endsWith(':mage') && !k.endsWith(':priest');
+      const pBg = renderPortraitBuf(uv.specKey, { color: '#4f86c8', dark: '#243a5e', light: '#82b4ec' }, isCoffinSkull, true);
+      const pBust = renderPortraitBuf(uv.specKey, { color: '#4f86c8', dark: '#243a5e', light: '#82b4ec' }, isCoffinSkull, false);
+      const sdBuf = renderBattleUnitBuf(uv.specKey, uv.weapon, uv.isBoss, { color: '#4f86c8', dark: '#243a5e', light: '#82b4ec' }, isCoffinSkull);
+      expect(pBg.w).toBe(PORTRAIT_SIZE);
+      expect(pBg.h).toBe(PORTRAIT_SIZE);
+      expect(pBg.opaqueCount(), `p96:${k}`).toBe(PORTRAIT_SIZE * PORTRAIT_SIZE);
+      expect(pBust.opaqueCount(), `bust96:${k}`).toBeGreaterThan(2400);
+      expect(pBust.opaqueCount(), `bust96-alpha:${k}`).toBeLessThan(PORTRAIT_SIZE * PORTRAIT_SIZE);
+      expect(sdBuf.w).toBe(SD_W);
+      expect(sdBuf.h).toBe(SD_H);
+      expect(sdBuf.opaqueCount(), `sd:${k}`).toBeGreaterThan(600);
+    }
+    for (const c of CHARACTERS) expect(PORTRAIT_SPECS[c.id], `spec:${c.id}`).toBeTruthy();
+    for (const cls of Object.keys(CLASSES)) expect(PORTRAIT_SPECS[`class:${cls}`], `spec:class:${cls}`).toBeTruthy();
     for (const [k, h] of Object.entries(TILE_DECOR)) h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(12));
     expect(MAP_TILES).toHaveLength(10); MAP_TILES.forEach((r) => expect(r.length).toBe(15));
     for (const c of CHARACTERS) {
-      expect(CHARACTER_SPRITES[c.id], c.id).toBeTruthy();
-      expect(PORTRAITS[c.id], `portrait:${c.id}`).toBeTruthy();
+      expect(LOOKS[c.id], c.id).toBeTruthy();
       c.skills.forEach((k) => expect(SKILLS[k], k).toBeTruthy());
       expect(BASE[c.baseId]).toBeTruthy();
     }
-    for (const cls of Object.keys(CLASSES)) expect(PORTRAITS[`class:${cls}`], `portrait:class:${cls}`).toBeTruthy();
+    for (const cls of Object.keys(CLASSES)) expect(MOBS[cls], cls).toBeTruthy();
     for (const b of BASES) for (const l of b.links) expect(BASE[l]!.links).toContain(b.id);
   });
 });

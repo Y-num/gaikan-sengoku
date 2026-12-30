@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { continueSave, startNew, useUI } from '../store/game';
+import { continueSave, setUI, startNew, useUI } from '../store/game';
 import { WORLD } from '../data/world';
 import { Surface, noise } from '../render/surface';
 import { getSprite } from '../render/sprite';
@@ -27,7 +27,7 @@ function TitleArt() {
     const team = ['melchi', 'garm', 'noa', 'tsubame'];
     const loop = (t: number) => {
       s.fit(); s.p.drawImage(bg, 0, 0);
-      team.forEach((id, i) => { const sp = getSprite(id); const x = 42 + i * 40; const y = ground(x + 12) - sp.h + 4 + Math.round(Math.sin(t / 420 + i * 1.7) * 0.9); s.p.drawImage(sp.canvas, x, y); });
+      team.forEach((id, i) => { const sp = getSprite(id); const x = 25 + i * 46; const y = ground(x + 26) - sp.h + 4 + Math.round(Math.sin(t / 420 + i * 1.7) * 0.9); s.p.drawImage(sp.canvas, x, y); });
       for (let i = 0; i < 72; i++) { const x = (noise(i, 1) * W + Math.sin(t / 1500 + i) * 10 + W) % W; const y = (noise(i, 2) * H + t * (0.007 + noise(i, 3) * 0.014)) % H; s.p.fillStyle = i % 4 ? 'rgba(220,212,226,.45)' : 'rgba(255,190,120,.8)'; s.p.fillRect(Math.floor(x), Math.floor(y), 1, 1); }
       s.present(); raf = requestAnimationFrame(loop);
     };
@@ -48,10 +48,10 @@ export function TitleScreen({ onSettings }: { onSettings: () => void }) {
         <p className="sub">{WORLD.subtitle}</p>
       </div>
       <nav className="title-menu">
-        <p className="lead">毒も、嘘も、恋文も。<br />思いついた策は、すべて戦場に届く。</p>
+        <p className="lead">思いついた作戦を、何でも実行できる。<br />30日で8つの拠点を味方にしろ。</p>
         {ui.hasSave && <button className="btn primary" onClick={() => { sfx('confirm'); continueSave(); }}>続きから</button>}
         <button className={`btn ${ui.hasSave ? '' : 'primary'}`} onClick={() => { sfx('confirm'); if (ui.hasSave && !sure) setSure(true); else startNew(); }}>{sure ? '今の記録を消して始める' : 'はじめから'}</button>
-        <button className="btn ghost" onClick={onSettings}>設定・AI-GM・セーブ管理</button>
+        <div className="grid2"><button className="btn ghost" onClick={() => { sfx('tap'); setUI({ help: true }); }}>あそびかた</button><button className="btn ghost" onClick={onSettings}>設定・セーブ</button></div>
       </nav>
     </div>
   );

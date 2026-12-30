@@ -118,19 +118,19 @@ export function applyStatePatch(prev: GameState, input: unknown): PatchResult {
       if (diff) badge(`${label}${signed(diff)}`, diff > 0 ? 'good' : 'bad');
     };
     res('gold', '金', -400, 400);
-    res('food', '兵糧', -300, 300);
-    res('troops', '予備兵', -200, 200);
+    res('food', '食料', -300, 300);
+    res('troops', '控えの兵', -200, 200);
     const ap = num(r.ap, -2, 2);
     if (ap !== null) {
       const before = s.ap;
       s.ap = clamp(s.ap + ap, 0, s.maxAp + 2);
-      if (s.ap !== before) badge(`AP${signed(s.ap - before)}`, s.ap > before ? 'good' : 'bad');
+      if (s.ap !== before) badge(`行動${signed(s.ap - before)}回`, s.ap > before ? 'good' : 'bad');
     }
     const k = num(r.karma, -25, 25);
     if (k !== null) {
       const before = s.karma;
       s.karma = clamp(s.karma + k, -100, 100);
-      if (s.karma !== before) badge(`カルマ${signed(s.karma - before)}`, s.karma > before ? 'good' : 'dark');
+      if (s.karma !== before) badge(`${s.karma > before ? '善' : '悪'}+${Math.abs(s.karma - before)}`, s.karma > before ? 'good' : 'dark');
     }
   });
 

@@ -48,7 +48,7 @@ battleMods の type: poison/burn/weaken(敵兵数-value%) defect(charId必須・
 敵拠点への工作が成功したら、次の戦闘で体感できるよう battleMods を1〜2個は必ず入れる。
 既知の拠点タグ: ${Object.keys(BASE_TAGS).join(' ')} ／ 武将タグ: ${Object.keys(CHAR_TAGS).join(' ')}。状況に合う新しいタグ(6文字以内)を作ってもよい。
 # 結果の大きさ
-クリティカル=想定以上の大戦果(支配権変更・将の加入もあり得る) ／ 成功=宣言どおりの成果 ／ 辛勝=半分の成果か代償つき ／ 失敗=警戒・損失 ／ ファンブル=面白い裏目(ambushed, 厳戒, 負傷, 味方の忠誠低下など)`;
+大成功=想定以上の大戦果(支配権変更・将の加入もあり得る) ／ 成功=宣言どおりの成果 ／ ぎりぎり成功=半分の成果か代償つき ／ 失敗=警戒・損失 ／ 大失敗=面白い裏目(ambushed, 厳戒, 負傷, 味方の忠誠低下など)`;
 
 export const JUDGE_SYSTEM = `${WORLD_BIBLE}
 
@@ -78,7 +78,7 @@ export const BATTLE_RESOLVE_SYSTEM = `${WORLD_BIBLE}
 
 # あなたの仕事：戦闘中の特殊行動の裁定
 effects は最大4個。value は damage/heal なら最大兵数比%(成功10〜25、大成功25〜45)、status ならターン数1〜3、surrender なら降伏率%(成功40、大成功100)。
-総大将は defect 不可。失敗なら effects は空、ファンブルなら味方に不利な効果。
+総大将は defect 不可。失敗なら effects は空、大失敗なら味方に不利な効果。
 次のJSONだけを出力:
 {"narration":"120字以内","effects":[{"kind":"damage|heal|status|defect|flee|surrender|mark(捕獲確定)","side":"enemy|ally","scope":"all|one|front|back","target":"ユニット名","value":15,"status":"poison|burn|confuse|stun|atkUp|defUp|atkDown|defDown"}]}`;
 
