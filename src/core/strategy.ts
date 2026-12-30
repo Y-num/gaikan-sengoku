@@ -10,12 +10,14 @@ import {
 } from './state';
 import { applyStatePatch, setStance, transferBase } from './patch';
 import { addRep, dominantRep, refreshTitle } from './reputation';
+import { addGrowth, growthBonus, tickGrowth } from './growth';
 
 /* ───── 内政コマンド ───── */
 export interface Command {
   id: string; label: string; icon: string; desc: string; ap: number;
   can: (s: GameState) => string | null;
-  run: (s: GameState) => { text: string; patch: StatePatch };
+  /** sel は地図で選んでいる拠点 */
+  run: (s: GameState, sel?: string | null) => { text: string; patch: StatePatch };
 }
 
 export const COMMANDS: Command[] = [
@@ -27,7 +29,16 @@ export const COMMANDS: Command[] = [
     run: () => ({ text: '募兵官の太鼓に、食い詰めた者たちが集まってくる。', patch: { resources: { gold: -60, troops: 75 } } }) },
   { id: 'fort', label: '守りを固める', icon: '🧱', desc: '金40 で 前線の守りUP', ap: 1, can: (s) => (s.gold < 40 ? '金が足りない' : null),
     run: (s) => { const b = frontline(s); return { text: `${baseName(b)}の崩れた壁に、新しい石が積まれた。`, patch: { resources: { gold: -40 }, bases: [{ id: b, defense: 12, garrison: 20 }] } }; } },
+  { id: 'grow', label: '島を育てる', icon: '🌱', desc: '金40 で 育ち+16。毎朝の収入UP', ap: 1, can: (s) => (s.gold < 40 ? '金が足りない' : basesOf(s, PLAYER).every((b) => b.growth >= 100) ? 'どの島も花ざかり' : null),
+    run: (s, sel) => { const b = gardenOf(s, sel); return { text: pick([`${baseName(b)}に水路が引かれ、乾いた土が黒く染まっていく。`, `${baseName(b)}に苗木が運ばれた。植えた者の名を、子供たちが札に書いている。`, `${baseName(b)}の石をどけ、灰をすき込み、種をまく。剣より鍬の重い一日。`]), patch: { resources: { gold: -40, karma: 1 }, bases: [{ id: b, growth: 16 }] } }; } },
 ];
+
+/** 育てる島。選んでいる自分の島、なければいちばん育っていない島 */
+export function gardenOf(s: GameState, sel?: string | null) {
+  const b = sel ? s.bases[sel] : undefined;
+  if (b?.owner === PLAYER && b.growth < 100) return b.id;
+  return [...basesOf(s, PLAYER)].sort((a, c) => a.growth - c.growth)[0]?.id ?? 'fort';
+}
 
 /** 敵と隣接する、最も守りの薄い自拠点 */
 function frontline(s: GameState) {
@@ -134,8 +145,9 @@ export function endTurn(prev: GameState): GameState {
     if (mine || vassal) {
       const share = mine ? 1 : 0.4;
       const riot = hasTag(b, '暴動'); const fire = hasTag(b, '炎上'); const pois = hasTag(b, '毒汚染');
-      gold += d.gold * share * (riot ? 0 : fire ? 0.5 : 1) * (hasTag(b, '恐怖支配') ? 1.5 : 1) + (mine && hasTag(b, '闇市') ? 25 : 0) - (mine && hasTag(b, '借金') ? 25 : 0);
-      food += d.food * share * (riot || pois ? 0 : fire ? 0.5 : 1) + (mine && hasTag(b, '祝福') ? 20 : 0);
+      const rich = 1 + growthBonus(b.growth) / 100;
+      gold += d.gold * rich * share * (riot ? 0 : fire ? 0.5 : 1) * (hasTag(b, '恐怖支配') ? 1.5 : 1) + (mine && hasTag(b, '闇市') ? 25 : 0) - (mine && hasTag(b, '借金') ? 25 : 0);
+      food += d.food * rich * share * (riot || pois ? 0 : fire ? 0.5 : 1) + (mine && hasTag(b, '祝福') ? 20 : 0);
       if (mine) levy += 8 + (hasTag(b, '民心掌握') ? 15 : 0);
     }
     if (!mine) {
@@ -180,6 +192,7 @@ export function endTurn(prev: GameState): GameState {
     if (c.status === 'enemy' && s.turn % 3 === 0) c.maxTroops = Math.min(460, c.maxTroops + 12);
     tickTags(c);
   }
+  tickGrowth(s, notes, badges);
   for (const b of Object.values(s.bases)) tickTags(b);
   if (s.titleLocked > 0) s.titleLocked -= 1;
   for (const f of Object.values(s.factions)) {
@@ -288,6 +301,7 @@ export function answerAttack(prev: GameState, how: 'tribute' | 'abandon'): GameS
 function loseBase(s: GameState, baseId: string, to: string) {
   transferBase(s, baseId, to);
   s.bases[baseId]!.garrison = 120;
+  addGrowth(s.bases[baseId]!, -12);
   s.food = Math.round(s.food * 0.8); s.gold = Math.round(s.gold * 0.85);
   pushLog(s, { kind: 'event', title: '落城', text: `${baseName(baseId)}に、${factionName(to)}の旗が翻る。灰狼衆は煙の中を退いた。`, badges: [{ text: `${baseName(baseId)} 陥落`, tone: 'bad' }] });
 }
@@ -332,6 +346,7 @@ export function finishBattle(prev: GameState): { state: GameState; report: Battl
       settleGenerals(s, fallen, lastStand, captured, lines);
       transferBase(s, b.baseId, PLAYER);
       base.garrison = 50;
+      addGrowth(base, -12);
       base.defense = Math.max(5, Math.round(base.defense * 0.7));
       removeTag(base, '飢餓');
       const g = irand(60, 110) + BASE[b.baseId]!.gold; const f = irand(20, 50);
@@ -342,6 +357,7 @@ export function finishBattle(prev: GameState): { state: GameState; report: Battl
       const src = basesOf(s, oldOwner)[0];
       if (src) src.garrison = Math.max(15, src.garrison - 60);
       s.gold += 40;
+      addGrowth(base, -5);
       lines.unshift(`${baseName(b.baseId)}を守り抜いた！`, '戦利品：金+40');
     }
     for (const id of new Set(b.units.filter((u) => u.side === 'ally' && u.charId).map((u) => u.charId!))) {

@@ -138,6 +138,14 @@ export const INTENTS: IntentDef[] = [
       failure: ['配った麦は、横流しされて市場で売られていた。善意には、見張りが要る。', '「どうせ後で取り返すんだろ」。疑いの目は、麦袋ひとつでは晴れない。'],
       fumble: ['炊き出しの鍋に、うっかり兵の下剤が混じっていた。{b}は未曾有の事態となり、{a}は一軒ずつ頭を下げて回った。'],
     } }),
+  I({ id: 'cultivate', label: '開拓', icon: '🌱', stat: 'charm', dc: 7, scope: 'own', risk: 'own', weight: 8, cost: 30, karma: 2, rep: { hero: 2 },
+    words: /育て|植え|植林|苗|種を|種まき|花畑|花を咲|開墾|開拓|畑|耕|緑化|苔|庭園|水路|井戸を掘|村を(作|つく|興)|町を(作|つく|興)|家を(建|た)て|果樹|木陰/,
+    narr: {
+      critical: ['{a}がまいた種は、朝には芽を出し、夕には蕾をつけた。{b}の古老が帽子を取る。「灰の下で、ずっと待っていたのさ。誰かが水をくれるのを」'],
+      success: ['{b}の灰をどけると、土はまだ生きていた。{a}は袖をまくり、日が落ちるまで鍬を振るう。並んだ苗が、夜露に光っている。', '水路に最初の水が走る。子供たちが葉っぱの舟を浮かべ、{b}の端まで追いかけていった。'],
+      failure: ['掘り返した土から出てきたのは、錆びた剣ばかりだった。{b}の畑は、まだ戦を覚えている。', '植えた苗は、一晩で鹿に平らげられた。{a}は柵の大切さを学んだ。'],
+      fumble: ['肥やしの配合を間違えた。{b}は丸三日、誰も窓を開けられなかった。{a}の靴は、もう履けない。'],
+    } }),
   I({ id: 'infiltrate', label: '潜入', icon: '👁', stat: 'stealth', dc: 9, scope: 'enemy', risk: 'covert', weight: 8, rep: { schemer: 3 },
     words: /潜入|忍び込|忍ばせ|偵察|斥候|探らせ|探る|スパイ|諜報|盗み聞|調べ|内偵|密偵|間者|弱点を|見取り図|鍵を/,
     narr: {
@@ -295,7 +303,7 @@ export const INTENTS: IntentDef[] = [
 export const INTENT: Record<string, IntentDef> = Object.fromEntries(INTENTS.map((i) => [i.id, i]));
 
 /** 入力欄の上に並ぶアプローチ・ショートカット */
-export const APPROACHES = ['independ', 'negotiate', 'threaten', 'sabotage', 'bribe', 'raid', 'seduce', 'poison', 'disinfo', 'rumor', 'assassinate', 'infiltrate', 'arson', 'charity', 'feast', 'duel', 'ritual', 'kidnap', 'explore'];
+export const APPROACHES = ['independ', 'negotiate', 'threaten', 'sabotage', 'bribe', 'raid', 'seduce', 'poison', 'disinfo', 'rumor', 'assassinate', 'infiltrate', 'arson', 'charity', 'cultivate', 'feast', 'duel', 'ritual', 'kidnap', 'explore'];
 
 /** 想定外の奇策用。{k} には入力文から拾った言葉が入る */
 export const OTHER_NARR = {

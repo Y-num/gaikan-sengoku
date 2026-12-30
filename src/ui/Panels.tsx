@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { performAction, refill, runCommand, setFormation, startAttack, treat, useUI } from '../store/game';
-import { COMMANDS, coalitionPressure } from '../core/strategy';
+import { COMMANDS, coalitionPressure, gardenOf } from '../core/strategy';
+import { STAGES, stageOf } from '../core/growth';
 import { forces, reserveSquads, RESERVE_UNIT } from '../core/battle';
 import { allies, baseName, basesOf, captives, charDef, factionInfo, factionName, foodUpkeep, hasTag, isReachable, totalTroops } from '../core/state';
 import { PLAYER, STANCE_LABEL } from '../data/world';
@@ -13,7 +14,7 @@ import { REP_LABEL, karmaLabel } from '../core/reputation';
 import { STAT_LABEL } from '../core/dice';
 import type { CharState, GameState, RepKey, StatKey } from '../core/types';
 import { sfx } from '../audio/sfx';
-import { Meter, PixelPortrait, PixelSprite, Sheet, Tags } from './bits';
+import { Bust, Meter, Face, Sheet, Tags, plain } from './bits';
 
 /* ───── 出陣 ───── */
 
@@ -32,7 +33,7 @@ export function MarchPanel() {
   return (
     <div className="march">
       {target && f2 && o ? <>
-        <div className="versus"><span>味方の強さ<b>{f2.mine}</b></span><em className={o.tone}>{o.mark}{o.label}</em><span>敵の強さ<b>{f2.theirs}</b></span></div>
+        <div className="versus"><span>味方の強さ<b>{f2.mine}</b></span><em className={o.tone}>{o.label}</em><span>敵の強さ<b>{f2.theirs}</b></span></div>
         {mods.length > 0 && <div className="badges">{mods.map((m) => <span key={m.id} className={`badge ${m.type === 'alert' || m.type === 'ambushed' ? 'bad' : 'good'}`}>{m.label}：{MOD_HINT[m.type]}</span>)}</div>}
         {reach && st !== 'war' && <p className="hint strong">{st === 'neutral' ? '今は中立の相手です。攻めると戦争になります。' : `${STANCE_LABEL[st]}中の相手です。攻めると裏切りになり、悪人に近づきます。`}</p>}
         <button className="btn primary wide" disabled={!reach || g.ap < 2 || !!ui.busy} onClick={() => startAttack(target)}>{!reach ? 'まだ道がつながっていない' : g.ap < 2 ? '行動が2回必要（次の日へ）' : `${baseName(target)}に攻め込む`}{reach && g.ap >= 2 && <small>行動を2回使う</small>}</button>
@@ -41,13 +42,13 @@ export function MarchPanel() {
       <div className="form-grid">
         {[3, 0, 4, 1, 5, 2].map((i) => { const c = g.formation[i] ? g.chars[g.formation[i]!] : null; return (
           <button key={i} className={`cell ${slot === i ? 'on' : ''}`} onClick={() => { sfx('tap'); setSlot(slot === i ? null : i); }} aria-label={`${i < 3 ? '前列' : '後列'}${(i % 3) + 1} ${c?.name ?? '空き'}`}>
-            <small>{i < 3 ? '前列' : '後列'}</small>{c ? <><PixelPortrait id={c.sprite} size={36} lord={c.lord} /><span>{c.name}<em>{c.troops}/{c.maxTroops}</em></span></> : <span className="empty">＋</span>}
+            <small>{i < 3 ? '前列' : '後列'}</small>{c ? <><Face id={c.sprite} size={36} lord={c.lord} /><span>{c.name}<em>{c.troops}/{c.maxTroops}</em></span></> : <span className="empty">＋</span>}
           </button>); })}
       </div>
       <div className="row"><button className="btn" onClick={refill}>兵を補充する</button><span className="hint">行動は減りません。空いた枠には控えの兵が{RESERVE_UNIT}人ずつ入ります（今は{reserveSquads(g)}部隊）</span></div>
       {slot !== null && <Sheet title={`${slot < 3 ? '前列' : '後列'}に置く仲間`} onClose={() => setSlot(null)}>
         <p className="hint">前列がいる間、後列は剣や槍で狙われません。剣や槍の仲間は前列、弓や術の仲間は後列が得意です。</p>
-        <div className="cards">{allies(g).map((c) => <button key={c.id} className="card" onClick={() => place(c.id)}><PixelPortrait id={c.sprite} size={44} lord={c.lord} /><div><b>{c.name}</b><small>{CLASSES[c.cls].name}・{CLASSES[c.cls].row === 'front' ? '前列が得意' : '後列が得意'}</small><small>兵{c.troops}/{c.maxTroops}</small></div></button>)}
+        <div className="cards">{allies(g).map((c) => <button key={c.id} className="card" onClick={() => place(c.id)}><Face id={c.sprite} size={44} lord={c.lord} /><div><b>{c.name}</b><small>{CLASSES[c.cls].name}・{CLASSES[c.cls].row === 'front' ? '前列が得意' : '後列が得意'}</small><small>兵{c.troops}/{c.maxTroops}</small></div></button>)}
           {g.formation[slot] && <button className="btn" onClick={() => place(null)}>外す</button>}</div>
       </Sheet>}
     </div>
@@ -57,7 +58,7 @@ export function MarchPanel() {
 /* ───── 内政 ───── */
 export function DomesticPanel() {
   const ui = useUI(); const g = ui.game!;
-  const otherFactions = Object.values(g.factions).filter((f) => f.id !== PLAYER);
+  const otherFactions = Object.values(g.factions).filter((f) => f.id !== PLAYER); const plot = g.bases[gardenOf(g, ui.selected)]!; const grow = COMMANDS.find((c) => c.id === 'grow')!; const noGrow = grow.can(g); const next = stageOf(Math.min(100, plot.growth + 16));
   return (
     <div className="home">
       {g.suzerain && g.factions[g.suzerain]?.alive && (
@@ -66,8 +67,9 @@ export function DomesticPanel() {
           <button className="btn primary" disabled={!!ui.busy || g.ap < 1} onClick={() => void performAction(`宗主${factionName(g.suzerain!, g)}に反旗を翻して独立する`, { tag: 'independ' })}>独立する（行動1回）</button>
         </div>
       )}
-      <div className="cmds">{COMMANDS.map((c) => { const no = c.can(g); return <button key={c.id} className="cmd" disabled={!!ui.busy || g.ap < c.ap || !!no} onClick={() => runCommand(c.id)}><span>{c.icon}</span><b>{c.label}</b><small>{no ?? c.desc}</small></button>; })}</div>
-      <p className="hint">どれも行動1回。兵は全部で{totalTroops(g)}人、食料は1日{foodUpkeep(g)}減ります（拠点{basesOf(g, PLAYER).length}つからの収入は毎朝入ります）。</p>
+      <button className="btn sprout wide" disabled={!!ui.busy || g.ap < 1 || !!noGrow} onClick={() => runCommand('grow')}>{baseName(plot.id)}を育てる<small>{noGrow ?? `金40・育ち+16${next > stageOf(plot.growth) ? `で「${STAGES[next]}」になる` : ''}`}</small></button>
+      <div className="cmds">{COMMANDS.filter((c) => c !== grow).map((c) => { const no = c.can(g); return <button key={c.id} className="cmd" disabled={!!ui.busy || g.ap < c.ap || !!no} onClick={() => runCommand(c.id)}><b>{c.label}</b><small>{no ?? c.desc}</small></button>; })}</div>
+      <p className="hint">どれも行動1回。兵は全部で{totalTroops(g)}人、食料は1日{foodUpkeep(g)}減ります（拠点{basesOf(g, PLAYER).length}つからの収入は毎朝入り、島が育つほど増えます）。</p>
       <h3>ほかの勢力<small>友好が80をこえた同盟相手は味方に数える</small></h3>
       <ul className="factions">{otherFactions.map((s) => { const f = factionInfo(g, s.id); return <li key={s.id} className={s.alive ? '' : 'dead'}><i style={{ background: f.color }} /><b>{f.name}{g.suzerain === s.id ? '（宗主）' : ''}</b><span>{s.alive ? STANCE_LABEL[s.stance] : '滅亡'}{s.stanceTtl > 0 && s.alive ? `（${s.stanceTtl}日）` : ''}</span><span className={s.relation >= 0 ? 'good' : 'bad'}>{s.alive ? `友好${s.relation}` : ''}</span></li>; })}</ul>
     </div>
@@ -83,7 +85,7 @@ export function OfficerPanel() {
     <div>
       <div className="seg">{([['ally', `味方 ${allies(g).length}`], ['captive', `捕虜 ${caps.length}`], ['enemy', '敵・その他']] as const).map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => { sfx('tap'); setView(k); }}>{l}</button>)}</div>
       {!list.length && <p className="hint">{view === 'captive' ? '捕虜はいません。戦いで敵の将を倒すと捕まえられます。' : 'だれもいません'}</p>}
-      <div className="cards two">{list.map((c) => <button key={c.id} className="card" onClick={() => { sfx('tap'); setOpen(c.id); }}><PixelPortrait id={c.sprite} size={42} lord={c.lord} /><div><b>{c.lord ? '★' : ''}{c.name}</b><small>{CLASSES[c.cls].name} Lv{c.level}</small><small style={{ color: factionInfo(g, c.faction).color }}>{c.status === 'enemy' ? `${factionName(c.faction, g)}・${c.baseId ? baseName(c.baseId) : ''}` : c.status === 'free' ? 'どこにも属さない' : c.id === 'noa' ? 'あなた' : `忠誠${c.loyalty}`}</small></div></button>)}</div>
+      <div className="cards two">{list.map((c) => <button key={c.id} className="card" onClick={() => { sfx('tap'); setOpen(c.id); }}><Face id={c.sprite} size={42} lord={c.lord} /><div><b>{c.lord ? '★' : ''}{c.name}</b><small>{CLASSES[c.cls].name} Lv{c.level}</small><small style={{ color: factionInfo(g, c.faction).color }}>{c.status === 'enemy' ? `${factionName(c.faction, g)}・${c.baseId ? baseName(c.baseId) : ''}` : c.status === 'free' ? 'どこにも属さない' : c.id === 'noa' ? 'あなた' : `忠誠${c.loyalty}`}</small></div></button>)}</div>
       {open && g.chars[open] && <Officer g={g} c={g.chars[open]!} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -98,8 +100,7 @@ function Officer({ g, c, onClose }: { g: GameState; c: CharState; onClose: () =>
     <Sheet title={<><small>{c.epithet}</small>{c.name}</>} onClose={onClose}>
       <div className="officer">
         <div className="officer-art">
-          <PixelPortrait id={c.sprite} size={86} lord={c.lord} />
-          <PixelSprite id={c.sprite} size={52} />
+          <Bust id={c.sprite} />
         </div>
         <dl>{(Object.keys(STAT_LABEL) as StatKey[]).map((k) => <div key={k}><dt>{STAT_LABEL[k]}</dt><dd>{c.stats[k]}</dd></div>)}</dl>
       </div>
@@ -131,7 +132,7 @@ function Officer({ g, c, onClose }: { g: GameState; c: CharState; onClose: () =>
   );
 }
 
-/* ───── 軍議（所持品・仕込み・評判） ───── */
+/* ───── 記録（所持品・仕込み・評判・出来事） ───── */
 export function BagPanel() {
   const ui = useUI(); const g = ui.game!; const pressure = Math.min(100, (coalitionPressure(g) / 48) * 100);
   return (
@@ -147,7 +148,7 @@ export function BagPanel() {
       <Meter label="警戒度" v={g.coalition > 0 ? 100 : pressure} tone="bad" />
       <p className="hint">警戒度がいっぱいになると、全勢力が手を組んで攻めてきます。英雄の評判が高いと上がりにくくなります。</p>
       <h3>これまでの出来事</h3>
-      <ul className="history">{[...g.log].reverse().slice(0, 24).map((l) => <li key={l.id}><b>{l.title ?? '▶'}</b>{l.text}</li>)}</ul>
+      <ul className="history">{[...g.log].reverse().slice(0, 24).map((l) => <li key={l.id}><b>{l.title ? plain(l.title) : 'あなた'}</b>{l.text}</li>)}</ul>
     </div>
   );
 }

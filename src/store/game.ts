@@ -149,7 +149,7 @@ export function runCommand(id: string) {
   if (!g || !c) return;
   const no = g.ap < c.ap ? '行動回数が足りません' : c.can(g);
   if (no) { toast(no); sfx('cancel'); return; }
-  const r = c.run(g);
+  const r = c.run(g, ui.selected);
   const { state, badges } = applyStatePatch(g, r.patch);
   state.ap -= c.ap;
   pushLog(state, { kind: 'gm', title: `${c.icon} ${c.label}`, text: r.text, badges });

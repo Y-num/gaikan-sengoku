@@ -4,6 +4,7 @@ import type { ModType } from '../core/types';
 export const EFFECT_HINT: Record<string, string> = {
   poison: '敵兵が減り、次の戦いで敵が弱る', assassinate: '敵将の兵が大きく減る', bribe: '敵将がこちらに寝返りやすくなる（お金を使う）', seduce: '敵将が仲間になりやすくなる',
   threaten: '敵兵が逃げ、敵将がおびえる', arson: '敵兵と城の守りが減る', disinfo: '次の戦いで敵が同士討ちする', rumor: '敵兵が減り、敵将の忠誠が下がる',
+  cultivate: '自分の島が育ち、毎朝の収入が増える',
   negotiate: 'その勢力と仲良くなる。停戦や同盟も', surrender: '敵兵が減る。守りが薄ければ無血で奪える', persuade: '敵将が仲間になりやすくなる', trade: 'お金と食料が手に入る',
   train: '味方が強くなる', pillage: 'お金と食料を奪う（悪人に近づく）', charity: '民に好かれ、味方の忠誠が上がる', infiltrate: '敵将の弱みが分かり、以後の作戦が成功しやすい',
   raid: '次の戦いで味方が先に動ける', sabotage: '城の守りが下がる', recruit: '控えの兵が増える', fortify: '自分の拠点の守りが固くなる', explore: 'お金や道具が見つかる',

@@ -53,7 +53,7 @@ export function newGame(): GameState {
     };
   }
   const bases: Record<string, BaseState> = {};
-  for (const b of BASES) bases[b.id] = { id: b.id, owner: b.owner, garrison: b.garrison, defense: b.defense, tags: [] };
+  for (const b of BASES) bases[b.id] = { id: b.id, owner: b.owner, garrison: b.garrison, defense: b.defense, growth: b.growth, tags: [] };
   const factions: Record<string, FactionState> = {};
   for (const f of FACTIONS) factions[f.id] = { id: f.id, relation: f.relation, stance: f.stance, stanceTtl: -1, alive: true };
 

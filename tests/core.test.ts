@@ -9,12 +9,13 @@ import { extractJson } from '../src/gm/providers';
 import { act, applyIntro, applyTrick, chooseAction, createBattle, currentUnit, legalTargets } from '../src/core/battle';
 import { applyResolution, rollFor } from '../src/core/actions';
 import { reviveState } from '../src/core/save';
-import { endTurn } from '../src/core/strategy';
-import { BASE_PALETTE, BASE_ICONS, MAP_TILES, TILE_DECOR } from '../src/data/sprites';
-import { LOOKS, MOBS, MOB_STYLE, lookFor } from '../src/data/looks';
-import { drawPortrait, drawSD } from '../src/render/figure';
-import { PORTRAIT_SIZE, PORTRAIT_SPECS, renderPortraitBuf } from '../src/data/portraits';
-import { renderBattleUnitBuf, resolveUnitVisual, SD_H, SD_W } from '../src/render/battleSprite';
+import { COMMANDS, endTurn } from '../src/core/strategy';
+import { addGrowth, dailyGrowth, growthBonus, stageOf, toNext } from '../src/core/growth';
+import { EVENTS } from '../src/data/events';
+import { EVENT_CAST } from '../src/data/eventCast';
+import type { Mesh } from 'three';
+import { FIGURES, FIGURE_CLASSES, figure } from '../src/three/figures';
+import { RANK, pawnGeometry } from '../src/three/pawn';
 import { CLASSES } from '../src/data/classes';
 import { CHARACTERS } from '../src/data/characters';
 import { SKILLS } from '../src/data/skills';
@@ -229,43 +230,57 @@ describe('政治・独立・自由行動', () => {
 });
 
 describe('データ整合性', () => {
-  it('ドット絵と顔グラの寸法・パレット・参照先が正しい', () => {
-    const valid = new Set(['.', '~', ...Object.keys(BASE_PALETTE)]);
-    const checkChars = (tag: string, rows: string[]) => rows.forEach((r, idx) => [...r].forEach((ch) => expect(valid.has(ch), `${tag}[${idx}]:${ch}`).toBe(true)));
-    for (const [k, h] of Object.entries(BASE_ICONS)) { expect(h, k).toHaveLength(12); h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(16)); checkChars(`icon:${k}`, h); }
-    // 全武将と、勢力×兵種の全組み合わせが顔・SDとも正しい色で描ける
-    const keys = [...Object.keys(LOOKS), ...Object.keys(MOBS).map((c) => `class:${c}`), ...[...Object.keys(MOB_STYLE), 'ind1'].flatMap((f) => Object.keys(MOBS).map((c) => `mob:${f}:${c}`))];
-    for (const k of keys) {
-      for (const a of [drawPortrait(lookFor(k, '#4f86c8')), drawSD(lookFor(k, '#4f86c8'))]) {
-        const used = a.px.filter((c): c is string => !!c);
-        expect(used.length, k).toBeGreaterThan(500);
-        expect(used.every((c) => /^#[0-9a-f]{6}$/i.test(c)), k).toBe(true);
-      }
-      // 96x96 PC-98／大悪司調顔グラ（背景あり・透過胸像）および 52x56 高密度SDユニットの描画整合性
-      const uv = resolveUnitVisual(k);
-      const isCoffinSkull = k.startsWith('mob:coffin:') && !k.endsWith(':guard') && !k.endsWith(':mage') && !k.endsWith(':priest');
-      const pBg = renderPortraitBuf(uv.specKey, { color: '#4f86c8', dark: '#243a5e', light: '#82b4ec' }, isCoffinSkull, true);
-      const pBust = renderPortraitBuf(uv.specKey, { color: '#4f86c8', dark: '#243a5e', light: '#82b4ec' }, isCoffinSkull, false);
-      const sdBuf = renderBattleUnitBuf(uv.specKey, uv.weapon, uv.isBoss, { color: '#4f86c8', dark: '#243a5e', light: '#82b4ec' }, isCoffinSkull);
-      expect(pBg.w).toBe(PORTRAIT_SIZE);
-      expect(pBg.h).toBe(PORTRAIT_SIZE);
-      expect(pBg.opaqueCount(), `p96:${k}`).toBe(PORTRAIT_SIZE * PORTRAIT_SIZE);
-      expect(pBust.opaqueCount(), `bust96:${k}`).toBeGreaterThan(2400);
-      expect(pBust.opaqueCount(), `bust96-alpha:${k}`).toBeLessThan(PORTRAIT_SIZE * PORTRAIT_SIZE);
-      expect(sdBuf.w).toBe(SD_W);
-      expect(sdBuf.h).toBe(SD_H);
-      expect(sdBuf.opaqueCount(), `sd:${k}`).toBeGreaterThan(600);
-    }
-    for (const c of CHARACTERS) expect(PORTRAIT_SPECS[c.id], `spec:${c.id}`).toBeTruthy();
-    for (const cls of Object.keys(CLASSES)) expect(PORTRAIT_SPECS[`class:${cls}`], `spec:class:${cls}`).toBeTruthy();
-    for (const [k, h] of Object.entries(TILE_DECOR)) h.forEach((r) => expect(r.length, `${k}:${r}`).toBe(12));
-    expect(MAP_TILES).toHaveLength(10); MAP_TILES.forEach((r) => expect(r.length).toBe(15));
+  it('全武将と、勢力×兵種の全組み合わせに立体の駒があり、参照先が正しい', () => {
     for (const c of CHARACTERS) {
-      expect(LOOKS[c.id], c.id).toBeTruthy();
+      expect(FIGURES[c.id], c.id).toBeTruthy();
       c.skills.forEach((k) => expect(SKILLS[k], k).toBeTruthy());
       expect(BASE[c.baseId]).toBeTruthy();
     }
-    for (const cls of Object.keys(CLASSES)) expect(MOBS[cls], cls).toBeTruthy();
+    for (const cls of Object.keys(CLASSES)) expect(FIGURE_CLASSES).toContain(cls);
+    const factions = ['wolf', 'coffin', 'crimson', 'banquet', 'fang', 'ind1'];
+    const keys = [...Object.keys(FIGURES), ...FIGURE_CLASSES.flatMap((c) => [`class:${c}`, ...factions.map((f) => `mob:${f}:${c}`)])];
+    for (const k of keys) {
+      const g = figure(k, '#3f6ea3'); let tris = 0;
+      g.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const p = m.geometry.attributes.position!.array; tris += p.length / 9; expect(p.every((v) => Number.isFinite(v) && Math.abs(v) < 3), k).toBe(true); });
+      expect(tris, k).toBeGreaterThan(2000); expect(tris, k).toBeLessThan(60000);
+    }
+    for (const f of factions) for (const c of FIGURE_CLASSES) expect(pawnGeometry(f, c, '#3f6ea3').attributes.position!.count * RANK.length / 3, `${f}:${c}`).toBeLessThan(24000);
+  });
+  it('すべてのイベントに、実在する駒が割り当てられている', () => {
+    for (const e of EVENTS) { expect(EVENT_CAST[e.id], e.id).toBeTruthy(); for (const k of EVENT_CAST[e.id]!) { const m = k.split(':'); expect(m[0] === 'mob' ? (FIGURE_CLASSES as string[]).includes(m[2]!) : !!FIGURES[k], k).toBe(true); } }
+  });
+  it('拠点のつながりは双方向', () => {
     for (const b of BASES) for (const l of b.links) expect(BASE[l]!.links).toContain(b.id);
+  });
+});
+
+describe('国の育ち', () => {
+  it('段階・収入の上乗せ・次までの残りが正しい', () => {
+    expect([0, 19, 20, 59, 80, 100].map(stageOf)).toEqual([0, 0, 1, 2, 4, 4]);
+    expect(growthBonus(0)).toBe(0); expect(growthBonus(100)).toBe(32);
+    expect(toNext(24)).toBe(16); expect(toNext(80)).toBe(0);
+  });
+  it('味方の島は毎朝育ち、火事や毒の間は枯れる。0〜100を超えない', () => {
+    const from = newGame().bases.fort!.growth; const s = endTurn(newGame()); const fort = s.bases.fort!; expect(fort.growth).toBeGreaterThan(from);
+    fort.tags = [{ name: '炎上', ttl: 9 }, { name: '毒汚染', ttl: 9 }]; expect(dailyGrowth(s, fort)).toBe(-12);
+    fort.growth = 3; addGrowth(fort, -50); expect(fort.growth).toBe(0); addGrowth(fort, 500); expect(fort.growth).toBe(100);
+  });
+  it('「島を育てる」は選んだ自分の島に効き、敵の島を選んでいたら自分の島に回す', () => {
+    const s = newGame(); const grow = COMMANDS.find((c) => c.id === 'grow')!; const was = { fort: s.bases.fort!.growth, castle: s.bases.castle!.growth };
+    const next = applyStatePatch(s, grow.run(s, 'castle').patch).state; expect(next.bases.castle!.growth).toBe(was.castle); expect(next.bases.fort!.growth).toBe(was.fort + 16);
+  });
+  it('育った島ほど朝の収入が多い', () => {
+    const income = (g: number) => { setRandom(mulberry32(5)); const s = newGame(); s.bases.fort!.growth = g; return endTurn(s).gold - s.gold; };
+    expect(income(90)).toBeGreaterThan(income(5));
+  });
+  it('花を植える・水路を引く、は国を育てる作戦として伝わる', () => {
+    for (const text of ['灰狼砦に花を植える', '水路を引いて畑を開墾する']) expect(interpret({ state: newGame(), text }).intent).toBe('cultivate');
+  });
+  it('育ちのない昔の記録は、島ごとの初期値で補う。壊れた値は0〜100に直す', () => {
+    const old = JSON.parse(JSON.stringify(newGame())); delete old.bases.port.growth; old.bases.mine.growth = 999;
+    const s = reviveState(old)!; expect(s.bases.port!.growth).toBe(BASE.port!.growth); expect(s.bases.mine!.growth).toBe(100);
+  });
+  it('GMの出力で育ちを動かしても、範囲に収まる', () => {
+    const s = newGame(); s.bases.fort!.growth = 95; expect(applyStatePatch(s, { bases: [{ id: 'fort', growth: 9999 }] }).state.bases.fort!.growth).toBe(100);
   });
 });

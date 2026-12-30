@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { battleGM, commitBattle, concludeBattle, getUI, showDice, toast, useUI } from '../store/game';
-import { BattleRenderer, BATTLE_H, BATTLE_W, STATUS_ICON, slotPos } from '../render/battleRenderer';
+import { BattleView, STATUS_ICON } from '../three/battleView';
+import { stage } from '../three/stage';
+import { BASE } from '../data/bases';
+import { factionInfo } from '../core/state';
 import { act, alive, applyIntro, applyTrick, chooseAction, currentUnit, legalTargets, needsTarget, retreat, type BattleAction } from '../core/battle';
 import type { BattleEvent, BattleState, StatusKey } from '../core/types';
 import { OUTCOME_LABEL, STAT_LABEL, rollDice } from '../core/dice';
@@ -8,14 +11,13 @@ import { SKILLS } from '../data/skills';
 import { CLASSES } from '../data/classes';
 import { TRICKS } from '../gm/localGM';
 import { sfx } from '../audio/sfx';
-import { StatusBar } from './GameScreen';
-import { PixelPortrait } from './bits';
+import { Face } from './bits';
 
 type Mode = { k: 'menu' } | { k: 'target'; skill: string | null } | { k: 'trick' };
 
 export function BattleScreen({ onSettings }: { onSettings: () => void }) {
   const ui = useUI(); const g = ui.game!; const b = g.battle!;
-  const canvas = useRef<HTMLCanvasElement>(null); const rend = useRef<BattleRenderer | null>(null); const logEl = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null); const over = useRef<HTMLDivElement>(null); const rend = useRef<BattleView | null>(null); const logEl = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false); const [busy, setBusy] = useState(false); const [auto, setAuto] = useState(false); const [fast, setFast] = useState(false);
   const [mode, setMode] = useState<Mode>({ k: 'menu' }); const [free, setFree] = useState(''); const [log, setLog] = useState<string[]>(b.log);
   const running = useRef(false); const mounted = useRef(true);
@@ -23,8 +25,8 @@ export function BattleScreen({ onSettings }: { onSettings: () => void }) {
 
   useEffect(() => {
     mounted.current = true;
-    const r = new BattleRenderer(canvas.current!); rend.current = r; r.sync(getUI().game!.battle!); setReady(true);
-    return () => { mounted.current = false; r.destroy(); };
+    const r = new BattleView(over.current!); rend.current = r; const now = getUI().game!; r.sync(now.battle!, now.bases[now.battle!.baseId]!.growth); stage.show(host.current!, r); setReady(true);
+    return () => { mounted.current = false; stage.hide(r); };
   }, []);
   useEffect(() => { if (rend.current) rend.current.speed = fast ? 2.4 : 1.15; }, [fast]);
   useEffect(() => { logEl.current?.scrollTo({ top: logEl.current.scrollHeight }); }, [log]);
@@ -56,7 +58,7 @@ export function BattleScreen({ onSettings }: { onSettings: () => void }) {
 
   const skill = mode.k === 'target' && mode.skill ? SKILLS[mode.skill]! : null;
   const targets = mine && !busy && mode.k === 'target' && unit ? legalTargets(b, unit, skill) : [];
-  useEffect(() => { rend.current?.highlight(mine && !busy ? unit!.uid : null, targets.map((t) => t.uid)); });
+  useEffect(() => { if (rend.current) rend.current.onPick = hit; rend.current?.highlight(mine && !busy ? unit!.uid : null, targets.map((t) => t.uid)); });
 
   const use = (id: string | null) => {
     sfx('tap'); const sk = id ? SKILLS[id]! : null;
@@ -87,37 +89,38 @@ export function BattleScreen({ onSettings }: { onSettings: () => void }) {
     } catch (e) { running.current = false; if (mounted.current) { setBusy(false); toast(`ひらめきを実行できませんでした：${e instanceof Error ? e.message : e}`); } }
   };
 
+  const next = b.order.slice(b.turnIdx).map((id) => b.units.find((u) => u.uid === id && !u.out)).filter((u) => !!u).slice(0, 6);
   const foes = alive(b, 'enemy').reduce((a, u) => a + u.troops, 0); const us = alive(b, 'ally').reduce((a, u) => a + u.troops, 0);
   return (
     <main className="game battle">
-      <StatusBar g={g} onSettings={onSettings} />
-      <div className="map bt"><div className="map-in" style={{ aspectRatio: `${BATTLE_W}/${BATTLE_H}` }}>
-        <canvas ref={canvas} aria-hidden />
-        {targets.map((u) => { const p = slotPos(u.side, u.slot); return <button key={u.uid} className="spot unit" style={{ left: `${(p.x / BATTLE_W) * 100}%`, top: `${((p.y - 12) / BATTLE_H) * 100}%` }} onClick={() => hit(u.uid)} aria-label={`${u.name}を狙う`} />; })}
-      </div></div>
-      <div className="force" aria-label={`味方${us} 敵${foes}`}><b>味方{us}</b><div><i style={{ width: `${(us / Math.max(1, us + foes)) * 100}%` }} /></div><b>敵{foes}</b></div>
-      <div className="log blog" ref={logEl} tabIndex={0} aria-label="戦況" aria-live="polite">{log.map((l, i) => <p key={i} className={l.startsWith('▶') ? 'me' : l.startsWith('【') ? 'big' : ''}>{l}</p>)}</div>
+      <div className="world bt" ref={host} role="group" aria-label={`味方の兵${us} 敵の兵${foes}`}>
+        <div className="field-ui" ref={over} />
+        <div className="versus-bar"><p><b>灰狼衆</b>{us}</p><p className="mid">{BASE[b.baseId]!.name}<small>{b.round}ターン目</small></p><p><b>{factionInfo(g, b.faction).name}</b>{foes}</p><div style={{ background: factionInfo(g, b.faction).color }}><i style={{ width: `${(us / Math.max(1, us + foes)) * 100}%` }} /></div></div>
+      </div>
+      <section className="desk">
+      <div className="blog" ref={logEl} tabIndex={0} aria-label="戦況" aria-live="polite">{log.map((l, i) => <p key={i} className={l.startsWith('▶') ? 'me' : l.startsWith('【') ? 'big' : ''}>{l}</p>)}</div>
       <div className="panel bpanel">
         {b.result && !busy ? <button className="btn primary wide" onClick={concludeBattle}>{b.result === 'win' ? '勝った！ 結果を見る' : b.result === 'lose' ? '負けた……結果を見る' : '引きあげる'}</button>
           : mine && !busy && unit ? <>
-            <div className="turn"><PixelPortrait id={unit.sprite} size={44} lord={unit.lord} /><div><b>{unit.name}</b><small>{CLASSES[unit.cls].name}・兵{unit.troops}/{unit.maxTroops}　どうする？</small></div>
-              <div className="badges">{(Object.keys(unit.status) as StatusKey[]).map((s) => <span key={s} className="badge info">{STATUS_ICON[s].label}</span>)}</div></div>
+            <div className="turn"><Face id={unit.sprite} size={44} lord={unit.lord} /><div><b>{unit.name}</b><small>{CLASSES[unit.cls].name}・兵{unit.troops}/{unit.maxTroops}　どうする？</small></div>
+              <div className="badges">{(Object.keys(unit.status) as StatusKey[]).map((s) => <span key={s} className={`badge ${STATUS_ICON[s].tone}`}>{STATUS_ICON[s].label}</span>)}</div>{mode.k !== 'menu' && <button className="back" onClick={() => { sfx('tap'); setMode({ k: 'menu' }); }}>戻る</button>}</div>
             {mode.k === 'menu' && <div className="cmdgrid">
               <button className="btn primary" onClick={() => use(null)}>攻撃<small>敵を1人選んで攻撃</small></button>
               {unit.skills.map((s) => SKILLS[s] && <button key={s} className="btn" disabled={(unit.cds[s] ?? 0) > 0} onClick={() => use(s)}>{SKILLS[s]!.name}<small>{(unit.cds[s] ?? 0) > 0 ? `あと${unit.cds[s]}手` : SKILLS[s]!.desc}</small></button>)}
               <button className="btn" onClick={() => { sfx('tap'); void run((x) => act(x, { type: 'guard' })); }}>守る<small>受けるダメージ半分</small></button>
-              <button className="btn trick" onClick={() => { sfx('tap'); setMode({ k: 'trick' }); }}>ひらめき<small>降伏させる・捕まえる・自由に書く</small></button>
+              <button className="btn trick" onClick={() => { sfx('tap'); setMode({ k: 'trick' }); }}>ひらめき<small>降伏・捕縛・自由に書く</small></button>
             </div>}
-            {mode.k === 'target' && <div className="stack"><p className="hint">{skill ? skill.name : '攻撃'}の相手を選ぶ（絵を押してもOK）</p><div className="cmdgrid">{targets.map((t) => <button key={t.uid} className="btn" onClick={() => hit(t.uid)}>{t.lord ? '★' : ''}{t.name}<small>兵{t.troops}・{t.slot < 3 ? '前列' : '後列'}</small></button>)}<button className="btn ghost" onClick={() => setMode({ k: 'menu' })}>戻る</button></div></div>}
-            {mode.k === 'trick' && <div className="stack"><div className="cmdgrid">{Object.entries(TRICKS).filter(([k]) => k !== 'free').map(([k, t]) => <button key={k} className="btn" onClick={() => void trick(k, '')}>{t.icon}{t.label}<small>{t.desc}</small></button>)}<button className="btn ghost" onClick={() => setMode({ k: 'menu' })}>戻る</button></div>
+            {mode.k === 'target' && <div className="stack"><p className="hint">{skill ? skill.name : '攻撃'}の相手を選ぶ（赤い印の駒を押してもOK）</p><div className="cmdgrid">{targets.map((t) => <button key={t.uid} className="btn" onClick={() => hit(t.uid)}>{t.lord ? '★' : ''}{t.name}<small>兵{t.troops}・{t.slot < 3 ? '前列' : '後列'}</small></button>)}</div></div>}
+            {mode.k === 'trick' && <div className="stack"><div className="cmdgrid">{Object.entries(TRICKS).filter(([k]) => k !== 'free').map(([k, t]) => <button key={k} className="btn" onClick={() => void trick(k, '')}>{t.label}<small>{t.desc}</small></button>)}</div>
               <form className="free" onSubmit={(e) => { e.preventDefault(); const t = free.trim(); if (t) { setFree(''); (document.activeElement as HTMLElement | null)?.blur(); void trick('free', t); } }}><input value={free} onChange={(e) => setFree(e.target.value)} maxLength={200} placeholder="例：敵の副将に「主君は逃げた」と叫ぶ" aria-label="戦闘中の自由行動" enterKeyHint="send" /><button className="btn primary" disabled={!free.trim()}>実行</button></form></div>}
-          </> : <p className="waiting">{auto ? '自動で戦っています' : unit?.side === 'enemy' ? `敵の番：${unit.name}` : '……'}</p>}
+          </> : <div className="waiting"><p>{auto ? 'おまかせで戦っています' : 'このあとの順番'}</p><ol className="queue">{next.map((u) => <li key={u.uid} className={u.side}><Face id={u.sprite} size={44} /><small>{u.name}</small></li>)}</ol></div>}
       </div>
+      </section>
       <nav className="tabs btabs">
         <button className={auto ? 'on' : ''} aria-pressed={auto} onClick={() => { sfx('tap'); setAuto(!auto); setMode({ k: 'menu' }); }}>おまかせ{auto ? ' 中' : ''}</button>
         <button className={fast ? 'on' : ''} aria-pressed={fast} onClick={() => { sfx('tap'); setFast(!fast); }}>早送り{fast ? ' 中' : ''}</button>
         <button disabled={busy || !!b.result || !b.introDone || b.kind === 'defense'} onClick={() => { sfx('cancel'); void run((x) => { retreat(x); return [{ t: 'log', text: '撤退の角笛が鳴る。' }]; }); }}>にげる</button>
-        <span className="round">{b.round}ターン目</span>
+        <button onClick={onSettings}>設定</button>
       </nav>
     </main>
   );

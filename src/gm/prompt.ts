@@ -29,7 +29,7 @@ ${CHARACTERS.map((c) => `${c.id}=${c.name}「${c.epithet}」${c.bio}${c.hint ? `
 const PATCH_SPEC = `# StatePatch（すべて任意。数値は増減量。省略=変化なし）
 {
  "resources": {"gold":±150まで,"food":±100,"troops":±80(予備兵),"ap":±1,"karma":±15},
- "bases": [{"id":拠点ID,"owner":勢力ID(支配権変更・大成功級のみ),"garrison":±80,"defense":±20,"addTags":["炎上"],"removeTags":[]}],
+ "bases": [{"id":拠点ID,"owner":勢力ID(支配権変更・大成功級のみ),"garrison":±80,"defense":±20,"growth":±15(国の育ち。開墾・善政で+、放火・略奪で-),"addTags":["炎上"],"removeTags":[]}],
  "chars": [{"id":武将ID,"status":"ally|enemy|captive|free|dead","loyalty":±30,"fear":±30,"affection":±30,"troops":±100,"maxTroops":±20,"stats":{"might|wit|charm|stealth":±1},"addTags":["籠絡"],"removeTags":[]}],
  "newChars": [{"name":"","epithet":"","cls":"guard|sword|lancer|archer|mage|rogue|priest|beast|gunner","stats":{"might":5,"wit":5,"charm":5,"stealth":5},"maxTroops":110}],
  "factions": [{"id":勢力ID,"relation":±25,"stance":"war|neutral|truce|alliance|vassal"}],
@@ -91,7 +91,7 @@ export function describeState(s: GameState, selected?: string | null): string {
     `第${s.turn}日/${WORLD.deadline} AP${s.ap} 金${s.gold} 兵糧${s.food} 予備兵${s.troops} 自勢力名:${factionName(PLAYER, s)}${s.suzerain ? `（※${factionName(s.suzerain, s)}に臣従中）` : ''}`,
     `通り名「${s.title}」カルマ${s.karma}(${karmaLabel(s.karma)}) 英雄${s.rep.hero} 暴君${s.rep.tyrant} 策士${s.rep.schemer} 悪党${s.rep.villain}${s.coalition ? ' ※討伐連合が結成中' : ''}`,
     `勢力: ${Object.values(s.factions).filter((f) => f.id !== PLAYER).map((f) => `${f.id}(${factionName(f.id, s)}):${f.alive ? `${STANCE_LABEL[f.stance]}/友好${f.relation}` : '滅亡'}`).join(' ')}`,
-    `拠点: ${Object.values(s.bases).map((b) => `${b.id}:${b.owner}領/守${b.garrison}/防${b.defense}${t(b)}`).join(' ')}`,
+    `拠点: ${Object.values(s.bases).map((b) => `${b.id}:${b.owner}領/守${b.garrison}/防${b.defense}/育${b.growth}${t(b)}`).join(' ')}`,
     `味方: ${Object.values(s.chars).filter((c) => c.status === 'ally').map((c) => `${c.id}(${c.name}) 武${c.stats.might}知${c.stats.wit}魅${c.stats.charm}隠${c.stats.stealth} 忠${c.loyalty}${t(c)}`).join(' / ')}`,
     `敵将: ${Object.values(s.chars).filter((c) => c.status === 'enemy').map((c) => `${c.id}@${c.baseId}${c.lord ? '(総大将)' : ''} 忠${c.loyalty} 恐${c.fear} 好${c.affection}${t(c)}`).join(' / ')}`,
     `捕虜: ${Object.values(s.chars).filter((c) => c.status === 'captive').map((c) => `${c.id} 恐${c.fear} 好${c.affection}`).join(' / ') || 'なし'}`,

@@ -327,7 +327,7 @@ function turncoat(target: CharState, drop: number, crit: boolean): StatePatch {
 
 const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
   poison: ({ baseId, k, crit }) => ({
-    bases: [{ id: baseId, addTags: ['毒汚染'], garrison: -R(18 * k) }],
+    bases: [{ id: baseId, addTags: ['毒汚染'], garrison: -R(18 * k), growth: -R(6 * k) }],
     battleMods: [{ type: 'poison', value: R(24 * k), label: '毒で弱体', baseId }, ...(crit ? [{ type: 'disable_class', cls: 'guard', label: '盾兵 腹痛で欠場', baseId }] : [])],
   }),
   assassinate: ({ target, k, crit, baseId }) => {
@@ -365,7 +365,7 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
     }, target.fear + 32 * k >= 60 ? turncoat(target, drop + 40, crit) : turncoat(target, drop, crit)));
   },
   arson: ({ baseId, k, crit }) => ({
-    bases: [{ id: baseId, addTags: ['炎上'], garrison: -R(26 * k), defense: -R(10 * k) }],
+    bases: [{ id: baseId, addTags: ['炎上'], garrison: -R(26 * k), defense: -R(10 * k), growth: -R(12 * k) }],
     battleMods: [{ type: 'burn', value: R(20 * k), label: '火攻め', baseId }, ...(crit ? [{ type: 'gate_open', label: '城門 焼失', baseId }] : [])],
   }),
   disinfo: ({ baseId, k, crit, target }) => merge({
@@ -424,8 +424,12 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
   },
   charity: ({ s, k, crit, baseId }) => ({
     resources: { gold: -Math.min(s.gold, 40), troops: R(18 * k) },
-    bases: [{ id: baseId, addTags: [crit ? '祝福' : '民心掌握'], removeTags: ['暴動', '疫病', '飢餓'] }],
+    bases: [{ id: baseId, growth: R(6 * k), addTags: [crit ? '祝福' : '民心掌握'], removeTags: ['暴動', '疫病', '飢餓'] }],
     chars: allies(s).filter((c) => c.id !== 'noa').map((c) => ({ id: c.id, loyalty: charDef(c.id)?.resist.includes('charity') ? 1 : R(4 * k) })),
+  }),
+  cultivate: ({ s, k, crit, baseId }) => ({
+    resources: { gold: -Math.min(s.gold, 30), food: R(12 * k) },
+    bases: [{ id: baseId, growth: R(16 * k), addTags: crit ? ['祝福'] : [], removeTags: ['炎上', '毒汚染'] }],
   }),
   infiltrate: ({ s, baseId, k, crit, target }) => {
     const seen = target ? [target] : enemiesAt(s, baseId).slice(0, crit ? 4 : 2);
@@ -502,7 +506,7 @@ const EFFECTS: Record<string, (e: EffectArgs) => StatePatch> = {
     }, target.lord ? {} : turncoat(target, drop, crit));
   },
   flood: ({ baseId, k, crit }) => ({
-    bases: [{ id: baseId, garrison: -R(48 * k), defense: -R(12 * k), addTags: ['飢餓'] }],
+    bases: [{ id: baseId, garrison: -R(48 * k), defense: -R(12 * k), growth: -R(10 * k), addTags: ['飢餓'] }],
     battleMods: [{ type: 'weaken', value: R(22 * k), label: '水浸し・食料切れ', baseId }, ...(crit ? [{ type: 'gate_open', label: '外壁 崩壊', baseId }] : [])],
   }),
   revolt: ({ baseId, k, crit, s, factionId }) => {
@@ -849,6 +853,7 @@ export function suggest(s: GameState, selected?: string | null): Suggestion[] {
   if (s.suzerain && s.factions[s.suzerain]?.alive) add(`宗主《${factionName(s.suzerain, s)}》に反旗を翻し、独立を宣言する`, 'independ');
   if (caps.length) { const c = pick(caps); add(`捕虜の${c.name}と酒を酌み交わし、本音を聞き出す`, 'feast'); }
   if (s.food < foodUpkeep(s) * 2) add('夜宴商会の商人から食料を安く買い取る', 'trade');
+  if (selected && s.bases[selected]!.owner === PLAYER && s.bases[selected]!.growth < 100) add(`${baseName(selected)}に水路を引き、花の種をまく`, 'cultivate');
   if (!own) {
     const here = enemiesAt(s, base).filter((c) => !c.lord);
     const known = here.find((c) => hasTag(c, '弱点看破'));
@@ -871,7 +876,7 @@ export function suggest(s: GameState, selected?: string | null): Suggestion[] {
     for (let i = 0; i < pool.length && out.length < 3; i++) add(...pool[(start + i) % pool.length]!);
   }
   const quirky: [string, string][] = [
-    ['領民に炊き出しを行い、民の声を聞く', 'charity'], ['灰に沈んだ魔王軍の遺跡を探索する', 'explore'], ['灰血の陣を描き、悪魔を召喚する', 'ritual'],
+    ['領民に炊き出しを行い、民の声を聞く', 'charity'], ['灰の野を開墾し、村をつくる', 'cultivate'], ['灰に沈んだ魔王軍の遺跡を探索する', 'explore'], ['灰血の陣を描き、悪魔を召喚する', 'ritual'],
     ['巨大な木馬を贈り、中に兵を潜ませる', 'raid'], ['闇賭場でイカサマ勝負に挑む', 'gamble'], ['配下を集めて特訓を行う', 'train'], ['空飛ぶからくり兵器を開発する', 'craft'],
   ];
   add(...pick(quirky));

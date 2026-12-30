@@ -6,8 +6,9 @@ import { INTENT } from '../data/intents';
 import { interpret } from '../gm/localGM';
 import { forceRatio } from './battle';
 import { judgeRoll, statMod } from './dice';
-import { allies, baseName, captives, foodUpkeep, isPacified, isReachable } from './state';
+import { allies, baseName, basesOf, captives, foodUpkeep, isPacified, isReachable } from './state';
 import type { GameState, StatKey } from './types';
+import { stageName } from './growth';
 
 /** 2d6判定が成功以上（ぎりぎり成功を含む）になる確率 0-100 */
 export function successRate(mod: number, dc: number): number {
@@ -62,5 +63,7 @@ export function nextStep(s: GameState): Step {
   const [id, r] = best; const n = baseName(id);
   if (r >= 0.98 && s.ap >= 2) return { text: `${n}に攻め込もう`, why: `今なら${odds(r).label}。勝てば拠点が手に入ります`, button: '攻める準備', go: { tab: 'march', base: id } };
   if (r < 0.7 && s.troops < 80 && s.gold >= 60) return { text: '兵が足りない。兵を雇おう', why: '控えの兵は、部隊の空いた枠にも入ります', button: '兵を雇う', go: { tab: 'home' } };
-  return { text: `${n}を作戦で弱らせよう`, why: r >= 0.98 ? '攻めるには行動が2回必要。残り1回は作戦に使えます' : `今攻めると${odds(r).label}。敵を減らしてから攻めましょう`, button: '作戦を選ぶ', go: { tab: 'act', base: id } };
+  const bare = basesOf(s, PLAYER).filter((b) => b.growth < 60).sort((a, b) => a.growth - b.growth)[0];
+  if (r >= 0.98 && s.ap === 1 && bare && s.gold >= 100) return { text: `残り1回で${baseName(bare.id)}を育てよう`, why: `今は「${stageName(bare.growth)}」。育つほど毎朝の収入が増えます`, button: '島を育てる', go: { tab: 'home', base: bare.id } };
+  return { text: `${n}を作戦で弱らせよう`, why: r >= 0.98 ? '攻めるには行動が2回必要。残り1回は作戦に使えます' : `今は${odds(r).label}。敵を減らしてから攻めましょう`, button: '作戦を選ぶ', go: { tab: 'act', base: id } };
 }

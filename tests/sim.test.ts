@@ -89,7 +89,7 @@ function follow(seed: number) {
     if (st.go === 'refill') { s = structuredClone(s); expect(refillTroops(s)).toBeGreaterThan(0); continue; }
     const cap = captives(s)[0];
     if (st.go.tab === 'officers' && cap) s = scheme(s, '登用', 'persuade', 'fort', cap.id);
-    else if (st.go.tab === 'home') cmd(st.button === '食料を買う' ? 'food' : 'levy');
+    else if (st.go.tab === 'home') cmd(st.button === '食料を買う' ? 'food' : st.button === '島を育てる' ? 'grow' : 'levy');
     else if (st.go.tab === 'march' && st.go.base) { s.ap -= 2; const r = fight(s, st.go.base, 'attack'); s = r.state; if (r.report.result === 'win') wins++; else lost++; }
     else if (st.go.tab === 'march') { s = structuredClone(s); const idle = allies(s).find((c) => !s.formation.includes(c.id))!; s.formation[s.formation.findIndex((x) => !x)] = idle.id; }
     else {

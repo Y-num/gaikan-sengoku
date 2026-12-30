@@ -4,7 +4,7 @@ import { OUTCOME_LABEL, STAT_LABEL } from '../core/dice';
 import { successRate, rateTone } from '../core/guide';
 import { finishDice } from '../store/game';
 import { sfx } from '../audio/sfx';
-import { Die } from './bits';
+import { Cube } from './bits';
 
 export function DiceOverlay({ dice }: { dice: DiceInfo }) {
   const [face, setFace] = useState<[number, number]>([3, 4]);
@@ -14,7 +14,7 @@ export function DiceOverlay({ dice }: { dice: DiceInfo }) {
 
   useEffect(() => {
     let n = 0;
-    const roll = setInterval(() => { setFace([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]); if (n++ % 3 === 0) sfx('dice'); }, 70);
+    const roll = setInterval(() => { if (n++ % 3 === 0) sfx('dice'); }, 70);
     const halt = setTimeout(() => {
       clearInterval(roll); setFace([dice.d1, dice.d2]); setStop(true); sfx('diceStop');
       setTimeout(() => sfx(dice.outcome === 'critical' ? 'critical' : dice.outcome === 'fumble' ? 'fumble' : dice.outcome === 'failure' ? 'fail' : 'success'), 130);
@@ -33,7 +33,7 @@ export function DiceOverlay({ dice }: { dice: DiceInfo }) {
       <div className="dice-box">
         <p className="dice-title"><b>{dice.actor}</b>が挑戦！ <em className={`rate ${rateTone(rate)}`}><small>成功</small>{rate}%</em></p>
         <p className="dice-reason">{dice.reason}</p>
-        <div className={`dice-row ${stop ? 'stop' : 'roll'}`}><Die n={face[0]} /><Die n={face[1]} /></div>
+        <div className={`dice-row ${stop ? 'stop' : 'roll'}`}><Cube n={face[0]} rolling={!stop} /><Cube n={face[1]} rolling={!stop} flip /></div>
         <p className="dice-math">{stop ? <>出目<b>{dice.d1 + dice.d2}</b>＋{STAT_LABEL[dice.stat]}<b>{bonus}</b>＝<strong>{dice.total}</strong></> : <>サイコロ＋{STAT_LABEL[dice.stat]}{bonus}</>}</p>
         <p className="dice-goal">{dice.dc}以上で成功</p>
         <p className={`dice-result ${stop ? 'show' : ''}`}>{stop ? OUTCOME_LABEL[dice.outcome] : '…'}</p>

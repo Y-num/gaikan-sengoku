@@ -40,6 +40,8 @@ export interface BaseState {
   owner: string;
   garrison: number;
   defense: number;
+  /** 国の育ち 0〜100。見た目と収入に効く */
+  growth: number;
   tags: Tag[];
 }
 
@@ -146,7 +148,7 @@ export interface GameState {
 
 export interface StatePatch {
   resources?: { gold?: number; food?: number; troops?: number; ap?: number; karma?: number };
-  bases?: { id: string; owner?: string; addTags?: string[]; removeTags?: string[]; garrison?: number; defense?: number }[];
+  bases?: { id: string; owner?: string; addTags?: string[]; removeTags?: string[]; garrison?: number; defense?: number; growth?: number }[];
   chars?: {
     id: string; status?: CharStatus; faction?: string; baseId?: string;
     loyalty?: number; fear?: number; affection?: number;

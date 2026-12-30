@@ -15,6 +15,7 @@ import {
 } from './state';
 import { REP_LABEL, addRep, refreshTitle } from './reputation';
 import { STAT_LABEL } from './dice';
+import { addGrowth } from './growth';
 
 /* ───── 読み取りヘルパ ───── */
 type Rec = Record<string, unknown>;
@@ -165,6 +166,11 @@ export function applyStatePatch(prev: GameState, input: unknown): PatchResult {
         base.defense = clamp(before + df, 0, 100);
         const d = base.defense - before;
         if (d) badge(`${baseName(id)} 防御${signed(d)}`, (d < 0) === (base.owner !== PLAYER) ? 'good' : 'bad');
+      }
+      const gr = num(b.growth, -30, 30);
+      if (gr !== null) {
+        const d = addGrowth(base, gr);
+        if (d) badge(`${baseName(id)} 育ち${signed(d)}`, (d > 0) === (base.owner === PLAYER) ? 'good' : 'bad');
       }
       for (const t of strs(b.addTags, 4, 10)) {
         addTag(base, t, tagTtl(BASE_TAGS, t));

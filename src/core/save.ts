@@ -48,7 +48,7 @@ export function reviveState(raw: unknown): GameState | null {
     s.chars[id]!.baseId = isObj(src) && typeof src.baseId === 'string' && Object.hasOwn(s.bases, src.baseId) ? src.baseId : null;
     s.chars[id]!.tags = tagsOf(s.chars[id]!.tags);
   }
-  for (const b of Object.values(s.bases)) { b.tags = tagsOf(b.tags); if (!Object.hasOwn(s.factions, b.owner)) b.owner = tpl.bases[b.id]!.owner; }
+  for (const b of Object.values(s.bases)) { b.tags = tagsOf(b.tags); b.growth = Math.max(0, Math.min(100, Math.round(b.growth))); if (!Object.hasOwn(s.factions, b.owner)) b.owner = tpl.bases[b.id]!.owner; }
   s.flags = Object.fromEntries(Object.entries(isObj(raw.flags) ? raw.flags : {}).filter((e): e is [string, number] => typeof e[1] === 'number'));
   s.pendingEvent = typeof raw.pendingEvent === 'string' ? raw.pendingEvent : null;
   s.pendingAttack = isObj(raw.pendingAttack) && Object.hasOwn(s.bases, String(raw.pendingAttack.baseId)) && Object.hasOwn(s.factions, String(raw.pendingAttack.faction)) ? raw.pendingAttack as unknown as GameState['pendingAttack'] : null;
