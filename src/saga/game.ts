@@ -7,6 +7,7 @@ import { KINDS } from './kinds';
 import { ARTS } from './arts';
 import { MADE, PERSON } from './people';
 import { MADE_MAX, PARTY, madeCost, readMade, register, welcome } from './make';
+import { WORKS, WORK_LV, WORK_MAX } from './works';
 import { BOON, CELL } from './cells';
 import { FLOORS, bestDepth, rewardRank } from './depths';
 import { ITEMS, ITEM_IDS, WEAPON, WEAPONS } from './goods';
@@ -19,7 +20,7 @@ import { clamp, pick, shuffle } from './rng';
 export const VERSION = 1; export { PARTY };
 export function newGame(heroId: string): Game { const g = fresh(heroId); register(g); return g; }
 function fresh(heroId: string): Game {
-  const h = HERO[heroId]!; const g: Game = { v: VERSION, hero: heroId, party: [], members: {}, gold: 200, weapons: [], seq: 0, bag: { salve: 2, elixir: 1, whet: 1, smoke: 1, log: 2, rope: 1 }, chapter: 0, done: [], subs: [], trip: null, reward: null, camp: null, ended: false, told: {}, stock: [], record: { tales: 0, wins: 0, chain: 0, arts: 0 }, made: [], deep: 0, feats: [], after: false, wears: [] };
+  const h = HERO[heroId]!; const g: Game = { v: VERSION, hero: heroId, party: [], members: {}, gold: 200, weapons: [], seq: 0, bag: { salve: 2, elixir: 1, whet: 1, smoke: 1, log: 2, rope: 1, iron: 1 }, chapter: 0, done: [], subs: [], trip: null, reward: null, camp: null, ended: false, told: {}, stock: [], record: { tales: 0, wins: 0, chain: 0, arts: 0 }, made: [], deep: 0, feats: [], after: false, wears: [] };
   for (const id of h.party) join(g, id); restock(g); return g;
 }
 export function join(g: Game, id: string): boolean { if (g.members[id] || !PERSON[id]) return false; g.members[id] = newMember(g, id, g.chapter); if (g.party.length < PARTY) g.party.push(id); return true; }
@@ -113,7 +114,7 @@ const KEY = 'gaikan.saga'; const WON = 'gaikan.saga.won';
 type Any = Record<string, unknown>; const obj = (x: unknown): x is Any => typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
 /** 前の版のセーブで旅の途中だったときに、足りない項目をおぎなう */
-function mendTrip(t: Trip) { t.boons = (Array.isArray(t.boons) ? t.boons : []).filter((b) => obj(b) && Object.hasOwn(BOON, b.id) && num(b.left, 0) > 0); t.stride = num(t.stride, 0); t.xp = Math.max(0, num(t.xp, 0)); t.lv = Math.max(0, Math.floor(num(t.lv, 0))); t.split = Array.isArray(t.split) && t.meet !== null ? t.split : null; t.draft = obj(t.draft) && Array.isArray(t.draft.cards) && t.draft.cards.length > 0 && t.draft.cards.every((c) => obj(c) && obj(c.gift)) ? t.draft : null; for (const c of t.cells) { c.lv = clamp(Math.round(num(c.lv, 1)), 1, 5); if (!Object.hasOwn(CELL, c.kind)) c.kind = 'plain'; const l = c.chest?.loot as { t: string; def?: string; it?: unknown } | undefined; if (l?.t === 'weapon' && !readGear(l.it)) c.chest!.loot = { t: 'weapon', it: craft(l.def && WEAPON[l.def] ? l.def : 'longsword', c.lv) }; } }
+function mendTrip(t: Trip) { t.boons = (Array.isArray(t.boons) ? t.boons : []).filter((b) => obj(b) && Object.hasOwn(BOON, b.id) && num(b.left, 0) > 0); t.stride = num(t.stride, 0); t.works = (Array.isArray(t.works) ? t.works : []).filter((w) => obj(w) && Object.hasOwn(WORKS, w.id) && typeof w.name === 'string' && !!t.cells[w.at]).slice(-WORK_MAX).map((w) => ({ id: w.id, name: w.name.slice(0, 14), at: w.at, lv: clamp(Math.floor(num(w.lv, 1)), 0, WORK_LV), wait: clamp(Math.floor(num(w.wait, 1)), 1, 9), n: Math.max(0, Math.floor(num(w.n, 0))) })); t.xp = Math.max(0, num(t.xp, 0)); t.lv = Math.max(0, Math.floor(num(t.lv, 0))); t.split = Array.isArray(t.split) && t.meet !== null ? t.split : null; t.draft = obj(t.draft) && Array.isArray(t.draft.cards) && t.draft.cards.length > 0 && t.draft.cards.every((c) => obj(c) && obj(c.gift)) ? t.draft : null; for (const c of t.cells) { c.lv = clamp(Math.round(num(c.lv, 1)), 1, 5); if (!Object.hasOwn(CELL, c.kind)) c.kind = 'plain'; const l = c.chest?.loot as { t: string; def?: string; it?: unknown } | undefined; if (l?.t === 'weapon' && !readGear(l.it)) c.chest!.loot = { t: 'weapon', it: craft(l.def && WEAPON[l.def] ? l.def : 'longsword', c.lv) }; } }
 /** 前の版の武器には、ふつうの出来をあてる */
 function readGear(w: unknown): Weapon | null { if (!obj(w) || typeof w.def !== 'string' || !(Object.hasOwn(WEAPON, w.def) || Object.hasOwn(WEAR, w.def))) return null; const top = clamp(Math.round(num(w.top, WEAPON[w.def]?.dur ?? 1)), 1, 200); return { id: num(w.id, 0), def: w.def, dur: clamp(num(w.dur, 1), 0, top), plus: clamp(Math.floor(num(w.plus, 0)), 0, 20), rar: clamp(Math.floor(num(w.rar, 0)), 0, RAR_MAX), q: clamp(num(w.q, 1), 0.5, 1.5), top, mods: readMods(w.mods), ...(typeof w.nick === 'string' ? { nick: w.nick.slice(0, 8) } : {}), ...(w.hex === true ? { hex: true } : {}) }; }
 const gears = (x: unknown): Weapon[] => (Array.isArray(x) ? x : []).map(readGear).filter((w): w is Weapon => !!w);

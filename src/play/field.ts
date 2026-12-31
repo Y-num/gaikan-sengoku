@@ -27,7 +27,7 @@ async function roll(c: T.Check): Promise<Grade> {
   sfx(g === 'great' ? 'critical' : g === 'good' ? 'success' : g === 'miss' ? 'fail' : 'fumble'); if (g === 'bomb') views.board?.shake(0.5); if (g === 'great') views.board?.burst(['#ffe08a', '#fff6d0', '#c9a45c']); return g;
 }
 /** ターンを進めて、敵のコマを動かす */
-async function pass(n = 1) { const t = trip(); if (t.meet !== null || n <= 0) return; const k = T.tick(G(), n); refresh(); await views.board?.march(k.moves); refresh(); }
+async function pass(n = 1) { const t = trip(); if (t.meet !== null || n <= 0) return; const k = T.tick(G(), n); refresh(); if (k.news.length) { toast(k.news.map((x) => x.text).join('\n')); sfx(k.news.some((x) => x.bad) ? 'crit' : 'capture'); for (const x of k.news) views.board?.burst(x.bad ? ['#6a6472', '#8a7660'] : ['#ffe08a', '#fff6d0', '#c9a45c'], x.at); } await views.board?.march(k.moves); refresh(); }
 
 /** いま立っている所で起きることを確かめる */
 export async function look() {
@@ -117,6 +117,7 @@ async function settle(c: Choice, ck: T.Check, gentle: boolean) {
   const g = G(); const t = trip(); const foe = t.meet; const r = T.choose(g, c, await roll(ck), ck, gentle); const e = ui.event; if (e && e.cell !== null) t.cells[e.cell]!.done = true; T.log(t, r.text.split('\n')[0]!); refresh();
   const hail = async () => { if (!r.joined) return; sfx('victory'); await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が町で待っている'); };
   if (e) { set({ event: { ...e, result: r } }); keep(); await views.board?.flip(r.flips.length); await hail(); return; }
+  if (t.works?.some((w) => w.at === t.at && w.n === 0) && c.good?.work && r.tone === 'good') sfx('gong');
   if (r.tone === 'good' && foe === null) views.board?.burst(['#fff6d0', '#e8cd8f', '#96d192']);
   // 続きのある行いは、その場で出来事になる
   if (r.next && t.meet === null) { set({ event: { cell: null, it: { title: c.label, lines: [], choices: [] }, result: r } }); keep(); await views.board?.flip(r.flips.length); return; }

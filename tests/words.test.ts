@@ -8,8 +8,12 @@ import { PERSON } from '../src/saga/people';
 import { mulberry32, setRandom } from '../src/saga/rng';
 import { AIMS } from '../src/gm/aims';
 import { HIRE_MAX } from '../src/gm/deeds';
-import { ruleLocal, tidy } from '../src/gm/gm';
+import { readRuling, ruleLocal, tidy } from '../src/gm/gm';
 import * as T from '../src/saga/trip';
+import { WORKS, WORK_IDS, WORK_MAX, readWork } from '../src/saga/works';
+import { sheetOf } from '../src/saga/grow';
+import { SHAPES } from '../src/three/works';
+import type { Kind } from '../src/saga/types';
 
 const out = (seed = 5) => { setRandom(mulberry32(seed)); const g = newGame('noa'); depart(g, floorTale(3)); return g; };
 const facing = () => { const g = out(); const t = g.trip!; t.meet = t.tokens.find((k) => !k.boss)!.id; return g; };
@@ -29,7 +33,7 @@ describe('仲間を募る', () => {
 
 describe('言葉の受け取り方', () => {
   it('さまざまな言い回しが、それぞれの行いになる', () => {
-    const want = `宿に泊まる=village|近くの村を訪ねる=village|敵の情報を集める=intel|旅人から金を奪う=steal|新しい技を編み出す=study|武器に毒を塗る=coat|呪いを解く=curse|斥候を出す=listen|城を築く=camp|泣く=heart|王になると宣言する=banner|引き返す=back|洞窟に入る=explore|運だめしをする=fortune|宝くじを買う=fortune|仲直りする=cheer|結婚を申し込む=love|落とし物を探す=help|喉がかわいた=draw|腹が減ったので何か食べる=cook|パンを焼く=cook|寒いので火を起こす=camp|傷口をしばる=aid|歯を磨く=groom|怪しいボタンを押す=hidden|宝箱を探す=treasure|商人と交渉して安くしてもらう=trade|犬とじゃれる=tame|鳥のまねをする=disguise|火の玉を出す=magic|雷を落とす=magic|お経をとなえる=pray|魔王について調べる=intel|悪い領主をこらしめる=assault|戦わずに通り抜ける=hide|森を焼きはらう=burn|一休みして地図を見直す=map|来た道に目印を残す=map|伝令を送る=letter|弓の弦を張り替える=mend|新しい剣を作る=smith|一発芸をする=cheer|過去を思い出す=think|老婆の荷物を持ってあげる=help`;
+    const want = `宿に泊まる=village|近くの村を訪ねる=village|敵の情報を集める=intel|旅人から金を奪う=steal|新しい技を編み出す=study|武器に毒を塗る=coat|呪いを解く=curse|斥候を出す=listen|小屋を建てる=camp|泣く=heart|王になると宣言する=banner|引き返す=back|洞窟に入る=explore|運だめしをする=fortune|宝くじを買う=fortune|仲直りする=cheer|結婚を申し込む=love|落とし物を探す=help|喉がかわいた=draw|腹が減ったので何か食べる=cook|パンを焼く=cook|寒いので火を起こす=camp|傷口をしばる=aid|歯を磨く=groom|怪しいボタンを押す=hidden|宝箱を探す=treasure|商人と交渉して安くしてもらう=trade|犬とじゃれる=tame|鳥のまねをする=disguise|火の玉を出す=magic|雷を落とす=magic|お経をとなえる=pray|魔王について調べる=intel|悪い領主をこらしめる=assault|戦わずに通り抜ける=hide|森を焼きはらう=burn|一休みして地図を見直す=map|来た道に目印を残す=map|伝令を送る=letter|弓の弦を張り替える=mend|新しい剣を作る=smith|一発芸をする=cheer|過去を思い出す=think|老婆の荷物を持ってあげる=help`;
     const odd: string[] = []; for (const w of want.split('|')) { const [s, id] = w.split('='); const got = read(s!).choice.deed; if (got !== id) odd.push(`${s}：${id}→${got}`); } expect(odd).toEqual([]);
   });
   it('敵の前でも同じ', () => {
@@ -53,4 +57,29 @@ describe('読み取れなかったとき', () => {
 describe('結果の予告と外部AI', () => {
   it('予告に、空の言葉や内部の値がまざらない', () => { const g = out(); for (const s of ['新たな仲間を募る', '魔法使いをスカウトする', '馬に乗る', '薬草を摘む', '木を切る', '武器を研ぐ', '新しい剣を作る', '用心棒を雇う']) { const c = read(s, g).choice; for (const e of [c.good, c.bad]) for (const w of T.foretell(g, e)) { expect(w.trim(), s).not.toBe(''); expect(w, s).not.toMatch(/undefined|NaN|null/); } } });
   it('AIも仲間を加えられる。知らない育ちは、おまかせになる', () => { expect(tidy({ recruit: 'mage' }, true)).toEqual({ recruit: 'mage' }); expect(tidy({ recruit: 'constructor' }, true)).toEqual({ recruit: '' }); expect(tidy({ recruit: 'mage' }, false)).toEqual({}); expect(tidy({ recruit: 3 }, true)).toEqual({}); });
+});
+
+describe('物づくり', () => {
+  const rich = (g = out()) => { g.bag.log = 9; g.bag.rope = 9; g.bag.iron = 9; return g; };
+  /** 隊の全員から、その技能の札を外す */
+  const unlearn = (g: ReturnType<typeof out>, ...ks: Kind[]) => { for (const m of Object.values(g.members)) m.board = m.board.map((p) => (p && ks.includes(p.kind) ? null : p)); return g; };
+  const go = (g: ReturnType<typeof out>, text: string, grade: 'good' | 'great' | 'miss' | 'bomb' = 'good') => { const c = read(text, g).choice; return T.choose(g, c, grade, T.choiceCheck(g, c), true); };
+  it('言葉から建物を読む。建てる話でなければ読まない', () => {
+    for (const [s, id, name] of [['工場をつくる', 'factory', '工場'], ['ここに大きなパン工場を建てる', 'factory', '大きなパン工場'], ['店を開く', 'shop', '店'], ['とんかつ屋を開く', 'shop', 'とんかつ屋'], ['学校を作る', 'school', '学校'], ['国を作る', 'village', '国'], ['研究所を作る', 'school', '研究所'], ['映画館を建てる', 'school', '映画館'], ['仲間と砦を作って敵にそなえる', 'fort', '砦'], ['病院を建てる', 'inn', '病院']] as const) expect(readWork(s), s).toEqual({ id, name });
+    for (const s of ['工場で働く', '敵の工場を壊す', '村を訪ねる', '宿に泊まる', '店の人と話を始める', '城の門を開ける', '足場を組む', '部屋を作る', '椅子を作る', 'ラーメンを作る', '罠を作る', '道を作る']) expect(readWork(s), s).toBeNull();
+  });
+  it('技能と素材があれば建ち、素材が減り、実りが届く。保存しても残る', () => {
+    const g = rich(); const before = { ...g.bag }; const r = go(g, '工場をつくる'); expect(r.text).toContain('「工場」が建った'); const w = g.trip!.works![0]!; expect(w).toMatchObject({ id: 'factory', lv: 1, at: g.trip!.at }); expect(g.bag.log).toBe(before.log - 2); expect(g.bag.iron).toBe(before.iron - 2);
+    expect(revive(JSON.parse(JSON.stringify(g)))!.trip!.works).toEqual(g.trip!.works); g.trip!.tokens = []; const salve = g.bag.salve; for (let i = 0; i < 4; i++) expect(T.tick(g).news).toHaveLength(0); const n = T.tick(g).news; expect(n).toHaveLength(1); expect(n[0]!.text).toContain('工場から品物が届いた'); expect(g.bag.salve).toBe(salve + 1);
+  });
+  it('素材がないと、成功してもひどいものになり、やがて崩れる', () => {
+    const g = out(); g.bag.log = 0; g.bag.iron = 0; const c = read('工場をつくる', g).choice; expect(T.lacking(g, c)).toBe(true); const r = go(g, '工場をつくる'); expect(r.text).toContain('ひどい工場'); expect(g.trip!.works![0]!.lv).toBe(0); expect(g.feats).not.toContain('work'); g.trip!.tokens = []; g.trip!.tale.turns = 99; for (let i = 0; i < 15; i++) T.tick(g); expect(g.trip!.works).toHaveLength(0);
+    const h = out(); h.bag.iron = 0; h.bag.log = 0; const n = h.weapons.length; go(h, '新しい剣を作る'); expect(h.weapons).toHaveLength(n + 1); expect(h.weapons.at(-1)).toMatchObject({ rar: 0, q: 0.5, dur: 6 });
+  });
+  it('ひどいものは、素材をそろえれば建て直せる', () => { const g = out(); g.bag.log = 0; go(g, '店を開く'); expect(g.trip!.works![0]!.lv).toBe(0); rich(g); go(g, '店を開く'); expect(g.trip!.works).toHaveLength(1); expect(g.trip!.works![0]).toMatchObject({ lv: 1, name: '店' }); });
+  it('技能をもつ者がいないと、まず成功しない', () => { const g = rich(unlearn(out(), 'build')); const c = read('工場をつくる', g).choice; expect(T.choiceCheck(g, c).rate).toBeLessThan(10); const h = rich(); const k = T.choiceCheck(h, read('工場をつくる', h).choice); expect(sheetOf(h.members[k.who]!).skills.build).toBeGreaterThan(0); expect(k.rate).toBeGreaterThan(15); });
+  it('大失敗すると素材をうしない、ただの失敗なら残る', () => { const g = rich(); go(g, '店を開く', 'miss'); expect(g.bag.log).toBe(9); go(g, '店を開く', 'bomb'); expect(g.bag.log).toBe(7); expect(g.trip!.works).toHaveLength(0); });
+  it('同じ札で重ねると大きくなり、数には限りがある', () => { const g = rich(); g.bag.log = 99; for (let i = 0; i < 5; i++) go(g, '店を開く'); expect(g.trip!.works).toHaveLength(1); expect(g.trip!.works![0]!.lv).toBe(3); for (const c of [1, 2, 3, 4]) { g.trip!.at = c; go(g, '店を開く'); } expect(g.trip!.works).toHaveLength(WORK_MAX); });
+  it('どの建物にも姿と、読める言葉と、実りがある', () => { for (const id of WORK_IDS) { expect(SHAPES).toContain(id); expect(readWork(`${WORKS[id].name}を作る`)?.id, id).toBe(id); for (let n = 0; n < 4; n++) expect(T.foretell(out(), WORKS[id].give(n)).length, id).toBeGreaterThan(0); } });
+  it('AIの裁定でも、技能と素材の決まりは同じ', () => { const g = out(); g.bag.iron = 0; const raw = JSON.stringify({ kind: 'talk', diff: 1, ok: 'できた', ng: 'だめだった', good: { work: { id: 'factory', name: '歯車工場' } }, bad: { turn: 1 }, read: '工場づくり' }); const r = readRuling(g, raw, '歯車でいっぱいの夢をかなえる', null)!; expect(r.choice.good).toEqual({ work: { id: 'factory', name: '歯車工場' } }); expect(r.choice.kind).toBe('build'); expect(r.choice.need?.lv).toBe(2); expect(T.lacking(g, r.choice)).toBe(true); expect(tidy({ work: { id: 'constructor' } }, true)).toEqual({}); });
 });

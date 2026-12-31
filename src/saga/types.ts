@@ -24,7 +24,8 @@ export interface Weapon {
   /** 呪われている */
   hex?: boolean;
 }
-export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope';
+export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope' | 'iron';
+export type Mat = 'log' | 'rope' | 'iron';
 /** 天賦。旅のあいだに3枚から選んで得る力 */
 export interface Gift { id: string; name: string; rar: number; mods: Mod[] }
 
@@ -54,7 +55,13 @@ export interface Boon { id: BoonId; name: string; left: number; fig?: string }
 export interface Effect {
   hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string;
   /** 木材と縄 */
-  log?: number; rope?: number;
+  log?: number; rope?: number; iron?: number;
+  /** 旅の経験 */
+  xp?: number;
+  /** ここに建物が建つ。素材なしで建てたものは crude */
+  work?: { id: WorkId; name: string; crude?: boolean };
+  /** 手に入る武器が、ひどい出来になる */
+  crude?: boolean;
   /** 続く効き目を得る */
   boon?: Boon;
   /** 期限がのびるターン数 */
@@ -80,7 +87,12 @@ export interface Effect {
   /** 旅の途中で仲間が加わる。値は育ちの id。空なら誰が来るかわからない */
   recruit?: string;
 }
-export interface Choice { label: string; kind: Kind; diff: number; ok: string; ng: string; good?: Effect; bad?: Effect; /** 自由な行動の種類。手帖に残る */ deed?: string }
+/** 物を作る行いに要る、技能の段と素材 */
+export interface Need { lv: number; mats: Partial<Record<Mat, number>> }
+export type WorkId = 'factory' | 'forge' | 'shop' | 'inn' | 'diner' | 'farm' | 'ranch' | 'mill' | 'tower' | 'fort' | 'shrine' | 'school' | 'village';
+/** 旅の途中で建てたもの。lv 0 は、素材なしで建てたひどいもの */
+export interface Work { id: WorkId; name: string; at: number; lv: number; /** 次の実りまでのターン */ wait: number; /** 実った回数 */ n: number }
+export interface Choice { label: string; kind: Kind; diff: number; ok: string; ng: string; good?: Effect; bad?: Effect; /** 自由な行動の種類。手帖に残る */ deed?: string; need?: Need; /** 素材が足りないまま成功したときの結果 */ crude?: { ok: string; good: Effect } }
 export interface Happening { title: string; lines: Line[]; choices: Choice[] }
 export interface Tale {
   id: string; title: string; place: string; rank: number;
@@ -131,6 +143,8 @@ export interface Trip {
   split: string[] | null;
   /** この旅で迎えた仲間の数 */
   hired?: number;
+  /** 建てたもの。古い順 */
+  works?: Work[];
 }
 export interface Draft { cards: { who: string | null; gift: Gift }[]; again: number }
 

@@ -22,7 +22,7 @@ export const KINDS: Record<Kind, KindDef> = {
   talk: { name: '話術', mark: '話', group: 'craft', stat: 'mnd', desc: '敵や人と話をつける。店の値段も下がる' },
   lore: { name: '地読み', mark: '地', group: 'craft', stat: 'mnd', desc: 'まわりの札と隠れた物を見つける' },
   aid: { name: '手当て', mark: '癒', group: 'craft', stat: 'mnd', desc: '冒険の途中で傷をなおす' },
-  build: { name: '工作', mark: '工', group: 'craft', stat: 'skl', desc: '木材で川に橋をかけ、舟を組む' },
+  build: { name: '工作', mark: '工', group: 'craft', stat: 'skl', desc: '建物、武器、道具を作り、川に橋をかける' },
   fire: { name: '火の術', mark: '火', group: 'spell', stat: 'mag', desc: '敵すべてを焼く術を使える' },
   earth: { name: '土の術', mark: '土', group: 'spell', stat: 'mag', desc: '守りの術を使える' },
   metal: { name: '金の術', mark: '金', group: 'spell', stat: 'mag', desc: 'LPを削る鋭い術を使える' },

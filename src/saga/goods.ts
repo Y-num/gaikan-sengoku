@@ -1,5 +1,5 @@
 /** 武器と道具 */
-import type { Arms, ItemId } from './types';
+import type { Arms, ItemId, Mat } from './types';
 export interface WeaponDef { id: string; name: string; kind: Arms; power: number; dur: number; price: number; rank: number; desc: string }
 const w = (id: string, name: string, kind: Arms, power: number, dur: number, price: number, rank: number, desc: string): WeaponDef => ({ id, name, kind, power, dur, price, rank, desc });
 export const WEAPONS: WeaponDef[] = [
@@ -17,8 +17,8 @@ export const WEAPON: Record<string, WeaponDef> = Object.fromEntries(WEAPONS.map(
 export const ITEMS: Record<ItemId, { name: string; desc: string; price: number }> = {
   salve: { name: '傷薬', desc: 'ひとりのHPを60なおす', price: 40 }, elixir: { name: '命の水', desc: 'ひとりのLPを2なおす', price: 160 },
   whet: { name: '砥石', desc: '武器の残り回数を15もどす', price: 60 }, smoke: { name: '煙玉', desc: '出会った敵から必ず離れる', price: 70 },
-  log: { name: '木材', desc: '川に橋をかけ、舟を組む', price: 25 }, rope: { name: '縄', desc: '隊を分けて、川に渡す', price: 45 },
+  log: { name: '木材', desc: '建物、橋、舟の素材', price: 25 }, rope: { name: '縄', desc: '川渡りと、罠の素材', price: 45 }, iron: { name: '鉄', desc: '工場、武器、機械の素材', price: 35 },
 };
-/** 川を渡るための素材 */
-export const MATS: ItemId[] = ['log', 'rope'];
+/** 物を作り、川を渡るための素材 */
+export const MATS: Mat[] = ['log', 'rope', 'iron'];
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];

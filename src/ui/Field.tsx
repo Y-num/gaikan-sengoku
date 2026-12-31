@@ -5,6 +5,7 @@ import * as R from '../saga/river';
 import { BLOCK, KINDS } from '../saga/kinds';
 import { FOES } from '../saga/foes';
 import { BOON, CELL } from '../saga/cells';
+import { WORKS } from '../saga/works';
 import { gearPrice, price } from '../saga/game';
 import { ideas } from '../gm/deeds';
 import { ITEMS, ITEM_IDS, MATS } from '../saga/goods';
@@ -49,7 +50,7 @@ function Ideas({ g, off }: { g: Game; off: boolean }) {
   return <div className="ideas"><button className="more" onClick={() => { sfx('tap'); setN(n + 1); }} aria-label="ほかの例を見る">ほかの例</button>{list.map((s) => <button key={s} disabled={off} onClick={() => void P.ponder(s)}>{s}</button>)}</div>;
 }
 /** 続いている効き目 */
-const Boons = ({ g }: { g: Game }) => { const b = g.trip!.boons; return b.length ? <ul className="boons">{b.map((x) => <li key={x.id} style={{ '--c': BOON[x.id].color } as React.CSSProperties} title={BOON[x.id].desc}><b>{BOON[x.id].name}</b>{x.name !== BOON[x.id].name && x.name}<em>{x.left}{BOON[x.id].unit}</em></li>)}</ul> : null; };
+const Boons = ({ g }: { g: Game }) => { const b = g.trip!.boons; const works = g.trip!.works ?? []; return b.length + works.length ? <ul className="boons">{works.map((w) => <li key={`w${w.at}`} style={{ '--c': w.lv ? WORKS[w.id].color : '#6a6472' } as React.CSSProperties} title={WORKS[w.id].desc}><b>{w.name}</b>{w.lv > 1 && `${w.lv}段`}<em>あと{w.wait}</em></li>)}{b.map((x) => <li key={x.id} style={{ '--c': BOON[x.id].color } as React.CSSProperties} title={BOON[x.id].desc}><b>{BOON[x.id].name}</b>{x.name !== BOON[x.id].name && x.name}<em>{x.left}{BOON[x.id].unit}</em></li>)}</ul> : null; };
 /** いま立っている札 */
 function Where({ g }: { g: Game }) { const c = T.here(g.trip!); const d = CELL[c.kind]; const plain = c.done && c.kind !== 'start'; return <p className={`where ${plain ? '' : d.tone}`}><b>{d.name}</b>{c.kind !== 'start' && <Level n={c.lv} />}<small>{plain ? 'もう済んだ' : d.desc}</small></p>; }
 function Shop({ g, onClose }: { g: Game; onClose: () => void }) {
@@ -92,7 +93,7 @@ function Bag({ g, onClose }: { g: Game; onClose: () => void }) {
   const [it, setIt] = useState<ItemId>('salve'); const use = (id: string) => { const n = T.useItem(g, it, id); if (!n) { sfx('cancel'); toast('いまは使う必要がありません'); return; } sfx('heal'); say(n); toast(n.text); keep(); bump(); };
   return (
     <Sheet title="道具" onClose={onClose}><p className="hint">道具を使ってもターンはすぎません。</p><div className="seg">{ITEM_IDS.map((i) => <button key={i} className={it === i ? 'on' : ''} onClick={() => { sfx('tap'); setIt(i); }}>{ITEMS[i].name}<small>{g.bag[i]}</small></button>)}</div><p>{ITEMS[it].desc}</p>
-      {it === 'smoke' ? <p className="hint">敵と出会ったときに使えます。</p> : MATS.includes(it) ? <p className="hint">川の札を押すと、渡り方を選べます。{it === 'log' ? '木材は、茂みで木を切るか、店と宝箱で手に入ります。' : '縄は、草を編んで作るか、店と宝箱で手に入ります。'}</p> : g.party.map((id) => { const m = g.members[id]!; const s = sheetOf(m); return <button key={id} className="row" disabled={!g.bag[it]} onClick={() => use(id)}><Face id={id} size={38} /><span><b>{nameOf(id)}</b><small>HP {Math.round(m.hp)}/{s.max}　LP {m.lp}/{s.maxLp}</small></span><em>使う</em></button>; })}</Sheet>
+      {it === 'smoke' ? <p className="hint">敵と出会ったときに使えます。</p> : (MATS as ItemId[]).includes(it) ? <p className="hint">物を作り、川を渡るのに使います。{it === 'log' ? '木材は、木を切るか、店と宝箱で手に入ります。' : it === 'iron' ? '鉄は、鉱脈を掘るか、鉄くずを集めるか、店と宝箱で手に入ります。' : '縄は、草を編んで作るか、店と宝箱で手に入ります。'}</p> : g.party.map((id) => { const m = g.members[id]!; const s = sheetOf(m); return <button key={id} className="row" disabled={!g.bag[it]} onClick={() => use(id)}><Face id={id} size={38} /><span><b>{nameOf(id)}</b><small>HP {Math.round(m.hp)}/{s.max}　LP {m.lp}/{s.maxLp}</small></span><em>使う</em></button>; })}</Sheet>
   );
 }
 /** 物語の途中の出来事 */
@@ -109,11 +110,12 @@ export function EventCard() {
 /** 自由に書いた行動の見立て */
 export function Propose() {
   const p = useUI().propose!; const c = p.check; const g = useUI().game!; const [more, setMore] = useState(false); useEffect(() => setMore(false), [p]);
-  const good = T.foretell(g, p.choice.good); const bad = T.foretell(g, p.choice.bad); const ev = !!useUI().event; const asks = (!p.sure || more) && p.options.length > 0;
+  const need = p.choice.need; const mats = T.matsOf(g, p.choice); const poor = T.lacking(g, p.choice); const has = sheetOf(g.members[c.who]!).skills[c.kind] ?? 0; const good = T.foretell(g, poor ? p.choice.crude!.good : p.choice.good); const bad = [...T.foretell(g, p.choice.bad), ...(mats.length && !poor ? ['素材をうしなう'] : [])]; const ev = !!useUI().event; const asks = (!p.sure || more) && p.options.length > 0;
   return <div className="veil low"><div className="sheet propose" role="dialog" aria-modal="true"><header><h2>{asks ? 'ねらいを教えてください' : p.ai ? 'AI-GMの裁定' : 'GMの裁定'}</h2></header><div className="sheet-body"><blockquote>{p.text}</blockquote>
     {asks ? <><p className="hint">{p.sure ? 'いちばん近いものを選ぶと、その結果になるように裁きます。' : 'この行動のねらいを、GMは読み切れませんでした。いちばん近いものを選んでください。'}</p><div className="aims">{p.options.map((a) => <button key={a.id} className="btn" onClick={() => P.reread(a.id)}>{a.name}</button>)}</div><div className="row"><button className="btn" onClick={() => { sfx('cancel'); P.unpropose(); }}>書き直す</button>{p.sure && <button className="btn" onClick={() => { sfx('tap'); setMore(false); }}>もどる</button>}</div></>
     : <><p className="took"><span>GMの読み：<b>{p.read}</b></span>{p.options.length > 0 && <button className="link" onClick={() => { sfx('tap'); setMore(true); }}>ねらいがちがう</button>}</p>
-      {!ev && <dl className="fate"><dt>うまくいくと</dt><dd>{good.join('、') || '話が進む'}</dd><dt className="ng">大失敗すると</dt><dd>{bad.join('、') || '何も起きない'}</dd></dl>}
+      {need && (need.lv > 0 || mats.length > 0) && <ul className="needs">{need.lv > 0 && <li className={has >= need.lv ? 'ok' : 'no'}><b>{KINDS[c.kind].name}{need.lv}</b><small>{has >= need.lv ? `${nameOf(c.who)}は${has}` : has ? `${nameOf(c.who)}は${has}。成功しにくい` : 'もつ者がいない。まず成功しない'}</small></li>}{mats.map((m) => <li key={m.id} className={m.have >= m.need ? 'ok' : 'no'}><b>{m.name}{m.need}</b><small>{m.have >= m.need ? `手持ち${m.have}` : `手持ち${m.have}。足りない`}</small></li>)}</ul>}
+      {!ev && <dl className={`fate ${poor ? 'poor' : ''}`}><dt>{poor ? '素材不足で成功すると' : 'うまくいくと'}</dt><dd>{good.join('、') || (poor ? '役に立たない、ひどいものができる' : '話が進む')}</dd><dt className="ng">大失敗すると</dt><dd>{bad.join('、') || '何も起きない'}</dd></dl>}
       <p className="judge"><Face id={c.who} size={46} /><span><b>{nameOf(c.who)}</b>が<b>{KINDS[c.kind].name}</b>で挑みます。<small>成功の目 {c.rate}%　むずかしさ {c.diff}</small></span><Mark k={c.kind} size={34} /></p><div className="row"><button className="btn" onClick={() => { sfx('cancel'); P.unpropose(); }}>書き直す</button><button className="btn main" onClick={() => { sfx('confirm'); void P.tryIt(); }}><b>やってみる</b></button></div></>}
   </div></div></div>;
 }
