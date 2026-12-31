@@ -77,6 +77,8 @@ export interface Effect {
   spawn?: boolean;
   /** 続けて起きる出来事の id */
   next?: string;
+  /** 旅の途中で仲間が加わる。値は育ちの id。空なら誰が来るかわからない */
+  recruit?: string;
 }
 export interface Choice { label: string; kind: Kind; diff: number; ok: string; ng: string; good?: Effect; bad?: Effect; /** 自由な行動の種類。手帖に残る */ deed?: string }
 export interface Happening { title: string; lines: Line[]; choices: Choice[] }
@@ -127,6 +129,8 @@ export interface Trip {
   xp: number; lv: number; draft: Draft | null;
   /** 隊を分けている間、先に渡った者 */
   split: string[] | null;
+  /** この旅で迎えた仲間の数 */
+  hired?: number;
 }
 export interface Draft { cards: { who: string | null; gift: Gift }[]; again: number }
 

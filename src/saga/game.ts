@@ -6,7 +6,7 @@ import { PLACES } from './places';
 import { KINDS } from './kinds';
 import { ARTS } from './arts';
 import { MADE, PERSON } from './people';
-import { MADE_MAX, madeCost, readMade, register } from './make';
+import { MADE_MAX, PARTY, madeCost, readMade, register, welcome } from './make';
 import { BOON, CELL } from './cells';
 import { FLOORS, bestDepth, rewardRank } from './depths';
 import { ITEMS, ITEM_IDS, WEAPON, WEAPONS } from './goods';
@@ -16,7 +16,7 @@ import { newMember, offersFor, sheetOf } from './grow';
 import { makeTrip } from './board';
 import { clamp, pick, shuffle } from './rng';
 
-export const VERSION = 1; export const PARTY = 5;
+export const VERSION = 1; export { PARTY };
 export function newGame(heroId: string): Game { const g = fresh(heroId); register(g); return g; }
 function fresh(heroId: string): Game {
   const h = HERO[heroId]!; const g: Game = { v: VERSION, hero: heroId, party: [], members: {}, gold: 200, weapons: [], seq: 0, bag: { salve: 2, elixir: 1, whet: 1, smoke: 1, log: 2, rope: 1 }, chapter: 0, done: [], subs: [], trip: null, reward: null, camp: null, ended: false, told: {}, stock: [], record: { tales: 0, wins: 0, chain: 0, arts: 0 }, made: [], deep: 0, feats: [], after: false, wears: [] };
@@ -28,8 +28,8 @@ export const mainTale = (g: Game): Tale | undefined => heroOf(g).tales[g.chapter
 /* ───── 自分でつくる仲間 ───── */
 /** 仲間をつくって迎える。つくれないときは理由を返す */
 export function enlist(g: Game, x: Made): string | null {
-  if (g.made.length >= MADE_MAX) return `つくれる仲間は${MADE_MAX}人までです`; const cost = madeCost(g); if (g.gold < cost) return '支度金が足りません'; const id = `my:${1 + Math.max(0, ...g.made.map((m) => Number(m.id.slice(3))))}`; const m = readMade({ ...x, id }); if (!m) return '名前を入れてください'; if (Object.values(g.members).some((q) => PERSON[q.id]!.name === m.name)) return '同じ名前の仲間がいます';
-  g.gold -= cost; g.made.push(m); register(g); const deep = Math.min(6, Math.floor(g.deep / 16)); g.members[id] = newMember(g, id, Math.max(g.chapter, deep)); if (g.party.length < PARTY) g.party.push(id); return null;
+  if (g.made.length >= MADE_MAX) return `つくれる仲間は${MADE_MAX}人までです`; const cost = madeCost(g); if (g.gold < cost) return '支度金が足りません'; const m = readMade({ ...x, id: 'my:0' }); if (!m) return '名前を入れてください'; if (Object.values(g.members).some((q) => PERSON[q.id]!.name === m.name)) return '同じ名前の仲間がいます';
+  g.gold -= cost; welcome(g, m); return null;
 }
 /** 見た目を変える。武器の得意は変わらない */
 export function restyle(g: Game, id: string, look: Look) { const m = g.made.find((x) => x.id === id); if (!m) return; m.look = { ...look, arms: m.look.arms }; register(g); }

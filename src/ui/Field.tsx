@@ -108,6 +108,12 @@ export function EventCard() {
 }
 /** 自由に書いた行動の見立て */
 export function Propose() {
-  const p = useUI().propose!; const c = p.check;
-  return <div className="veil low"><div className="sheet propose" role="dialog" aria-modal="true"><header><h2>{p.ai ? 'AI-GMの裁定' : 'GMの裁定'}</h2></header><div className="sheet-body"><blockquote>{p.text}</blockquote><p className="judge"><Face id={c.who} size={46} /><span><b>{nameOf(c.who)}</b>が<b>{KINDS[c.kind].name}</b>で挑みます。<small>成功の目 {c.rate}%　むずかしさ {c.diff}</small></span><Mark k={c.kind} size={34} /></p><div className="row"><button className="btn" onClick={() => { sfx('cancel'); P.unpropose(); }}>書き直す</button><button className="btn main" onClick={() => { sfx('confirm'); void P.tryIt(); }}><b>やってみる</b></button></div></div></div></div>;
+  const p = useUI().propose!; const c = p.check; const g = useUI().game!; const [more, setMore] = useState(false); useEffect(() => setMore(false), [p]);
+  const good = T.foretell(g, p.choice.good); const bad = T.foretell(g, p.choice.bad); const ev = !!useUI().event; const asks = (!p.sure || more) && p.options.length > 0;
+  return <div className="veil low"><div className="sheet propose" role="dialog" aria-modal="true"><header><h2>{asks ? 'ねらいを教えてください' : p.ai ? 'AI-GMの裁定' : 'GMの裁定'}</h2></header><div className="sheet-body"><blockquote>{p.text}</blockquote>
+    {asks ? <><p className="hint">{p.sure ? 'いちばん近いものを選ぶと、その結果になるように裁きます。' : 'この行動のねらいを、GMは読み切れませんでした。いちばん近いものを選んでください。'}</p><div className="aims">{p.options.map((a) => <button key={a.id} className="btn" onClick={() => P.reread(a.id)}>{a.name}</button>)}</div><div className="row"><button className="btn" onClick={() => { sfx('cancel'); P.unpropose(); }}>書き直す</button>{p.sure && <button className="btn" onClick={() => { sfx('tap'); setMore(false); }}>もどる</button>}</div></>
+    : <><p className="took"><span>GMの読み：<b>{p.read}</b></span>{p.options.length > 0 && <button className="link" onClick={() => { sfx('tap'); setMore(true); }}>ねらいがちがう</button>}</p>
+      {!ev && <dl className="fate"><dt>うまくいくと</dt><dd>{good.join('、') || '話が進む'}</dd><dt className="ng">大失敗すると</dt><dd>{bad.join('、') || '何も起きない'}</dd></dl>}
+      <p className="judge"><Face id={c.who} size={46} /><span><b>{nameOf(c.who)}</b>が<b>{KINDS[c.kind].name}</b>で挑みます。<small>成功の目 {c.rate}%　むずかしさ {c.diff}</small></span><Mark k={c.kind} size={34} /></p><div className="row"><button className="btn" onClick={() => { sfx('cancel'); P.unpropose(); }}>書き直す</button><button className="btn main" onClick={() => { sfx('confirm'); void P.tryIt(); }}><b>やってみる</b></button></div></>}
+  </div></div></div>;
 }

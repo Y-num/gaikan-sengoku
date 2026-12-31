@@ -19,7 +19,7 @@ export interface UI {
   screen: Screen; game: Game | null; saved: Game | null; busy: boolean; opt: Opt; llm: LLMSettings;
   talk: { lines: Line[]; title: string } | null; reel: ReelAsk | null; note: (Note & { key: number }) | null; event: EventUI | null;
   /** 自由な行動の見立て。やってみるか、書き直すかを選ぶ */
-  propose: { text: string; choice: Choice; check: Check; ai: boolean } | null; thinking: boolean;
+  propose: { text: string; choice: Choice; check: Check; ai: boolean; read: string; sure: boolean; options: { id: string; name: string }[] } | null; thinking: boolean;
   battle: Battle | null; plan: Plan[]; phase: 'plan' | 'run'; at: number; focus: string | null; ticker: string;
   /** 川の渡り方を選ぶ画面 */
   river: { cell: number; way: WayId | null } | null;

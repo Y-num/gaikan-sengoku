@@ -9,7 +9,7 @@ import { gradeOf } from '../saga/reel';
 import { buy, buyGear, depart, finish, heroOf, retreat, rewind } from '../saga/game';
 import { PERSON } from '../saga/people';
 import { BLOCK, TRAP_NAME } from '../saga/kinds';
-import { interpret, ruleLocal } from '../gm/gm';
+import { interpret, ruleLocal, type Ruling } from '../gm/gm';
 import { BEAST, CELL } from '../saga/cells';
 import { SEQUELS } from '../saga/happenings';
 import { sfx } from '../audio/sfx';
@@ -115,16 +115,20 @@ export const passEvent = () => act(async () => { const e = ui.event; if (e && e.
 export const closeEvent = () => act(async () => { const next = ui.event?.result?.next; const it = next && trip().meet === null ? SEQUELS[next] : undefined; if (it) { sfx('page'); set({ event: { cell: null, it, result: null } }); return; } set({ event: null }); refresh(); await pass(); await look(); });
 async function settle(c: Choice, ck: T.Check, gentle: boolean) {
   const g = G(); const t = trip(); const foe = t.meet; const r = T.choose(g, c, await roll(ck), ck, gentle); const e = ui.event; if (e && e.cell !== null) t.cells[e.cell]!.done = true; T.log(t, r.text.split('\n')[0]!); refresh();
-  if (e) { set({ event: { ...e, result: r } }); keep(); await views.board?.flip(r.flips.length); return; }
+  const hail = async () => { if (!r.joined) return; sfx('victory'); await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が町で待っている'); };
+  if (e) { set({ event: { ...e, result: r } }); keep(); await views.board?.flip(r.flips.length); await hail(); return; }
   if (r.tone === 'good' && foe === null) views.board?.burst(['#fff6d0', '#e8cd8f', '#96d192']);
   // 続きのある行いは、その場で出来事になる
   if (r.next && t.meet === null) { set({ event: { cell: null, it: { title: c.label, lines: [], choices: [] }, result: r } }); keep(); await views.board?.flip(r.flips.length); return; }
-  say(r); await views.board?.flip(r.flips.length); if (foe !== null && t.meet === foe) { await sleep(1500); beginBattle(); return; } await pass(); await look();
+  say(r); await views.board?.flip(r.flips.length); await hail(); if (foe !== null && t.meet === foe) { await sleep(1500); beginBattle(); return; } await pass(); await look();
 }
+const proposal = (text: string, r: Ruling) => ({ text, choice: r.choice, check: T.choiceCheck(G(), r.choice, r.who), ai: r.ai, read: r.read, sure: r.sure, options: r.options });
+/** GMの受け取り方がちがうとき、書いた人がねらいを選び直す */
+export const reread = (id: string) => { const p = ui.propose; if (!p || ui.busy) return; sfx('page'); set({ propose: proposal(p.text, ruleLocal(G(), p.text, ui.event?.it ?? null, id)) }); };
 export const ponder = (text: string) => act(async () => {
   const words = text.trim().slice(0, 120); if (!words) return;
   // 川を渡る話なら、渡り方の画面へ。技能がなければ、その理由が見える
-  const river = ui.event || trip().meet !== null ? null : R.riverNear(G()); const way = river && R.wayOf(words); if (river && way) { openRiver(river.id, way === 'any' ? null : way); return; } set({ thinking: true }); try { const r = await interpret(G(), words, ui.event?.it ?? null, ui.llm); if (r.trouble) toast(r.trouble); sfx('page'); set({ propose: { text: words, choice: r.choice, check: T.choiceCheck(G(), r.choice, r.who), ai: r.ai } }); } finally { set({ thinking: false }); }
+  const river = ui.event || trip().meet !== null ? null : R.riverNear(G()); const way = river && R.wayOf(words); if (river && way) { openRiver(river.id, way === 'any' ? null : way); return; } set({ thinking: true }); try { const r = await interpret(G(), words, ui.event?.it ?? null, ui.llm); if (r.trouble) toast(r.trouble); sfx('page'); set({ propose: proposal(words, r) }); } finally { set({ thinking: false }); }
 });
 /** 札にちなんだ行動。書かなくても、押すだけで内蔵GMが裁く */
 export interface Quick { name: string; choice: Choice; check: T.Check }
