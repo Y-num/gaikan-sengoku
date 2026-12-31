@@ -10,12 +10,13 @@ import { afterGrowth } from '../play/field';
 import { sfx } from '../audio/sfx';
 import { Bust, HexBoard, Mark, Tip, bonusText, slotName } from './bits';
 import { GiftCard } from './Gear';
+import { Mastery } from './Learn';
 
 /** 冒険のあとの成長。4枚から1枚を選び、7つの穴のどこかにはめる。辞退はできない */
 export function Growth() {
   const st = useUI(); const g = st.game!; const id = g.reward?.queue[0] ?? null; const offers = id ? g.reward!.offers[id]! : []; const m = id ? g.members[id]! : null; const [i, setI] = useState<number | null>(null); const [slot, setSlot] = useState<number | null>(null); const best = useMemo(() => (m && offers.length ? bestFit(m, offers) : null), [id, g.reward?.re]); // eslint-disable-line
   useEffect(() => { setI(null); setSlot(null); }, [id, g.reward?.re]); useEffect(() => { if (!g.reward) void afterGrowth(); }, [g.reward]); // eslint-disable-line
-  if (g.reward && !id && g.reward.keep.length) return <Engrave />; if (!m || !id) return <div className="screen growth" />;
+  if (g.reward?.mastery) return <Mastery />; if (g.reward && !id && g.reward.keep.length) return <Engrave />; if (!m || !id) return <div className="screen growth" />;
   const a = sheetOf(m); const next = i !== null && slot !== null ? m.board.map((x, k) => (k === slot ? offers[i]! : x)) : null; const b = next ? sheetOf(m, next) : null; const rows = [{ n: '最大HP', x: a.max, y: b?.max ?? a.max }, ...STATS.map((k) => ({ n: STAT[k].name, x: a.stats[k], y: b?.stats[k] ?? a.stats[k] }))]; const skills = ALL_KINDS.map((k) => ({ k, x: a.skills[k] ?? 0, y: b ? b.skills[k] ?? 0 : a.skills[k] ?? 0 })).filter((x) => x.x || x.y); const total = Object.keys(g.reward!.offers).length;
   const done = () => { if (i === null || slot === null) return; sfx('panel'); setPanel(g, id, offers[i]!, slot); keep(); bump(); };
   return (

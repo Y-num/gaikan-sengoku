@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { Game, Tale } from '../saga/types';
 import { ITEMS, ITEM_IDS } from '../saga/goods';
 import { PLACES } from '../saga/places';
-import { ELEM, ELEMS } from '../saga/kinds';
+import { ELEM, ELEMS, KINDS } from '../saga/kinds';
 import { PERSON } from '../saga/people';
-import { PARTY, buy, buyGear, carve, discount, dismiss, engraveCost, forge, forgeCost, forgeTop, gearPrice, heroOf, mainTale, price, reforge, repair, repairCost, retuneCost, sell, toggleParty, townPlace, worthOf } from '../saga/game';
+import { taught } from '../saga/learn';
+import { Books } from './Learn';
+import { PARTY, bookPrice, buyBook, buy, buyGear, carve, discount, dismiss, engraveCost, forge, forgeCost, forgeTop, gearPrice, heroOf, mainTale, price, reforge, repair, repairCost, retuneCost, sell, toggleParty, townPlace, worthOf } from '../saga/game';
 import { sheetOf, spare, spareWear, weaponName } from '../saga/grow';
 import { RAR_MAX, isWear, modText } from '../saga/gear';
 import { stage } from '../three/stage';
 import { Diorama } from '../three/diorama';
-import { bump, keep, toast, useUI } from '../play/store';
+import { bump, keep, set, toast, useUI } from '../play/store';
 import { setOut } from '../play/field';
 import { sfx } from '../audio/sfx';
 import { Bar, Face, Icon, Mark, Sheet, Tip } from './bits';
@@ -49,11 +51,12 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
         {tab === 'shop' && <>
           {discount(g) < 1 && <p className="hint">話術の札のおかげで、{Math.round((1 - discount(g)) * 100)}%引きになっています。</p>}<h3>道具</h3>
           {ITEM_IDS.map((id) => <button key={id} className="row" onClick={() => deal(buy(g, id), `${ITEMS[id].name}を買った`)}><span><b>{ITEMS[id].name}</b><small>{ITEMS[id].desc}　持っている数 {g.bag[id]}</small></span><em className={g.gold < price(g, id) ? 'no' : ''}>{price(g, id)}</em></button>)}
+          <h3>秘伝</h3><p className="hint">読んだ者が、その技能を身につけます。冒険から帰るたびに入れかわります。</p>{!g.shelf.length && <p className="hint">売り切れです。</p>}{g.shelf.map((k) => <button key={k} className="row" onClick={() => { const ok = buyBook(g, k); deal(ok, `「${KINDS[k].name}」の秘伝を買った`); if (ok) { taught.length = 0; set({ lesson: k }); } }}><Mark k={k} size={30} /><span><b>{KINDS[k].name}</b><small>{KINDS[k].desc}</small></span><em className={g.gold < bookPrice(g) ? 'no' : ''}>{bookPrice(g)}</em></button>)}
           <h3>武器・防具・飾り</h3><p className="hint">同じ名の品でも、出来と効果は1つずつちがいます。冒険から帰るたびに入れかわります。</p>{!g.stock.length && <p className="hint">売り切れです。</p>}
           {g.stock.map((w) => <GearRow key={w.id} w={w} onClick={() => deal(!!buyGear(g, w), `${weaponName(w)}を買った。仲間の画面で身につけられます`)} right={<span className={g.gold < gearPrice(g, w) ? 'no' : ''}>{gearPrice(g, w)}</span>} />)}
         </>}
         {tab === 'forge' && <Smithy g={g} />}
-        {tab === 'crew' && <><p className="hint">いっしょに旅立てるのは{PARTY}人まで。いま{g.party.length}人です。押すと、盤と武器を見られます。</p>
+        {tab === 'crew' && <><p className="hint">いっしょに旅立てるのは{PARTY}人まで。いま{g.party.length}人です。押すと、盤と武器を見られます。</p><Books g={g} />
           <button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button>
           {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small>HP{s.max}　LP{s.maxLp}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}</>}
       </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Fighter, Game } from '../saga/types';
 import * as F from '../saga/fight';
 import { ARTS } from '../saga/arts';
+import { KINDS } from '../saga/kinds';
 import { ELEM, ELEMS } from '../saga/kinds';
 import { FOES } from '../saga/foes';
 import { sheetOf, weaponOf } from '../saga/grow';
@@ -37,7 +38,7 @@ export function Battle({ onHelp }: { onHelp: () => void }) {
             : <div className="arts">{cur && P.artsOfUid(g, cur.uid).map((a) => { const d = ARTS[a.art]!; const w = weaponOf(g, a.weapon); return <button key={a.art} className="art" disabled={!planning} onClick={() => pick(a.art, a.weapon)}><Mark k={d.kind} size={24} /><span><b>{d.name}</b><small>{d.desc}</small></span><em>HP-{d.cost}<small>{w ? `残り${w.dur}${w.dur < w.top * 0.2 ? '！' : ''}` : `LV${mean(g, cur, a.art).toFixed(1)}`}</small></em></button>; })}</div>}
           <div className="battle-go"><button className="btn" disabled={!planning || !st.plan.length} onClick={P.undo}>取り消す</button><button className="btn" disabled={!planning || full} onClick={P.auto}>おまかせ</button><button className="btn main" disabled={!planning || !st.plan.length} onClick={() => { sfx('confirm'); setInfo(null); void P.go(); }}><b>始める</b>{st.plan.length > 0 && rest.length > 0 && <small>休む{rest.length}人はHP回復</small>}</button></div></>}
       </div>
-      {st.spoils && <Sheet title="勝ち"><dl className="spoils"><div><dt>お金</dt><dd>+{st.spoils.gold}</dd></div>{st.spoils.item && <div><dt>拾った物</dt><dd>{st.spoils.item}</dd></div>}{st.spoils.best > 1 && <div><dt>最大の連携</dt><dd>{st.spoils.best}</dd></div>}{st.spoils.grew.length > 0 && <div><dt>最大HPがのびた</dt><dd>{st.spoils.grew.join('、')}</dd></div>}</dl>{st.spoils.gear && <GearRow w={st.spoils.gear} right="戦利品" />}<blockquote>{PERSON[g.hero]!.say.win}</blockquote><button className="btn main" disabled={st.busy} onClick={() => { sfx('confirm'); void P.leave(); }}><b>冒険にもどる</b></button></Sheet>}
+      {st.spoils && <Sheet title="勝ち"><dl className="spoils"><div><dt>お金</dt><dd>+{st.spoils.gold}</dd></div>{st.spoils.item && <div><dt>拾った物</dt><dd>{st.spoils.item}</dd></div>}{st.spoils.book && <div><dt>秘伝</dt><dd>{KINDS[st.spoils.book].name}</dd></div>}{st.spoils.best > 1 && <div><dt>最大の連携</dt><dd>{st.spoils.best}</dd></div>}{st.spoils.grew.length > 0 && <div><dt>最大HPがのびた</dt><dd>{st.spoils.grew.join('、')}</dd></div>}</dl>{st.spoils.gear && <GearRow w={st.spoils.gear} right="戦利品" />}<blockquote>{PERSON[g.hero]!.say.win}</blockquote><button className="btn main" disabled={st.busy} onClick={() => { sfx('confirm'); void P.leave(); }}><b>冒険にもどる</b></button></Sheet>}
     </div>
   );
 }

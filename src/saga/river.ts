@@ -40,7 +40,7 @@ export interface Crossing extends Note { over: boolean; /** 先に渡った者�
 /** 判定の結果を川に写す。技能か素材が足りなければ、何も起きない */
 export function cross(g: Game, c: Cell, id: WayId, grade: Grade, ck: Check, team?: string[]): Crossing {
   const w = WAYS[id]; const t = g.trip!; const m = g.members[ck.who]!; const b = c.block!; const bits: string[] = []; const why = lock(g, id, team); if (why || b.type !== 'water' || b.open) return { text: why ?? 'もう渡れる', tone: 'bad', over: false, ambush: false, turns: 0 };
-  mark(m, ck.kind); const use = (log: number, rope = 0) => { if (log) { g.bag.log -= log; bits.push(`木材-${log}`); } if (rope) { g.bag.rope -= rope; bits.push(`縄-${rope}`); } };
+  mark(m, ck.kind, grade); const use = (log: number, rope = 0) => { if (log) { g.bag.log -= log; bits.push(`木材-${log}`); } if (rope) { g.bag.rope -= rope; bits.push(`縄-${rope}`); } };
   if (isOk(grade)) {
     const great = grade === 'great'; use(great ? Math.max(0, w.log - 1) : w.log, great ? 0 : w.rope); b.open = true; b.by = id; gain(g, 4);
     if (id === 'boat') { addBoon(t, { id: 'boat', name: '手づくりの舟', left: 2 }); bits.push('舟を手に入れた'); }

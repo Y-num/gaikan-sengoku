@@ -2,6 +2,7 @@
 import type { CellKind, Choice, Game, Grade, ItemId, Tale, WayId, Weapon } from '../saga/types';
 import * as T from '../saga/trip';
 import * as R from '../saga/river';
+import { grasped, taught } from '../saga/learn';
 import { openDraft, redeal, ripe, takeCard } from '../saga/gifts';
 import { weaponName } from '../saga/gear';
 import { neighbors, steps } from '../saga/board';
@@ -19,7 +20,7 @@ import { beginBattle } from './battle';
 const G = () => ui.game!; const trip = () => ui.game!.trip!;
 export const refresh = () => { const g = ui.game; if (g?.trip) views.board?.sync(g.trip, g.trip.split?.[0] ?? g.hero); bump(); };
 /** 手に入れた品を、画面で見せる */
-const reveal = () => { const got = T.found.splice(0); if (got.length) { sfx('capture'); set({ loot: [...ui.loot, ...got] }); } };
+const reveal = () => { const got = T.found.splice(0); if (got.length) { sfx('capture'); set({ loot: [...ui.loot, ...got] }); } const book = taught.splice(0)[0]; if (book) { sfx('scheme'); set({ lesson: book }); } const hint = grasped.splice(0); if (hint.length) toast([ui.toast?.text, ...hint].filter(Boolean).join('\n')); };
 export const closeLoot = () => set({ loot: ui.loot.slice(1) });
 
 async function roll(c: T.Check): Promise<Grade> {
@@ -44,7 +45,7 @@ export async function look() {
 export async function resume() { while (ui.busy) await sleep(40); if (!ui.game?.trip || ui.screen !== 'field' || ui.event || ui.over) return; await act(look); }
 
 /* ───── 旅立ち ───── */
-export const setOut = (tale: Tale) => act(async () => { const g = G(); T.found.length = 0; await talk(tale.open, tale.title); for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; depart(g, tale); keep(); sfx('gong'); set({ screen: 'field', note: null }); });
+export const setOut = (tale: Tale) => act(async () => { const g = G(); T.found.length = taught.length = grasped.length = 0; await talk(tale.open, tale.title); for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; depart(g, tale); keep(); sfx('gong'); set({ screen: 'field', note: null }); });
 
 /* ───── 移動 ───── */
 /** めくれた札だけを通る道順 */

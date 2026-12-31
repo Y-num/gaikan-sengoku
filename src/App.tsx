@@ -1,3 +1,4 @@
+import { Lesson } from './ui/Learn';
 import { useState } from 'react';
 import { useUI } from './play/store';
 import { canRetry, retry } from './play/battle';
@@ -29,7 +30,7 @@ export function App() {
       {st.game && s === 'growth' && <Growth />}
       {st.game && s === 'ending' && <Ending />}
       {st.event && <EventCard />}{st.propose && <Propose />}{st.river && s === 'field' && <River key={`${st.river.cell}${st.river.way}`} />}
-      {s === 'field' && st.game?.trip?.draft && !st.event && !st.loot.length && !st.over && !st.talk && !st.reel && <Draft key={`${st.game.trip.lv}`} />}{st.loot.length > 0 && !st.talk && !st.reel && !st.event && <Found key={st.loot[0]!.id} />}
+      {s === 'field' && st.game?.trip?.draft && !st.event && !st.loot.length && !st.lesson && !st.over && !st.talk && !st.reel && <Draft key={`${st.game.trip.lv}`} />}{st.lesson && !st.loot.length && !st.talk && !st.reel && !st.event && <Lesson key={st.lesson} />}{st.loot.length > 0 && !st.talk && !st.reel && !st.event && <Found key={st.loot[0]!.id} />}
       {st.reel && <Reel key={st.reel.key} ask={st.reel} />}
       {st.talk && <Talk key={st.talk.lines[0]![1]} lines={st.talk.lines} title={st.talk.title} />}
       {st.over && <Sheet title={st.over === 'lose' ? (st.game?.trip?.split ? '先に渡った隊が倒れた' : '主人公が倒れた') : '期限が尽きた'} cls="over"><p>{st.over === 'lose' ? '物語はここで途切れます。もう一度、立ち上がりますか。' : '日が落ち、引き返すしかなくなりました。拾った物とお金は残りますが、成長はできません。'}</p>

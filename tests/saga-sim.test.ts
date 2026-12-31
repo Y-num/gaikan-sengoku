@@ -3,6 +3,7 @@ import type { Game, Tale } from '../src/saga/types';
 import { arm, buyGear, carve, depart, engraveCost, finish, forge, forgeCost, gearPrice, mainTale, newGame, repair, repairCost, retreat, sell, setPanel } from '../src/saga/game';
 import * as R from '../src/saga/river';
 import { giftWorth, keepGift, openDraft, ripe, takeCard } from '../src/saga/gifts';
+import { bestPupil, readBook } from '../src/saga/learn';
 import { WEAR, isWear } from '../src/saga/gear';
 import { HEROES } from '../src/saga/tales';
 import { mulberry32, pick, rnd, setRandom } from '../src/saga/rng';
@@ -37,6 +38,7 @@ function battle(g: Game): boolean {
   }
   expect(b.result).not.toBeNull(); if (b.result === 'win') { F.spoils(g, b); T.drop(t, k.id); t.wins++; t.edge = null; return true; } if (k.boss) stat.bl++; else stat.lose++; return false;
 }
+const gains = { n: 0, books: 0, trips: 0 };
 const picks = { n: 0, trips: 0, tries: 0, over: 0, fights: 0 };
 /** 1つの冒険を最後まで進める */
 function run(g: Game, tale: Tale): 'ok' | 'dead' | 'time' {
@@ -58,6 +60,7 @@ function run(g: Game, tale: Tale): 'ok' | 'dead' | 'time' {
   throw new Error('終わらない冒険');
 }
 function town(g: Game) {
+  gains.n += g.reward?.mastery?.got.length ?? 0; gains.books += g.books.length; gains.trips++; for (const k of [...g.books]) if (!readBook(g, k, bestPupil(g, k).id)) g.books.splice(g.books.indexOf(k), 1);
   while (g.reward) { const id = g.reward.queue[0]; if (!id) { const o = g.reward.keep.map((c, i) => ({ i, v: giftWorth(g, { who: c.who, gift: c.gift }) })).sort((a, b) => b.v - a.v)[0]!; keepGift(g, o.i); break; } const o = g.reward.offers[id]!; const b = bestFit(g.members[id]!, o); setPanel(g, id, o[b.panel]!, b.slot); }
   for (const id of g.party) { const m = g.members[id]!; dressUp(g, m); for (const w of [...g.stock]) { if (gearPrice(g, w) * 1.4 > g.gold) continue; const now = isWear(w) ? g.wears.filter((x) => m.wear.includes(x.id) && WEAR[x.def]!.slot === WEAR[w.def]!.slot)[0] : g.weapons.filter((x) => m.arms.includes(x.id)).sort((x, y) => fitOf(m, y) - fitOf(m, x))[0]; if (fitOf(m, w) > (now ? fitOf(m, now) * (isWear(w) ? 1.3 : 1.12) : 0)) { buyGear(g, w); dressUp(g, m); } } }
   for (const w of [...spare(g), ...spareWear(g)]) sell(g, w.id); for (const w of g.weapons) if (repairCost(g, w.id) > 0) repair(g, w.id);
@@ -87,7 +90,7 @@ describe('百層の迷宮の自動プレイ', () => {
       }
       deep.push(g.deep); console.log('HP', sheetOf(g.members[g.hero]!).max, '金', g.gold, '話', g.chapter, '武器', g.weapons.map((w) => WEAPON[w.def]!.rank + '+' + w.plus).sort().slice(-6).join(' '));
     }
-    console.log('天賦', (picks.n / picks.trips).toFixed(2), '川', JSON.stringify(picks)); console.log(deep.join(), band.map((b, i) => `${i * 10 + 1}〜: ${b.ok}/${b.tries} 時間切れ${b.time} ${(b.turns / Math.max(1, b.tries)).toFixed(2)} ${(b.rounds / Math.max(1, b.fights)).toFixed(1)}T`).join('\n'));
+    console.log('身についた技能/冒険', (gains.n / gains.trips).toFixed(2), '秘伝/冒険', (gains.books / gains.trips).toFixed(2)); console.log('天賦', (picks.n / picks.trips).toFixed(2), '川', JSON.stringify(picks)); console.log(deep.join(), band.map((b, i) => `${i * 10 + 1}〜: ${b.ok}/${b.tries} 時間切れ${b.time} ${(b.turns / Math.max(1, b.tries)).toFixed(2)} ${(b.rounds / Math.max(1, b.fights)).toFixed(1)}T`).join('\n'));
     for (const d of deep) expect(d).toBe(100);
   }, 90000);
 });

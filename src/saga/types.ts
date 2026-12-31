@@ -38,6 +38,8 @@ export interface Member {
   grown: number;
   /** この冒険で使った技能の回数。終わったあとに出る札の種類を決める */
   used: Partial<Record<Kind, number>>;
+  /** 身についた技能の段。札を替えても残る / たまっている熟練 */
+  know: Partial<Record<Kind, number>>; prac: Partial<Record<Kind, number>>;
   /** 防具と飾り */
   wear: [number | null, number | null];
   /** 身につけている物の効果をまとめた控え。refit で作り直す */
@@ -62,6 +64,10 @@ export interface Effect {
   work?: { id: WorkId; name: string; crude?: boolean };
   /** 手に入る武器が、ひどい出来になる */
   crude?: boolean;
+  /** 技能の秘伝が手に入る。who があれば、その者がすぐに身につける */
+  skill?: { k: Kind; who?: string };
+  /** 熟練がたまる。own は、全員がそれぞれの得手を */
+  drill?: { k: Kind | 'own'; n: number; who?: string };
   /** 続く効き目を得る */
   boon?: Boon;
   /** 期限がのびるターン数 */
@@ -111,7 +117,7 @@ export type Twist = 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | '
 export type BlockType = 'water' | 'cliff' | 'thorn' | 'ward' | 'gate';
 export interface Trap { type: 'spike' | 'gas' | 'alarm' | 'pit'; diff: number; known: boolean; live: boolean }
 export interface Chest { diff: number; locked: boolean; trap: Trap['type'] | null; read: boolean; open: boolean; loot: Loot }
-export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: 'weapon'; it: Weapon } | { t: 'quest' };
+export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: 'weapon'; it: Weapon } | { t: 'book'; k: Kind } | { t: 'quest' };
 /** 川の渡り方 */
 export type WayId = 'bridge' | 'boat' | 'rope' | 'swim' | 'ice' | 'vine';
 export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block'
@@ -143,6 +149,8 @@ export interface Trip {
   split: string[] | null;
   /** この旅で迎えた仲間の数 */
   hired?: number;
+  /** この旅で、自由な行動から得た秘伝の数 */
+  masters?: number;
   /** 建てたもの。古い順 */
   works?: Work[];
 }
@@ -157,9 +165,11 @@ export interface Game {
   /** 主の物語をどこまで進めたか */
   chapter: number; done: string[]; subs: Tale[]; trip: Trip | null;
   /** 冒険のあと、まだ選んでいない成長の札 */
-  reward: { queue: string[]; offers: Record<string, Panel[]>; /** 札を引き直した回数 */ re: number; /** 身に刻む天賦の候補 */ keep: { who: string; gift: Gift }[]; rank: number } | null;
+  reward: { queue: string[]; offers: Record<string, Panel[]>; /** 札を引き直した回数 */ re: number; /** 身に刻む天賦の候補 */ keep: { who: string; gift: Gift }[]; rank: number; /** 果たしたときに身についた技能と、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
   camp: string | null; ended: boolean; told: Record<string, boolean>; stock: Weapon[];
+  /** まだ使っていない秘伝 / 町に並ぶ秘伝 */
+  books: Kind[]; shelf: Kind[];
   /** 防具と飾り */
   wears: Weapon[];
   record: { tales: number; wins: number; chain: number; arts: number };

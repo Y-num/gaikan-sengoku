@@ -25,6 +25,8 @@ export function sheetOf(m: Member, board = m.board): Sheet {
     if (x.kind === 'tough') max += x.lv * 11;
     skills[x.kind] = Math.min(6, Math.max(skills[x.kind] ?? 0, x.lv + (line.has(i) ? 1 : 0)));
   });
+  // 身についた技能。同じ技能の札をはめると、さらに1段高くなる
+  for (const k of ALL_KINDS) { const n = m.know?.[k]; if (!n) continue; skills[k] = Math.min(6, Math.max(skills[k] ?? 0, n) + (skills[k] ? 1 : 0)); if (k === 'tough') max += n * 8; }
   const mod = addUp([...(m.gear ?? []), ...board.flatMap((x) => (x?.mod ? [x.mod] : [])), ...(m.gifts ?? []).flatMap((x) => x.mods), ...(m.boost ?? []).flatMap((x) => x.mods)]);
   for (const s of STATS) if (mod[s]) stats[s] = Math.max(1, stats[s] + mod[s]);
   for (const k of ALL_KINDS) { const n = mod[`k:${k}`]; if (n) skills[k] = clamp((skills[k] ?? 0) + n, 1, 6); } max = Math.max(20, Math.round((max + (mod.hp ?? 0)) * Math.max(0.4, 1 + (mod.hpp ?? 0) / 100)));
@@ -37,7 +39,7 @@ export function newMember(g: { weapons: Weapon[]; wears: Weapon[]; seq: number }
   p.arms.forEach((d, i) => { arms[i] = own(g, craft(d, 1 + lift)).id; });
   // 途中で加わる仲間は、物語の進みに合わせて札が育っている
   const board = p.board.map((x) => (x ? { kind: x.kind, lv: clamp(x.lv + Math.floor(lift / 2), 1, 5) } : null));
-  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], arms, grown: lift * 8, used: {}, wear: [null, null], gear: [], gifts: [], boost: [] };
+  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], arms, grown: lift * 8, used: {}, know: {}, prac: {}, wear: [null, null], gear: [], gifts: [], boost: [] };
   refit(g, m); m.hp = sheetOf(m).max; return m;
 }
 

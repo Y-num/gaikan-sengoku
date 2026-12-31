@@ -1,6 +1,8 @@
 /** 寄り道の冒険で起きる出来事 */
 import type { Happening } from './types';
+import { MASTERS } from './masters';
 export const HAPPENINGS: Happening[] = [
+  ...MASTERS,
   { title: '行き倒れの商人', lines: [[null, '荷車のかげに、商人が倒れている。息はある。']], choices: [
     { label: '手当てする', kind: 'aid', diff: 2, ok: '目を開けた商人は、売り物の薬をわけてくれた。', ng: '手当ては効かず、商人は自分で薬を飲んで起き上がった。', good: { item: 'salve', hp: 20 }, bad: { turn: 1 } },
     { label: '荷を調べる', kind: 'eye', diff: 2, ok: '荷車の底に、忘れられた銀貨の袋。礼の前払いということにした。', ng: '「泥棒！」と、意外に元気な声がした。', good: { gold: 60 }, bad: { foe: 'anger' } }] },
@@ -88,7 +90,7 @@ export const SEQUELS: Record<string, Happening> = {
     { label: '戦の話を聞く', kind: 'lore', diff: 2, ok: '話は長かったが、終わるころには敵の置き方が読めるようになっていた。', ng: '話は長かった。', good: { spy: true, grow: 3 }, bad: { turn: 2 } }] },
   swordsman: { title: '通りすがりの剣客', lines: [[null, '稽古を見ていた旅の剣客が、枝を1本ひろった。「一本だけ、どうだ」']], choices: [
     { label: '受けて立つ', kind: 'sword', diff: 4, ok: '枝が、相手の袖をかすめた。剣客は深く頭を下げた。', ng: '気づいたら空を見ていた。枝なのに。', good: { grow: 7, mend: 8 }, bad: { hp: -22 } },
-    { label: '教えを乞う', kind: 'focus', diff: 2, ok: '「肩だ。肩で考えるな」　それだけ言って、剣客は去った。よく効いた。', ng: '言っていることが、ひとつも分からなかった。', good: { grow: 4 }, bad: { turn: 1 } }] },
+    { label: '教えを乞う', kind: 'focus', diff: 2, ok: '「肩だ。肩で考えるな」　それだけ言って、剣客は去った。よく効いた。', ng: '言っていることが、ひとつも分からなかった。', good: { skill: { k: 'sword' } }, bad: { turn: 1 } }] },
   verse: { title: '碑文の続き', lines: [[null, '読み終えたはずの石に、新しい一行がうかび上がる。「つぎは、おまえが書け」']], choices: [
     { label: '名をきざむ', kind: 'metal', diff: 3, ok: '石があたたかくなり、きざんだ名が一度だけ光った。', ng: '字をまちがえた。石が、ため息をついた。', good: { boon: { id: 'luck', name: '石にきざんだ名', left: 12 } }, bad: { turn: 1 } },
     { label: '石を裏返す', kind: 'tough', diff: 3, ok: '裏には、答えと、解いた者への賞金があった。', ng: '重い。裏にも同じことが書いてあった。', good: { gold: 80 }, bad: { hp: -14 } }] },

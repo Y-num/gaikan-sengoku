@@ -1,9 +1,9 @@
 /** 町と物語の進み。冒険への出発、成功と失敗、買い物、保存 */
-import type { Game, Gift, ItemId, Look, Made, Member, Mod, Panel, Tale, Trip, Weapon } from './types';
+import type { Game, Gift, ItemId, Kind, Look, Made, Member, Mod, Panel, Tale, Trip, Weapon } from './types';
 import { HERO, SUBS } from './tales';
 import { HAPPENINGS } from './happenings';
 import { PLACES } from './places';
-import { KINDS } from './kinds';
+import { ALL_KINDS, KINDS } from './kinds';
 import { ARTS } from './arts';
 import { MADE, PERSON } from './people';
 import { MADE_MAX, PARTY, madeCost, readMade, register, welcome } from './make';
@@ -14,13 +14,14 @@ import { ITEMS, ITEM_IDS, WEAPON, WEAPONS } from './goods';
 import { RAR_MAX, WEAR, craft, defOf, engrave, find, isWear, own, readMods, refit, retune, topOf, valueOf, weaponName } from './gear';
 import { GIFT_MAX, bestMod, readGifts } from './gifts';
 import { newMember, offersFor, sheetOf } from './grow';
+import { KNOW_MAX, addBook, harvest, readBooks, readKinds } from './learn';
 import { makeTrip } from './board';
 import { clamp, pick, shuffle } from './rng';
 
 export const VERSION = 1; export { PARTY };
 export function newGame(heroId: string): Game { const g = fresh(heroId); register(g); return g; }
 function fresh(heroId: string): Game {
-  const h = HERO[heroId]!; const g: Game = { v: VERSION, hero: heroId, party: [], members: {}, gold: 200, weapons: [], seq: 0, bag: { salve: 2, elixir: 1, whet: 1, smoke: 1, log: 2, rope: 1, iron: 1, food: 2, cloth: 1 }, chapter: 0, done: [], subs: [], trip: null, reward: null, camp: null, ended: false, told: {}, stock: [], record: { tales: 0, wins: 0, chain: 0, arts: 0 }, made: [], deep: 0, feats: [], after: false, wears: [] };
+  const h = HERO[heroId]!; const g: Game = { v: VERSION, hero: heroId, party: [], members: {}, gold: 200, weapons: [], seq: 0, bag: { salve: 2, elixir: 1, whet: 1, smoke: 1, log: 2, rope: 1, iron: 1, food: 2, cloth: 1 }, chapter: 0, done: [], subs: [], trip: null, reward: null, camp: null, ended: false, told: {}, stock: [], record: { tales: 0, wins: 0, chain: 0, arts: 0 }, made: [], deep: 0, feats: [], after: false, wears: [], books: [], shelf: [] };
   for (const id of h.party) join(g, id); restock(g); return g;
 }
 export function join(g: Game, id: string): boolean { if (g.members[id] || !PERSON[id]) return false; g.members[id] = newMember(g, id, g.chapter); if (g.party.length < PARTY) g.party.push(id); return true; }
@@ -51,6 +52,7 @@ export function restock(g: Game) {
   const r = rankNow(g); const goods = goodsRank(g); const ok = Object.keys(LEVEL).filter((p) => LEVEL[p]! <= r && LEVEL[p]! >= r - 2); const places = shuffle(ok.length ? ok : ['fort']);
   g.subs = shuffle(SUBS).slice(0, 2).map((s, i) => { const place = places[i % places.length]!; const name = PLACES[place]!.name; const rank = clamp(r - (i === 0 ? 1 : 0), 1, 5); const size = 5 + Math.floor(rank / 2); const pool = PLACES[place]!.foes; const lead = pick(pool);
     return { id: `s${g.record.tales}-${i}`, title: pick(s.titles), place, rank, size, turns: Math.round((size * 4 + 6) * s.turns), brief: s.brief(name), open: [[null, s.open]], events: shuffle(HAPPENINGS).slice(0, 1), goal: { kind: s.goal, text: s.text, need: 2, ...(s.goal === 'boss' ? { foes: [lead, pick(pool), lead].slice(0, rank < 2 ? 2 : 3) } : {}) }, close: [[null, s.close]], main: false, gold: 70 + rank * 40 }; });
+  g.shelf = shuffle(ALL_KINDS).slice(0, 3);
   // 武器4つと、防具・飾り4つ。同じ名の品でも、出来と効果は毎回ちがう
   const luck = bestMod(g, 'luck'); const rank = Math.max(1, goods - 1); g.stock = Array.from({ length: 8 }, (_, i) => ({ ...find(rank, goodsHard(g), { luck, only: i < 4 ? 'w' : 'x', min: i % 4 === 3 ? 1 : 0 }), id: -1 - i })).sort((a, b) => Number(isWear(a)) - Number(isWear(b)) || valueOf(a) - valueOf(b));
 }
@@ -61,12 +63,13 @@ export const goodsHard = (g: Game) => Math.max(rankNow(g), 1 + g.deep / 11);
 export function restore(g: Game) { for (const m of Object.values(g.members)) { m.boost = []; refit(g, m); const s = sheetOf(m); m.hp = s.max; m.lp = s.maxLp; } }
 export function depart(g: Game, tale: Tale) { restore(g); g.party.unshift(...g.party.splice(g.party.indexOf(g.hero), 1)); for (const m of Object.values(g.members)) m.used = {}; g.camp = JSON.stringify({ ...g, camp: null }); g.trip = makeTrip(tale, bestMod(g, 'luck')); }
 /** 冒険を終えて町へ帰る。仲間ごとに4枚の札が示される */
+/** 冒険を終えたとき、たまった熟練が技能になる */
 export function finish(g: Game): { tale: Tale; joined: string[]; last: boolean; prize: string | null } {
-  const tale = g.trip!.tale; const luck = bestMod(g, 'luck'); const keep: { who: string; gift: Gift }[] = []; for (const id of g.party) for (const x of g.members[id]!.boost) if (!keep.some((k) => k.gift.id === x.id && k.gift.name === x.name)) keep.push({ who: id, gift: x }); g.trip = null; g.camp = null; g.gold += tale.gold; g.record.tales += 1; if (!tale.floor) g.done.push(tale.title); let prize: string | null = null;
+  const mastery = harvest(g); const tale = g.trip!.tale; const luck = bestMod(g, 'luck'); const keep: { who: string; gift: Gift }[] = []; for (const id of g.party) for (const x of g.members[id]!.boost) if (!keep.some((k) => k.gift.id === x.id && k.gift.name === x.name)) keep.push({ who: id, gift: x }); g.trip = null; g.camp = null; g.gold += tale.gold; g.record.tales += 1; if (!tale.floor) g.done.push(tale.title); let prize: string | null = null;
   // 10層ごとの主をはじめて倒すと、名のある武器が手に入る
   if (tale.floor && tale.floor > g.deep) { g.deep = tale.floor; if (tale.floor % 10 === 0) { const top = Math.min(8, 3 + Math.floor(tale.floor / 18)); const o = WEAPONS.filter((w) => w.rank <= top && w.id !== 'crownblade' && w.id !== 'wolfblade').sort((a, b) => b.rank - a.rank); const d = pick(o.filter((w) => w.rank === o[0]!.rank)); const w = own(g, { ...craft(d.id, 1 + tale.floor / 11, { luck, min: 2 }), plus: 1 }); prize = weaponName(w); } } const last = tale.main && g.chapter === heroOf(g).tales.length - 1;
   for (const [id, m] of Object.entries(g.members)) m.grown += g.party.includes(id) ? 6 : 9; if (tale.main) g.chapter += 1; if (last) g.ended = true;
-  const rank = tale.floor ? rewardRank(tale.floor) : tale.main ? tale.rank : Math.max(1, tale.rank - 0.4); g.reward = { queue: [...g.party], offers: Object.fromEntries(g.party.map((id) => [id, offersFor(g.members[id]!, rank)])), re: 0, keep, rank };
+  const rank = tale.floor ? rewardRank(tale.floor) : tale.main ? tale.rank : Math.max(1, tale.rank - 0.4); g.reward = { queue: [...g.party], offers: Object.fromEntries(g.party.map((id) => [id, offersFor(g.members[id]!, rank)])), re: 0, keep, rank, ...(mastery.got.length || mastery.near.length ? { mastery } : {}) };
   const joined = (tale.join ?? []).filter((id) => join(g, id)); restore(g); restock(g); return { tale, joined, last, prize };
 }
 /** 失敗。拾った物と覚えた技は残り、町へ帰る */
@@ -82,6 +85,9 @@ export function reroll(g: Game, id: string): boolean { const r = g.reward; const
 export const discount = (g: Game) => 1 - Math.min(0.3, Math.max(0, ...g.party.map((id) => sheetOf(g.members[id]!).skills.talk ?? 0)) * 0.05);
 export const price = (g: Game, id: ItemId) => Math.round(ITEMS[id].price * discount(g));
 export function buy(g: Game, id: ItemId): boolean { const n = price(g, id); if (g.gold < n) return false; g.gold -= n; g.bag[id] += 1; return true; }
+/** 秘伝の値段。深くもぐるほど、町の相場も上がる */
+export const bookPrice = (g: Game) => Math.round((150 + goodsRank(g) * 45) * discount(g));
+export function buyBook(g: Game, k: Kind): boolean { const n = bookPrice(g); if (g.gold < n || !g.shelf.includes(k)) return false; g.gold -= n; g.shelf = g.shelf.filter((x) => x !== k); addBook(g, k); return true; }
 export const gearPrice = (g: Game, w: Weapon) => Math.round(valueOf(w) * discount(g));
 export function buyGear(g: Game, w: Weapon): Weapon | null { const n = gearPrice(g, w); if (g.gold < n || !g.stock.includes(w)) return null; g.gold -= n; g.stock = g.stock.filter((x) => x !== w); return own(g, w); }
 /** 持っている品。武器も防具も飾りも */
@@ -121,12 +127,12 @@ const gears = (x: unknown): Weapon[] => (Array.isArray(x) ? x : []).map(readGear
 /** 壊れたセーブで画面が止まらないように、形を確かめてから使う */
 export function revive(x: unknown): Game | null {
   if (!obj(x) || x.v !== VERSION || typeof x.hero !== 'string' || !HERO[x.hero] || !obj(x.members) || !Array.isArray(x.party) || !Array.isArray(x.weapons)) return null; const before = Object.values(MADE); const base = fresh(x.hero); const g = { ...base, ...x } as Game;
-  g.weapons = gears(x.weapons).filter((w) => !isWear(w)); g.wears = gears(x.wears).filter(isWear); g.seq = Math.max(num(x.seq, 0), ...[...g.weapons, ...g.wears].map((w) => w.id)); g.stock = gears(x.stock); g.gold = Math.max(0, num(x.gold, 0)); g.chapter = clamp(Math.floor(num(x.chapter, 0)), 0, 5);
+  g.weapons = gears(x.weapons).filter((w) => !isWear(w)); g.wears = gears(x.wears).filter(isWear); g.seq = Math.max(num(x.seq, 0), ...[...g.weapons, ...g.wears].map((w) => w.id)); g.stock = gears(x.stock); g.books = readBooks(x.books); g.shelf = Array.isArray(x.shelf) ? readBooks(x.shelf) : base.shelf; g.gold = Math.max(0, num(x.gold, 0)); g.chapter = clamp(Math.floor(num(x.chapter, 0)), 0, 5);
   g.made = (Array.isArray(x.made) ? x.made : []).map(readMade).filter((m, i, a): m is Made => !!m && a.findIndex((q) => q?.id === m.id) === i).slice(0, MADE_MAX); register(g);
   g.deep = clamp(Math.floor(num(x.deep, 0)), 0, FLOORS); g.feats = (Array.isArray(x.feats) ? x.feats : []).filter((f, i, a): f is string => typeof f === 'string' && a.indexOf(f) === i); g.after = x.after === true;
-  const ms: Record<string, Member> = {}; for (const [id, m] of Object.entries(x.members)) { if (!PERSON[id] || !obj(m) || !Array.isArray(m.board) || !Array.isArray(m.arts) || !Array.isArray(m.arms)) continue; ms[id] = { id, hp: num(m.hp, 1), lp: num(m.lp, 1), board: Array.from({ length: 7 }, (_, i) => { const p = (m.board as unknown[])[i]; return obj(p) && typeof p.kind === 'string' && Object.hasOwn(KINDS, p.kind) ? { kind: p.kind as Panel['kind'], lv: clamp(num(p.lv, 1), 1, 5), ...(readMods([p.mod])[0] ? { mod: readMods([p.mod])[0]! } : {}) } : null; }), arts: (m.arts as unknown[]).filter((a): a is string => typeof a === 'string' && Object.hasOwn(ARTS, a)), arms: [0, 1].map((i) => { const w = (m.arms as unknown[])[i]; return typeof w === 'number' && g.weapons.some((q) => q.id === w) ? w : null; }) as Member['arms'], grown: num(m.grown, 0), used: obj(m.used) ? (m.used as Member['used']) : {}, wear: [0, 1].map((i) => { const w = Array.isArray(m.wear) ? m.wear[i] : null; return typeof w === 'number' && g.wears.some((q) => q.id === w && WEAR[q.def]!.slot === i) ? w : null; }) as Member['wear'], gear: [], gifts: readGifts(m.gifts, readMods).slice(0, GIFT_MAX), boost: readGifts(m.boost, readMods) }; refit(g, ms[id]!); }
+  const ms: Record<string, Member> = {}; for (const [id, m] of Object.entries(x.members)) { if (!PERSON[id] || !obj(m) || !Array.isArray(m.board) || !Array.isArray(m.arts) || !Array.isArray(m.arms)) continue; ms[id] = { id, hp: num(m.hp, 1), lp: num(m.lp, 1), board: Array.from({ length: 7 }, (_, i) => { const p = (m.board as unknown[])[i]; return obj(p) && typeof p.kind === 'string' && Object.hasOwn(KINDS, p.kind) ? { kind: p.kind as Panel['kind'], lv: clamp(num(p.lv, 1), 1, 5), ...(readMods([p.mod])[0] ? { mod: readMods([p.mod])[0]! } : {}) } : null; }), arts: (m.arts as unknown[]).filter((a): a is string => typeof a === 'string' && Object.hasOwn(ARTS, a)), arms: [0, 1].map((i) => { const w = (m.arms as unknown[])[i]; return typeof w === 'number' && g.weapons.some((q) => q.id === w) ? w : null; }) as Member['arms'], grown: num(m.grown, 0), used: obj(m.used) ? (m.used as Member['used']) : {}, know: readKinds(m.know, KNOW_MAX), prac: readKinds(m.prac, 9999), wear: [0, 1].map((i) => { const w = Array.isArray(m.wear) ? m.wear[i] : null; return typeof w === 'number' && g.wears.some((q) => q.id === w && WEAR[q.def]!.slot === i) ? w : null; }) as Member['wear'], gear: [], gifts: readGifts(m.gifts, readMods).slice(0, GIFT_MAX), boost: readGifts(m.boost, readMods) }; refit(g, ms[id]!); }
   if (!ms[g.hero]) { register({ made: before }); return null; } g.made = g.made.filter((m) => ms[m.id]); g.members = ms; g.party = (x.party as unknown[]).filter((id, i, a): id is string => typeof id === 'string' && !!ms[id] && a.indexOf(id) === i).slice(0, PARTY); if (!g.party.includes(g.hero)) g.party.unshift(g.hero); g.bag = Object.fromEntries(ITEM_IDS.map((i) => [i, Math.max(0, num(obj(x.bag) ? x.bag[i] : 0, 0))])) as Game['bag']; g.record = { ...base.record, ...(obj(x.record) ? x.record : {}) } as Game['record'];
-  if (!obj(x.trip) || !Array.isArray(x.trip.cells) || !Array.isArray(x.trip.tokens) || !obj(x.trip.tale)) g.trip = null; else mendTrip(g.trip!); if (!obj(x.reward) || !Array.isArray(x.reward.queue) || !obj(x.reward.offers)) g.reward = null; else { const r = g.reward!; r.re = num(r.re, 0); r.rank = num(r.rank, 1); r.keep = (Array.isArray(r.keep) ? r.keep : []).filter((k) => obj(k) && !!ms[k.who] && obj(k.gift)); } if (!Array.isArray(x.subs)) g.subs = base.subs; if (!Array.isArray(x.stock) || g.stock.length !== x.stock.length) g.stock = base.stock; if (!Array.isArray(x.done)) g.done = []; return g;
+  if (!obj(x.trip) || !Array.isArray(x.trip.cells) || !Array.isArray(x.trip.tokens) || !obj(x.trip.tale)) g.trip = null; else mendTrip(g.trip!); if (!obj(x.reward) || !Array.isArray(x.reward.queue) || !obj(x.reward.offers)) g.reward = null; else { const r = g.reward!; r.re = num(r.re, 0); r.rank = num(r.rank, 1); if (r.mastery) { const ok = (v: unknown) => (Array.isArray(v) ? v : []).filter((q) => obj(q) && typeof q.who === 'string' && !!ms[q.who] && Object.hasOwn(KINDS, String(q.k))); r.mastery = { got: ok(r.mastery.got), near: ok(r.mastery.near) }; } r.keep = (Array.isArray(r.keep) ? r.keep : []).filter((k) => obj(k) && !!ms[k.who] && obj(k.gift)); } if (!Array.isArray(x.subs)) g.subs = base.subs; if (!Array.isArray(x.stock) || g.stock.length !== x.stock.length) g.stock = base.stock; if (!Array.isArray(x.done)) g.done = []; return g;
 }
 export const save = (g: Game) => { try { localStorage.setItem(KEY, JSON.stringify(g)); return true; } catch { return false; } };
 export function load(): Game | null { try { const t = localStorage.getItem(KEY); return t ? revive(JSON.parse(t)) : null; } catch { return null; } }

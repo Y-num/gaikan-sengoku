@@ -4,6 +4,7 @@ import type { Game } from '../saga/types';
 import { ARTS } from '../saga/arts';
 import { arm, putOn } from '../saga/game';
 import { artsFor, dressUp, fitOf, sheetOf, spare, spareWear, weaponOf } from '../saga/grow';
+import { progress } from '../saga/learn';
 import { GIFT_MAX } from '../saga/gifts';
 import { WEAR_SLOT } from '../saga/gear';
 import { ALL_KINDS, APT, KINDS, STAT, STATS } from '../saga/kinds';
@@ -14,7 +15,7 @@ import { Bar, Face, HexBoard, Lp, Mark, Sheet, bonusText } from './bits';
 import { GearRow, GiftCard } from './Gear';
 
 export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: string; onClose: () => void; go?: (id: string) => void; more?: ReactNode }) {
-  const m = g.members[id]!; const p = PERSON[id]!; const s = sheetOf(m); const [slot, setSlot] = useState<0 | 1 | null>(null); const [worn, setWorn] = useState<0 | 1 | null>(null); const arts = artsFor(g, m); const more = bonusText(m.board);
+  const m = g.members[id]!; const p = PERSON[id]!; const s = sheetOf(m); const [slot, setSlot] = useState<0 | 1 | null>(null); const [worn, setWorn] = useState<0 | 1 | null>(null); const arts = artsFor(g, m); const near = progress(m).slice(0, 5); const more = bonusText(m.board);
   const put = (wid: number | null) => { arm(g, m, slot!, wid); sfx('confirm'); setSlot(null); keep(); bump(); }; const wear = (wid: number | null) => { putOn(g, m, worn!, wid); sfx('confirm'); setWorn(null); keep(); bump(); }; const skills = ALL_KINDS.filter((k) => s.skills[k]); const gifts = [...m.gifts.map((x) => ({ x, now: false })), ...m.boost.map((x) => ({ x, now: true }))];
   const best = () => { const n = dressUp(g, m); m.hp = g.trip ? Math.min(m.hp, sheetOf(m).max) : sheetOf(m).max; m.lp = g.trip ? Math.min(m.lp, sheetOf(m).maxLp) : sheetOf(m).maxLp; sfx(n ? 'confirm' : 'cancel'); toast(n ? `装備を${n}つ替えた` : 'いまの装備がいちばん合っています'); setSlot(null); setWorn(null); keep(); bump(); };
   return (
@@ -24,7 +25,9 @@ export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: 
       <div className="vital"><span>HP</span><Bar v={m.hp} max={s.max} /><b>{Math.round(m.hp)}<small>/{s.max}</small></b><span>LP</span><Lp v={m.lp} max={s.maxLp} /><b>{m.lp}<small>/{s.maxLp}</small></b></div>
       <div className="board-row"><HexBoard board={m.board} size={196} /><dl className="stats">{STATS.map((k) => <div key={k}><dt title={STAT[k].desc}>{STAT[k].name}</dt><dd>{s.stats[k]}</dd><small>のび{APT[p.apt[k]]}</small></div>)}</dl></div>
       {more && <p className="bonus-text">{more}</p>}
-      <ul className="skill-list">{skills.map((k) => <li key={k}><Mark k={k} size={20} />{KINDS[k].name}<b>{s.skills[k]}</b></li>)}</ul>
+      <ul className="skill-list">{skills.map((k) => <li key={k}><Mark k={k} size={20} />{KINDS[k].name}<b>{s.skills[k]}</b>{!!m.know[k] && <i>身</i>}</li>)}</ul>
+      <p className="hint">「身」の印は、身についた技能です。札を替えても残ります。</p>
+      {near.length > 0 && <><h3>たまっている熟練</h3><ul className="near">{near.map((x) => <li key={x.k}><Mark k={x.k} size={22} /><span>{KINDS[x.k].name}</span><Bar v={x.have} max={x.need} /><small>{x.have >= x.need ? '果たせば身につく' : `あと${x.need - x.have}`}</small></li>)}</ul></>}
       <div className="h3-row"><h3>武器</h3><button className="btn" onClick={best}>おすすめを装備</button></div>
       {([0, 1] as const).map((i) => { const w = weaponOf(g, m.arms[i]); const tail = slot === i ? 'やめる' : '替える'; const press = () => { sfx('tap'); setWorn(null); setSlot(slot === i ? null : i); }; return <div key={i} className="equip">{w ? <GearRow w={w} on={slot === i} onClick={press} right={tail} extra={w.dur <= 0 ? '（折れている）' : ''} /> : <button className={`row ${slot === i ? 'on' : ''}`} onClick={press}><span><b>素手</b><small>何も持っていない</small></span><em>{tail}</em></button>}
         {slot === i && <div className="options">{spare(g).length === 0 && <p className="hint">余っている武器がありません。町の店か宝箱、敵から手に入ります。</p>}{[...spare(g)].sort((a, b) => fitOf(m, b) - fitOf(m, a)).map((x) => <GearRow key={x.id} w={x} onClick={() => put(x.id)} />)}{w && <button className="row" onClick={() => put(null)}><span><b>はずす</b></span></button>}</div>}</div>; })}
