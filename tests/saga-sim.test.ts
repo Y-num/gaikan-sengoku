@@ -1,0 +1,68 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import type { Game, Tale } from '../src/saga/types';
+import { depart, finish, mainTale, newGame, repair, repairCost, retreat, setPanel, buy, equip } from '../src/saga/game';
+import { HEROES } from '../src/saga/tales';
+import { mulberry32, pick, rnd, setRandom } from '../src/saga/rng';
+import { EYES, battleEyes, gradeOf } from '../src/saga/reel';
+import * as T from '../src/saga/trip';
+import * as F from '../src/saga/fight';
+import { ARTS } from '../src/saga/arts';
+import { bestFit, sheetOf, spare, weaponOf } from '../src/saga/grow';
+import { WEAPON } from '../src/saga/goods';
+import { steps, neighbors } from '../src/saga/board';
+import type { Battle, Eye, Link } from '../src/saga/types';
+
+afterAll(() => setRandom(null));
+/** 目押しの腕前。0=でたらめ 1=いつも良い目 */
+let aim = 0.35;
+const stop = (eyes: Eye[]) => (rnd() < aim ? (Math.max(...eyes) as Eye) : eyes[Math.floor(rnd() * EYES)]!);
+const roll = (c: T.Check) => { let e = stop(c.eyes); if (rnd() < 0.5) e = c.eyes[(c.eyes.indexOf(e) + 1) % EYES]!; return gradeOf(e); };
+const stat = { rounds: 0, battles: 0, lose: 0, br: 0, bb: 0, bl: 0 };
+
+function battle(g: Game): boolean {
+  const t = g.trip!; const k = T.meeting(t)!; const b: Battle = F.startBattle(g, k); if (k.boss) stat.bb++; else stat.battles++;
+  for (let r = 0; r < 40 && !b.result; r++) {
+    if (k.boss) stat.br++; else stat.rounds++; const plan = F.suggest(g, b); const acted = [...new Set(plan.map((p) => p.who))]; F.dealCuts(b, plan.length, t.edge); let held: Link[] = [];
+    for (let i = 0; i < plan.length && !b.result; i++) {
+      const p = plan[i]!; const f = F.find(b, p.who); if (f.out || f.ail.stun) { if (held.length) { F.unleash(g, b, held); held = []; } } else {
+        const lv = stop(battleEyes(sheetOf(g.members[f.ref]!).skills[ARTS[p.art]!.kind] ?? 0, p.art)); held.push({ plan: p, lv }); const nx = plan[i + 1]; if (!(F.canLink(p, nx) && F.danger(b, i, plan.length) < 45)) { F.unleash(g, b, held); held = []; } }
+      for (const c of b.cuts.filter((x) => x.gap === i)) { if (b.result) break; const h = held.length; if (h) { F.unleash(g, b, held, true); held = []; } F.foeAct(g, b, c.uid, acted, h); }
+    }
+    if (held.length && !b.result) F.unleash(g, b, held); if (!b.result) F.endRound(g, b, acted);
+  }
+  expect(b.result).not.toBeNull(); if (b.result === 'win') { F.spoils(g, b); T.drop(t, k.id); t.wins++; t.edge = null; return true; } if (k.boss) stat.bl++; else stat.lose++; return false;
+}
+/** 1つの冒険を最後まで進める */
+function run(g: Game, tale: Tale): 'ok' | 'dead' | 'time' {
+  depart(g, tale); const t = g.trip!; const tried = new Map<number, number>();
+  for (let n = 0; n < 400; n++) {
+    if (t.meet) { const k = T.meeting(t)!; if (!k.boss && t.edge !== 'foe' && rnd() < 0.35) { const c = T.check(g, 'sneak', T.meetDiff(g, k), ''); const r = T.slip(g, 'sneak', roll(c), c.who); if (r.gone) continue; } if (!battle(g)) return 'dead'; continue; }
+    if (T.reached(t)) return 'ok'; if (T.left(t) <= 0) return 'time';
+    const c = T.here(t); const low = T.alive(g).some((m) => m.hp < sheetOf(m).max * 0.45);
+    if (c.kind === 'event' && !c.done) { c.done = true; const e = tale.events[c.event!]!; const ch = pick(e.choices); const k = T.choiceCheck(g, ch); T.choose(g, ch, roll(k), k); continue; }
+    if (c.chest && !c.chest.open && (tried.get(c.id) ?? 0) < 8) { tried.set(c.id, (tried.get(c.id) ?? 0) + 1); if (c.chest.locked) { const k = T.chestCheck(g, 'lock'); T.chest(g, 'lock', roll(k), k.who); } else T.chest(g, 'open', 'good', g.hero); T.tick(g); continue; }
+    if (low && T.left(t) > 8) { T.rest(g); T.tick(g); continue; }
+    const need = tale.goal.kind === 'gather' && t.got < tale.goal.need!; const d = steps(t.cells, t.at); const seen = t.cells.filter((x) => d.has(x.id) && x.id !== t.at);
+    const goalAt = t.cells.find((x) => x.kind === 'goal')!; const spareTurns = T.left(t) - (steps(t.cells, t.at, true).get(goalAt.id) ?? 0) - 6; const greedy = !need && spareTurns > 0 ? seen.filter((x) => ((x.chest && !x.chest.open && (tried.get(x.id) ?? 0) < 8) || !x.been) && x.kind !== 'goal' && !T.tokenAt(t, x.id)).sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] : undefined;
+    const want = greedy ?? (need ? seen.filter((x) => x.chest && !x.chest.open && x.seen) : []).sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] ?? (need ? seen.filter((x) => !x.been && x.kind !== 'goal').sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] : seen.find((x) => x.kind === 'goal'))!; const back = steps(t.cells, want.id); const to = neighbors(t.cells, c).filter((x) => !x.block || x.block.open).sort((a, b) => (back.get(a.id) ?? 99) - (back.get(b.id) ?? 99))[0]!;
+    const s = T.step(g, to.id); if (s.trap) { const k = T.trapCheck(g, s.trap); T.trapHit(g, s.trap, roll(k), k.who); } if (!t.meet) T.tick(g);
+  }
+  throw new Error('終わらない冒険');
+}
+function town(g: Game) {
+  while (g.reward) { const id = g.reward.queue[0]!; const o = g.reward.offers[id]!; const b = bestFit(g.members[id]!, o); setPanel(g, id, o[b.panel]!, b.slot); }
+  for (const w of g.weapons) if (repairCost(g, w.id) > 0) repair(g, w.id);
+  for (const id of g.party) { const m = g.members[id]!; m.arms.forEach((wid, i) => { const w = weaponOf(g, wid); if (!w) return; const d = WEAPON[w.def]!; const s = [...g.stock].filter((x) => WEAPON[x]!.kind === d.kind && WEAPON[x]!.power > d.power + 3).pop(); if (s && buy(g, s)) equip(m, i as 0 | 1, g.weapons[g.weapons.length - 1]!.id); const sp = spare(g).filter((x) => WEAPON[x.def]!.kind === d.kind && WEAPON[x.def]!.power > d.power).pop(); if (sp) equip(m, i as 0 | 1, sp.id); }); }
+}
+describe('全編の自動プレイ', () => {
+  for (const h of HEROES) for (const skill of [0.1, 0.5]) it(`${h.title}：目押し${skill * 100}%`, () => {
+    aim = skill; const line: string[] = []; const tally = { ok: 0, dead: 0, time: 0 }; stat.rounds = stat.battles = stat.lose = stat.br = stat.bb = stat.bl = 0; const per: Record<string, number[]> = {};
+    for (let seed = 1; seed <= 12; seed++) {
+      setRandom(mulberry32(seed * 97 + h.id.length)); const g = newGame(h.id); let guard = 0;
+      while (!g.ended && guard++ < 40) { const tale = guard % 3 === 2 && g.subs.length ? g.subs[0]! : mainTale(g)!; const keep = JSON.stringify(g); const r = run(g, tale); tally[r]++; if (tale.main) { const p = (per[tale.id] ??= [0, 0, 0]); p[0]!++; if (r === 'ok') p[1]!++; p[2]! += g.trip!.turn / tale.turns; } if (r === 'ok') { finish(g); town(g); } else if (r === 'dead') { Object.assign(g, JSON.parse(keep)); } else retreat(g); }
+      expect(g.ended).toBe(true);
+    }
+    for (const [k, v] of Object.entries(per)) line.push(`${k} ${Math.round((v[1]! / v[0]!) * 100)}%/${(v[2]! / v[0]!).toFixed(2)}`);
+    console.log(h.id, skill, JSON.stringify(tally), `雑魚${stat.battles} ${(stat.rounds / stat.battles).toFixed(1)}T 負${stat.lose} / 主${stat.bb} ${(stat.br / stat.bb).toFixed(1)}T 負${stat.bl}`, line.join('  '));
+  }, 60000);
+});

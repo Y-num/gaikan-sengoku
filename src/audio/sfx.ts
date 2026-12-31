@@ -1,4 +1,4 @@
-/** Web Audio だけで鳴らすチップチューン風効果音。1音 = [周波数, 開始, 長さ, 終端周波数?] */
+/** Web Audio だけで鳴らす効果音。1音 = [周波数, 開始, 長さ, 終端周波数?] */
 type Note = [freq: number, at: number, len: number, to?: number];
 interface Sound { wave: OscillatorType; vol: number; notes: Note[]; noise?: [at: number, len: number, cutoff: number, vol: number][] }
 
@@ -23,6 +23,18 @@ const S: Record<string, Sound> = {
   buff: { wave: 'square', vol: 0.05, notes: [[330, 0, 0.06], [440, 0.06, 0.06], [587, 0.12, 0.12]] },
   down: { wave: 'square', vol: 0.06, notes: [[330, 0, 0.3, 60]], noise: [[0.05, 0.2, 900, 0.1]] },
   capture: { wave: 'square', vol: 0.07, notes: [[784, 0, 0.06], [988, 0.06, 0.06], [784, 0.12, 0.06], [1175, 0.18, 0.2]] },
+  step: { wave: 'triangle', vol: 0.05, notes: [[330, 0, 0.04, 420]] },
+  land: { wave: 'triangle', vol: 0.13, notes: [[190, 0, 0.06, 95]], noise: [[0, 0.04, 900, 0.1]] },
+  flip: { wave: 'triangle', vol: 0.05, notes: [[520, 0.02, 0.05, 700]], noise: [[0, 0.07, 3200, 0.07], [0.1, 0.05, 1500, 0.08]] },
+  march: { wave: 'triangle', vol: 0.07, notes: [[130, 0, 0.05, 90], [130, 0.12, 0.05, 90]], noise: [[0, 0.04, 600, 0.08], [0.12, 0.04, 600, 0.08]] },
+  reel: { wave: 'square', vol: 0.018, notes: [[1300, 0, 0.014]] },
+  reelStop: { wave: 'triangle', vol: 0.18, notes: [[260, 0, 0.07, 120]], noise: [[0, 0.05, 2000, 0.16]] },
+  slip: { wave: 'triangle', vol: 0.12, notes: [[180, 0, 0.09, 240]], noise: [[0, 0.04, 1200, 0.1]] },
+  hold: { wave: 'square', vol: 0.05, notes: [[440, 0, 0.05], [660, 0.05, 0.08]] },
+  chain: { wave: 'square', vol: 0.07, notes: [[392, 0, 0.06], [523, 0.06, 0.06], [784, 0.12, 0.2]], noise: [[0.12, 0.2, 4000, 0.08]] },
+  spark: { wave: 'triangle', vol: 0.16, notes: [[1047, 0, 0.07], [1568, 0.07, 0.07], [2093, 0.14, 0.34]] },
+  panel: { wave: 'triangle', vol: 0.16, notes: [[392, 0, 0.05, 330], [587, 0.07, 0.16]], noise: [[0, 0.05, 1700, 0.14]] },
+  page: { wave: 'triangle', vol: 0.03, notes: [[600, 0, 0.03]], noise: [[0, 0.06, 2600, 0.05]] },
   gong: { wave: 'triangle', vol: 0.2, notes: [[98, 0, 0.6, 92], [147, 0, 0.4, 140]], noise: [[0, 0.12, 700, 0.12]] },
   turn: { wave: 'triangle', vol: 0.13, notes: [[262, 0, 0.1], [392, 0.1, 0.1], [330, 0.2, 0.2]] },
   victory: { wave: 'square', vol: 0.08, notes: [[523, 0, 0.1], [523, 0.12, 0.1], [523, 0.24, 0.1], [698, 0.36, 0.24], [659, 0.62, 0.1], [698, 0.74, 0.1], [784, 0.86, 0.1], [1047, 0.98, 0.45]] },

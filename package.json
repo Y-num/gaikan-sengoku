@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "骸冠戦国 - AI-GM TRPG x 地域制圧SLG x 陣形バトル",
+  "description": "骸冠戦国 - 札をめくり、リールで決める、自由入力のRPG",
   "scripts": {
     "dev": "vite --host",
     "typecheck": "tsc --noEmit",

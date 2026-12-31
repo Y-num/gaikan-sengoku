@@ -1,0 +1,45 @@
+import { useEffect, useRef, useState } from 'react';
+import { HEROES } from '../saga/tales';
+import { PERSON } from '../saga/people';
+import { winners } from '../saga/game';
+import { heroOf } from '../saga/game';
+import { stage } from '../three/stage';
+import { Diorama } from '../three/diorama';
+import { open, set, start, ui, useUI } from '../play/store';
+import { sfx } from '../audio/sfx';
+import { Face, Sheet } from './bits';
+
+export function Title({ onSettings, onHelp }: { onSettings: () => void; onHelp: () => void }) {
+  const { saved } = useUI(); const box = useRef<HTMLDivElement>(null); const [flat, setFlat] = useState(false);
+  useEffect(() => { const v = new Diorama({ cards: true, up: 0.4, spread: 2.1 }); v.inset(0.33, 0.27); v.show('fort', [{ id: 'noa', x: 0, z: 0.95, turn: 0.12, size: 0.94 }, { id: 'tsubame', x: -1.25, z: 0.35, turn: 0.42 }, { id: 'melchi', x: 1.25, z: 0.35, turn: -0.34 }], { site: true }); stage.show(box.current!, v); setFlat(stage.broken); return () => stage.hide(v); }, []);
+  const h = saved ? heroOf(saved) : null; const t = saved ? h!.tales[Math.min(saved.chapter, 4)]! : null;
+  return (
+    <div className="screen title"><div className="view" ref={box} />
+      <header className="logo"><h1>骸冠戦国</h1><p>灰狼戦記</p></header>
+      <div className="title-menu">
+        {flat && <p className="note bad">この端末では3Dの絵を表示できません。ブラウザの設定でWebGL（ハードウェアの描画）を有効にしてください。</p>}
+        {saved && <button className={`btn ${saved.ended ? '' : 'main'}`} onClick={() => { sfx('confirm'); open(saved); }}><b>{saved.ended ? '結びを読みかえす' : 'つづきから'}</b><small>{PERSON[saved.hero]!.name}　{saved.ended ? h!.title : `第${saved.chapter + 1}話「${t!.title}」`}</small></button>}
+        <button className={`btn ${saved && !saved.ended ? '' : 'main'}`} onClick={() => { sfx('confirm'); set({ screen: 'pick' }); }}><b>はじめから</b></button>
+        <div className="row"><button className="btn ghost" onClick={onHelp}>あそびかた</button><button className="btn ghost" onClick={onSettings}>設定</button></div>
+      </div>
+    </div>
+  );
+}
+
+export function Pick() {
+  const [i, setI] = useState(0); const [ask, setAsk] = useState(false); const h = HEROES[i]!; const p = PERSON[h.id]!; const box = useRef<HTMLDivElement>(null); const view = useRef<Diorama | null>(null); const won = winners();
+  useEffect(() => { const v = new Diorama({ up: 0.3, spread: 1.75 }); v.inset(0.14, 0.5); view.current = v; stage.show(box.current!, v); return () => { view.current = null; stage.hide(v); }; }, []);
+  useEffect(() => { const rest = h.party.slice(1, 3); view.current?.show(h.start, [{ id: h.id, x: 0, z: 0.7, turn: 0.1, size: 1 }, ...rest.map((id, k) => ({ id, x: k ? 1.2 : -1.2, z: -0.1, turn: k ? -0.35 : 0.35, size: 0.78 }))]); }, [h]);
+  const go = () => { sfx('gong'); start(h.id); };
+  return (
+    <div className="screen pick"><div className="view" ref={box} />
+      <header className="pick-head"><button className="btn ghost" onClick={() => { sfx('cancel'); set({ screen: 'title' }); }}>もどる</button><h2>だれの物語を進めますか</h2></header>
+      <div className="pick-card">
+        <div className="pick-tabs">{HEROES.map((x, k) => <button key={x.id} className={k === i ? 'on' : ''} onClick={() => { sfx('tap'); setI(k); }}><Face id={x.id} size={48} /><b>{PERSON[x.id]!.name}</b>{won.includes(x.id) && <small>読了</small>}</button>)}</div>
+        <small className="level">{h.level}</small><h1>{h.title}</h1><p className="pick-name">{p.epithet} {p.name}　全5話</p><p>{h.intro}</p>
+        <button className="btn main" onClick={() => { if (ui.saved && !ui.saved.ended) { sfx('tap'); setAsk(true); } else go(); }}><b>この物語をはじめる</b></button>
+      </div>
+      {ask && <Sheet title="いまの記録があります" onClose={() => setAsk(false)}><p>{PERSON[ui.saved!.hero]!.name}の物語（第{ui.saved!.chapter + 1}話まで）は消えて、新しい物語が始まります。</p><div className="row"><button className="btn" onClick={() => setAsk(false)}>やめておく</button><button className="btn danger" onClick={go}>消してはじめる</button></div></Sheet>}
+    </div>
+  );
+}

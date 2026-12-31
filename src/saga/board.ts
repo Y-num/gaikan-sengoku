@@ -1,0 +1,68 @@
+/** 冒険の盤をつくる。六角の札が、入口から奥へつながる */
+import type { BlockType, Cell, Chest, ItemId, Loot, Tale, Token, Trap, Trip } from './types';
+import { PLACES } from './places';
+import { FOES } from './foes';
+import { WEAPONS } from './goods';
+import { chance, irand, pick, rnd, shuffle } from './rng';
+
+const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]] as const;
+const key = (q: number, r: number) => `${q},${r}`;
+export const neighbors = (cells: Cell[], c: Cell) => DIRS.flatMap(([q, r]) => cells.filter((x) => x.q === c.q + q && x.r === c.r + r));
+export const near = (a: Cell, b: Cell) => DIRS.some(([q, r]) => a.q + q === b.q && a.r + r === b.r);
+/** 通れる札だけを通った歩数。ふさがった札は数えない */
+export function steps(cells: Cell[], from: number, open = false): Map<number, number> {
+  const d = new Map([[from, 0]]); const q = [from]; while (q.length) { const id = q.shift()!; for (const n of neighbors(cells, cells[id]!)) if (!d.has(n.id) && (open || !n.block || n.block.open)) { d.set(n.id, d.get(id)! + 1); q.push(n.id); } } return d;
+}
+const loot = (rank: number, quest: boolean): Loot => {
+  if (quest) return { t: 'quest' }; const r = rnd(); if (r < 0.42) return { t: 'gold', n: irand(30, 55) * (1 + Math.floor(rank / 2)) }; if (r < 0.74) return { t: 'item', id: pick<ItemId>(['salve', 'salve', 'elixir', 'whet', 'smoke']) };
+  const pool = WEAPONS.filter((w) => w.rank <= rank + 1 && w.rank >= rank - 2 && w.id !== 'crownblade'); return pool.length ? { t: 'weapon', def: pick(pool).id } : { t: 'gold', n: 60 };
+};
+const trapOf = (rank: number): Trap => ({ type: pick<Trap['type']>(['spike', 'gas', 'alarm', 'pit']), diff: Math.min(5, 1 + Math.floor(rank * 0.7) + irand(0, 1)), known: false, live: true });
+
+export function makeTrip(tale: Tale): Trip {
+  const place = PLACES[tale.place]!; let cells: Cell[] = [];
+  for (let tries = 0; tries < 60; tries++) { cells = lay(tale); if (cells.length >= tale.size * 2) break; }
+  const last = cells.find((c) => c.kind === 'goal')!; const from = steps(cells, 0); const path = trace(cells, last.id, from);
+  // 物語の出来事は、必ず通る道の上に置く
+  tale.events.forEach((_, i) => { const c = path[Math.round(((i + 1) / (tale.events.length + 1)) * (path.length - 1))]!; if (c.kind === 'plain') { c.kind = 'event'; c.event = i; } });
+  const free = () => shuffle(cells.filter((c) => c.kind === 'plain' && from.has(c.id) && from.get(c.id)! >= 2)); const ends = shuffle(cells.filter((c) => c.kind === 'plain' && c.id !== 0 && neighbors(cells, c).filter((n) => !n.block).length === 1));
+  const need = tale.goal.kind === 'gather' ? tale.goal.need ?? 2 : 0; const chests = Math.max(need + 1, 2 + Math.floor(tale.size / 4)); const spots = [...ends, ...free()].filter((c, i, a) => a.indexOf(c) === i);
+  for (let i = 0; i < chests; i++) { const c = spots[i]; if (!c) break; const quest = i < need; const trap = !quest ? chance(0.55) : chance(0.4); const box: Chest = { diff: Math.min(5, 1 + Math.floor(tale.rank * 0.65) + irand(0, 1)), locked: chance(quest ? 0.45 : 0.65), trap: trap ? pick<Trap['type']>(['spike', 'gas', 'alarm']) : null, read: false, open: false, loot: loot(tale.rank, quest) }; c.kind = 'chest'; c.chest = box; }
+  const rest = free(); rest.splice(0, 1).forEach((c) => { c.kind = 'spring'; }); rest.splice(0, tale.size > 7 ? 2 : 1).forEach((c) => { c.kind = 'cover'; });
+  for (const c of cells) if (c.id !== 0 && (c.kind === 'plain' || c.kind === 'chest') && chance(c.kind === 'chest' ? 0 : 0.2 + tale.rank * 0.02)) c.trap = trapOf(tale.rank);
+  const seq = { n: 0 }; const tokens: Token[] = []; const put = (at: number, foes: string[], mode: Token['mode'], boss = false) => tokens.push({ id: ++seq.n, at, foes, mode, boss, weak: false });
+  if (tale.goal.foes) put(last.id, tale.goal.foes, 'guard', true);
+  const pool = place.foes.filter((f) => FOES[f]!.rank <= tale.rank + 1 && FOES[f]!.rank >= tale.rank - 2); const party = pool.length ? pool : place.foes; const n = 2 + Math.floor(tale.size / 4);
+  shuffle(cells.filter((c) => !c.block && c.kind !== 'goal' && c.kind !== 'event' && (from.get(c.id) ?? 0) >= 3)).slice(0, n).forEach((c, i) => put(c.id, group(party, tale.rank), i === 0 ? 'hunt' : chance(0.3) ? 'guard' : 'roam'));
+  const trip: Trip = { tale, turn: 0, cells, at: 0, tokens, elems: { ...place.elems }, got: 0, seq: seq.n, wins: 0, meet: null, edge: null, log: [] }; arrive(trip, 0); return trip;
+}
+const group = (pool: string[], rank: number) => { const lead = pick(pool); const n = rank <= 1 ? irand(1, 2) : rank <= 3 ? irand(1, 3) : irand(2, 3); return Array.from({ length: n }, (_, i) => (i === 0 || chance(0.6) ? lead : pick(pool))); };
+
+function lay(tale: Tale): Cell[] {
+  const cells: Cell[] = []; const used = new Map<string, Cell>(); const add = (q: number, r: number, kind: Cell['kind'] = 'plain') => { const c: Cell = { id: cells.length, q, r, h: Math.round(rnd() * 3) / 3, kind, look: irand(0, 5), seen: false, been: false }; cells.push(c); used.set(key(q, r), c); return c; };
+  const touch = (q: number, r: number) => DIRS.filter(([a, b]) => used.has(key(q + a, r + b))).length; const xOf = (q: number, r: number) => q + r / 2;
+  // 奥（r の負の向き）へ向かって、蛇行する本道
+  let q = 0; let r = 0; add(0, 0, 'start');
+  for (let i = 1; i < tale.size + 3; i++) {
+    const opts = DIRS.map(([a, b]) => [q + a, r + b] as const).filter(([a, b]) => !used.has(key(a, b)) && touch(a, b) === 1 && b <= r && Math.abs(xOf(a, b)) <= 2.6); if (!opts.length) return []; const up = opts.filter(([, b]) => b < r); const [a, b] = up.length && chance(0.62) ? pick(up) : pick(opts); q = a; r = b; add(q, r);
+  }
+  cells[cells.length - 1]!.kind = 'goal'; const goal = cells.length - 1;
+  // 枝道
+  const want = Math.round(tale.size * 1.15); for (let n = 0, guard = 0; n < want && guard < 200; guard++) {
+    let c = pick(cells.filter((x) => x.kind !== 'goal')); const len = irand(1, 3); for (let i = 0; i < len && n < want; i++) { const o = DIRS.map(([a, b]) => [c.q + a, c.r + b] as const).filter(([a, b]) => !used.has(key(a, b)) && touch(a, b) <= (chance(0.25) ? 2 : 1) && Math.abs(xOf(a, b)) <= 3.1 && b >= cells[goal]!.r && b <= 1 && !near({ q: a, r: b } as Cell, cells[goal]!)); if (!o.length) break; const [a, b] = pick(o); c = add(a, b); n++; }
+  }
+  // 近道をふさぐ障害
+  const place = PLACES[tale.place]!; const d = steps(cells, 0); const holes = new Map<string, Cell[]>(); for (const c of cells) for (const [a, b] of DIRS) { const k = key(c.q + a, c.r + b); if (!used.has(k)) holes.set(k, [...(holes.get(k) ?? []), c]); }
+  const cuts = [...holes].map(([k, near2]) => ({ k, near2, gain: Math.max(...near2.map((c) => d.get(c.id)!)) - Math.min(...near2.map((c) => d.get(c.id)!)) })).filter((x) => x.gain >= 4 && Math.abs(xOf(...(x.k.split(',').map(Number) as [number, number]))) <= 3.1).sort((a, b) => b.gain - a.gain);
+  for (const x of shuffle(cuts.slice(0, 5)).slice(0, 2)) { const [a, b] = x.k.split(',').map(Number) as [number, number]; if (cells.some((c) => c.block && near(c, { q: a, r: b } as Cell))) continue; const c = add(a, b, 'block'); c.block = { type: pick<BlockType>(place.blocks), diff: Math.min(5, 1 + Math.floor(tale.rank * 0.6) + irand(0, 1)), open: false }; }
+  return cells;
+}
+function trace(cells: Cell[], to: number, d: Map<number, number>): Cell[] { const out = [cells[to]!]; let c = cells[to]!; while (d.get(c.id)! > 0) { c = neighbors(cells, c).find((n) => d.get(n.id) === d.get(c.id)! - 1)!; out.unshift(c); } return out; }
+
+/** 札に立つ。まわりの札がめくれる。めくれた枚数を返す */
+export function arrive(t: Trip, id: number): number[] { const c = t.cells[id]!; t.at = id; c.been = true; const open = [c, ...neighbors(t.cells, c)].filter((x) => !x.seen); open.forEach((x) => { x.seen = true; }); return open.map((x) => x.id); }
+/** 伏せた札のうち、めくれた札のとなりにあるもの。「？」として見える */
+export const rumor = (t: Trip) => new Set(t.cells.filter((c) => !c.seen && neighbors(t.cells, c).some((n) => n.seen)).map((c) => c.id));
+export function revealNear(t: Trip, reach: number): number[] { const d = steps(t.cells, t.at, true); const o = t.cells.filter((c) => !c.seen && (d.get(c.id) ?? 99) <= reach); o.forEach((c) => { c.seen = true; }); return o.map((c) => c.id); }
+/** 札の中心。六角の一辺を1とした平面の位置 */
+export const spot = (c: { q: number; r: number }) => ({ x: Math.sqrt(3) * (c.q + c.r / 2), z: 1.5 * c.r });

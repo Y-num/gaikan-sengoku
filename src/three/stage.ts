@@ -11,7 +11,7 @@ class Stage {
   private ensure() {
     if (this.r || this.failed) return;
     try { this.r = makeRenderer(false); const c = this.r.domElement; c.className = 'gl'; c.setAttribute('aria-hidden', 'true'); const p = new THREE.PMREMGenerator(this.r); this.env = p.fromScene(new RoomEnvironment(), 0.04).texture; p.dispose(); this.ratio = Math.min(2, window.devicePixelRatio || 1); }
-    catch { this.failed = true; } // 3Dが使えない端末でも、名札とボタンだけで遊べる
+    catch { this.failed = true; } // 使えないことは題字の画面で伝える
   }
   show(host: HTMLElement, view: View) {
     this.ensure(); this.view = view; this.host = host; this.size = [0, 0]; this.count = 0; if (this.r) { host.prepend(this.r.domElement); view.scene.environment = this.env; }
@@ -27,6 +27,7 @@ class Stage {
     if (raw < 250) this.slow = raw > 30 ? this.slow + 1 : Math.max(0, this.slow - 0.5); if (this.slow > 50 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.4); this.slow = 0; this.size = [0, 0]; }
     v.frame(dt, now / 1000); if (!this.r) return; const n = (v.shadowStep ?? 1) + (this.ratio < 1.7 ? 1 : 0); this.r.shadowMap.autoUpdate = false; if (this.count++ % n === 0) this.r.shadowMap.needsUpdate = true; this.r.render(v.scene, v.camera);
   };
+  get broken() { return this.failed; }
   info() { return this.r ? { ...this.r.info.render, geometries: this.r.info.memory.geometries, textures: this.r.info.memory.textures, ratio: this.ratio } : null; }
 }
 export const stage = new Stage();

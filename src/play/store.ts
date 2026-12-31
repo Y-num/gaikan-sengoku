@@ -1,0 +1,66 @@
+/** 画面の状態。Game はその場で書きかえ、bump() で描き直す */
+import { useSyncExternalStore } from 'react';
+import type { Battle, Choice, Eye, Game, Happening, Kind, Line, Plan } from '../saga/types';
+import type { Check, Note } from '../saga/trip';
+import { crown, load, newGame, revive, save, wipe } from '../saga/game';
+import { defaultLLMSettings, type LLMSettings, type ProviderId } from '../gm/providers';
+import type { BoardView } from '../three/boardView';
+import type { BattleView } from '../three/battleView';
+import { sfx } from '../audio/sfx';
+
+export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending';
+export interface ReelAsk { key: number; mode: 'field' | 'battle'; eyes: Eye[]; title: string; who: string; kind: Kind; rate: number; next: string | null; danger: number; held: number }
+export interface EventUI { cell: number; it: Happening; result: Note | null }
+export type ReelSpeed = 'slow' | 'normal' | 'fast';
+export interface Opt { reel: ReelSpeed; quick: boolean }
+export interface UI {
+  screen: Screen; game: Game | null; saved: Game | null; busy: boolean; opt: Opt; llm: LLMSettings;
+  talk: { lines: Line[]; title: string } | null; reel: ReelAsk | null; note: (Note & { key: number }) | null; event: EventUI | null;
+  /** 自由な行動の見立て。やってみるか、書き直すかを選ぶ */
+  propose: { text: string; choice: Choice; check: Check; ai: boolean } | null; thinking: boolean;
+  battle: Battle | null; plan: Plan[]; phase: 'plan' | 'run'; at: number; focus: string | null; ticker: string;
+  spoils: { gold: number; item: string | null; grew: string[]; best: number } | null; over: 'lose' | 'time' | null; toast: { id: number; text: string } | null; joined: string[];
+}
+const OPT = 'gaikan.saga.opt'; const LLM = 'gaikan.llm';
+const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
+const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境でも遊べる */ } };
+function readLLM(): LLMSettings { const d = defaultLLMSettings(); const x = read(LLM) as Partial<LLMSettings> | null; if (!x || typeof x !== 'object') return d; const c = (x.configs ?? {}) as Partial<LLMSettings['configs']>; for (const k of ['gemini', 'openai', 'claude'] as const) d.configs[k] = { ...d.configs[k], ...c[k] }; if ((['local', 'gemini', 'openai', 'claude'] as unknown[]).includes(x.provider)) d.provider = x.provider as ProviderId; return d; }
+const o = read(OPT) as Partial<Opt> | null;
+
+export let ui: UI = { screen: 'title', game: null, saved: load(), busy: false, opt: { reel: (['slow', 'normal', 'fast'] as unknown[]).includes(o?.reel) ? o!.reel! : 'normal', quick: !!o?.quick }, llm: readLLM(), talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan', at: 0, focus: null, ticker: '', spoils: null, over: null, toast: null, joined: [] };
+const subs = new Set<() => void>();
+export function set(p: Partial<UI>) { ui = { ...ui, ...p }; subs.forEach((f) => f()); }
+export const bump = () => set({});
+export const useUI = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => ui);
+/** いま画面に出ている3D。進行役から動きを頼むときに使う */
+export const views: { board: BoardView | null; battle: BattleView | null } = { board: null, battle: null };
+
+let seq = 1; let bye = 0;
+export function toast(text: string) { const id = ++seq; set({ toast: { id, text } }); window.clearTimeout(bye); bye = window.setTimeout(() => { if (ui.toast?.id === id) set({ toast: null }); }, 2600); }
+export const say = (n: Note) => set({ note: { ...n, key: ++seq } });
+export const setOpt = (p: Partial<Opt>) => { const opt = { ...ui.opt, ...p }; write(OPT, opt); set({ opt }); };
+export const setLLM = (llm: LLMSettings) => { write(LLM, llm); set({ llm }); };
+export const keep = () => { if (ui.game && !save(ui.game)) toast('この端末では保存できません'); };
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** 同時に2つの行動が走らないようにする */
+export async function act(fn: () => Promise<void> | void) { if (ui.busy) return; set({ busy: true }); try { await fn(); } catch (e) { console.error(e); toast('うまく進めませんでした。もう一度ためしてください'); } finally { set({ busy: false }); } }
+
+/* ───── 待つもの ───── */
+let endTalk: (() => void) | null = null; let endReel: ((r: { eye: Eye; link: boolean }) => void) | null = null;
+export const talk = (lines: Line[], title = '') => (lines.length ? new Promise<void>((r) => { endTalk = r; set({ talk: { lines, title } }); }) : Promise.resolve());
+export function closeTalk() { const f = endTalk; endTalk = null; set({ talk: null }); f?.(); }
+export const askReel = (a: Omit<ReelAsk, 'key' | 'next' | 'danger' | 'held'> & Partial<ReelAsk>) => new Promise<{ eye: Eye; link: boolean }>((r) => { endReel = r; set({ reel: { next: null, danger: 0, held: 0, ...a, key: ++seq } }); });
+export function closeReel(eye: Eye, link: boolean) { const f = endReel; endReel = null; set({ reel: null }); f?.({ eye, link }); }
+const drop = () => { endTalk = endReel = null; };
+
+/* ───── 画面の行き来 ───── */
+const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [] };
+export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended ? 'ending' : g.trip ? 'field' : 'town');
+export function open(g: Game) { drop(); set({ ...clean, game: g, screen: screenOf(g) }); }
+export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }
+export function toTitle() { drop(); if (ui.game) keep(); set({ ...clean, game: null, saved: load(), screen: 'title' }); }
+export function erase() { drop(); wipe(); set({ ...clean, game: null, saved: null, screen: 'title' }); }
+export const told = (id: string) => { const g = ui.game; if (g && !g.told[id]) { g.told[id] = true; keep(); bump(); sfx('tap'); } };
+export const exportText = () => (ui.game ? JSON.stringify(ui.game) : '');
+export function importText(t: string): boolean { try { const g = revive(JSON.parse(t)); if (!g) return false; save(g); open(g); return true; } catch { return false; } }
+export const markWon = (id: string) => crown(id);

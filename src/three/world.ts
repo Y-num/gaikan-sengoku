@@ -1,7 +1,7 @@
 /** 土地ごとの色と光、建物、粒の演出。地図・戦場・タイトルで同じものを使う */
 import * as THREE from 'three';
 import { Builder, ball, box, cone, facet, horn, mixColor, plate, ring, rnd, rod, toGroup, turned, type V3 } from './kit';
-import type { Terrain } from '../data/bases';
+import type { Terrain } from '../saga/places';
 
 type B = Builder;
 /** 地面2色、崖、その地の光 */
@@ -74,8 +74,6 @@ export const SITES: Record<Terrain, (b: B) => void> = {
 };
 /** 旗。持ち主の色で染める */
 export function banner(b: B, c: string, at: V3, h = 0.95, s = 1) { b.add(rod(0.016 * s, 0.013 * s, h, 7), '#4a3f3a', { at }); b.add(ball(0.03 * s, 10), '#d9a94a', { at: [at[0], at[1] + h, at[2]] }, 'metal'); b.add(box(0.26 * s, 0.018 * s, 0.018 * s, 0.004), '#4a3f3a', { at: [at[0] + 0.11 * s, at[1] + h - 0.05 * s, at[2]] }); b.add(plate([[0, 0], [0.22 * s, 0], [0.22 * s, -0.42 * s], [0.11 * s, -0.36 * s], [0, -0.42 * s]], 0.01, 0.002), c, { at: [at[0] + 0.012, at[1] + h - 0.06 * s, at[2]] }); b.add(ball(0.05 * s, 12), '#fbf6ec', { at: [at[0] + 0.12 * s, at[1] + h - 0.21 * s, at[2]], size: [1, 1, 0.22] }); }
-
-/* ───── 霧 ───── */
 
 /* ───── 粒 ───── */
 interface Puff { p: THREE.Vector3; v: THREE.Vector3; g: number; life: number; max: number; r: number; grow: number; c: THREE.Color }

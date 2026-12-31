@@ -1,33 +1,38 @@
 import { useState } from 'react';
-import { setUI, useUI } from './store/game';
-import { TitleScreen } from './ui/TitleScreen';
-import { GameScreen } from './ui/GameScreen';
-import { BattleScreen } from './ui/BattleScreen';
-import { DiceOverlay } from './ui/DiceOverlay';
-import { HelpSheet } from './ui/Help';
-import { SettingsModal } from './ui/SettingsModal';
-import { AttackModal, EndingModal, EventModal, ReportModal, SceneModal } from './ui/Modals';
+import { useUI } from './play/store';
+import { canRetry, retry } from './play/battle';
+import { goHome, restart } from './play/field';
+import { sfx } from './audio/sfx';
+import { Pick, Title } from './ui/Title';
+import { Town } from './ui/Town';
+import { EventCard, Field, Propose } from './ui/Field';
+import { Battle } from './ui/Battle';
+import { Ending, Growth } from './ui/Growth';
+import { Reel } from './ui/Reel';
+import { Talk } from './ui/Talk';
+import { Help } from './ui/Help';
+import { Settings } from './ui/Settings';
+import { Sheet } from './ui/bits';
 
 export function App() {
-  const ui = useUI();
-  const [settings, setSettings] = useState(false);
-  const g = ui.game;
+  const st = useUI(); const [panel, setPanel] = useState<'help' | 'settings' | null>(null); const [page, setPage] = useState(0); const s = st.screen;
+  const help = (n = 0) => { sfx('tap'); setPage(n); setPanel('help'); }; const settings = () => { sfx('tap'); setPanel('settings'); };
   return (
-    <div className="stage">
-      <div className="phone">
-        {!g ? <TitleScreen onSettings={() => setSettings(true)} />
-          : g.battle ? <BattleScreen key={g.battle.id} onSettings={() => setSettings(true)} />
-            : <GameScreen onSettings={() => setSettings(true)} />}
-        {g && !g.battle && (ui.report ? <ReportModal report={ui.report} />
-          : ui.scene ? <SceneModal key={ui.scene.log} scene={ui.scene} />
-          : g.ending ? <EndingModal />
-            : g.pendingAttack ? <AttackModal />
-              : g.pendingEvent ? <EventModal /> : null)}
-        {ui.help && <HelpSheet onClose={() => setUI({ help: false })} />}
-        {settings && <SettingsModal onClose={() => setSettings(false)} />}
-        {ui.dice && <DiceOverlay key={`${ui.dice.d1}${ui.dice.d2}${ui.dice.reason}`} dice={ui.dice} />}
-        <div className="toast-wrap" role="status" aria-live="polite">{ui.toast && <div className="toast" key={ui.toast.id}>{ui.toast.text}</div>}</div>
-      </div>
-    </div>
+    <div className="stage-bg"><div className="phone">
+      {s === 'title' && <Title onSettings={settings} onHelp={() => help()} />}
+      {s === 'pick' && <Pick />}
+      {st.game && s === 'town' && <Town onSettings={settings} onHelp={() => help()} />}
+      {st.game?.trip && s === 'field' && <Field key={st.game.trip.tale.id} onSettings={settings} onHelp={() => help(1)} />}
+      {st.battle && s === 'battle' && <Battle key={st.battle.id} onHelp={() => help(2)} />}
+      {st.game && s === 'growth' && <Growth />}
+      {st.game && s === 'ending' && <Ending />}
+      {st.event && <EventCard />}{st.propose && <Propose />}
+      {st.reel && <Reel key={st.reel.key} ask={st.reel} />}
+      {st.talk && <Talk key={st.talk.lines[0]![1]} lines={st.talk.lines} title={st.talk.title} />}
+      {st.over && <Sheet title={st.over === 'lose' ? '主人公が倒れた' : '期限が尽きた'} cls="over"><p>{st.over === 'lose' ? '物語はここで途切れます。もう一度、立ち上がりますか。' : '日が落ち、引き返すしかなくなりました。拾った物とお金は残りますが、成長はできません。'}</p>
+        {st.over === 'lose' ? <>{canRetry() && <button className="btn main" onClick={() => { sfx('confirm'); retry(); }}><b>この戦いをやり直す</b><small>出会ったところから</small></button>}<button className="btn" onClick={() => { sfx('confirm'); restart(); }}><b>旅立つ前にもどる</b><small>寄り道をして強くなる</small></button></> : <button className="btn main" onClick={() => { sfx('confirm'); goHome(); }}><b>町へもどる</b></button>}</Sheet>}
+      {panel === 'help' && <Help first={page} onClose={() => setPanel(null)} />}{panel === 'settings' && <Settings onClose={() => setPanel(null)} />}
+      <div className="toast-wrap" role="status" aria-live="polite">{st.toast && <div className="toast" key={st.toast.id}>{st.toast.text}</div>}</div>
+    </div></div>
   );
 }

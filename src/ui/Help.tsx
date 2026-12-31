@@ -1,30 +1,18 @@
 import { useState } from 'react';
-import { Face, Jar, Sheet } from './bits';
+import { CHAIN } from '../saga/fight';
+import { ALL_KINDS, GROUP, KINDS, type Group } from '../saga/kinds';
 import { sfx } from '../audio/sfx';
+import { HexBoard, Mark, Sheet } from './bits';
 
-const PAGES = [
-  { title: '目的', art: <div className="row center"><Face id="gardrik" size={64} lord /><Face id="ignacia" size={64} lord /><Face id="violetta" size={64} lord /><Face id="zanga" size={64} lord /></div>,
-    body: <><p><b>30日以内に、地図の8つの島をすべて味方にすれば勝ち</b>です。</p><p>あなたは小さな勢力「灰狼衆」のリーダー、ノア。最初の拠点は1つだけ。まわりには4つの勢力がいます。</p><p>攻めて奪っても、同盟を組んで仲間にしてもかまいません。</p></> },
-  { title: '1日の流れ', art: <div className="help-flow"><span><b>①</b>作戦で<br />弱らせる</span><i /><span><b>②</b>攻めて<br />奪う</span><i /><span><b>③</b>次の日へ</span></div>,
-    body: <><p>1日に<b>5回</b>行動できます。</p><ul><li><b>作戦</b>（1回）　毒、放火、買収など。敵を弱らせて、次の戦いを有利にします。</li><li><b>攻める</b>（2回）　となりの拠点に攻め込みます。</li><li><b>国づくり</b>（1回）　お金、食料、兵を増やし、島を育てます。</li></ul><p>使い切ったら「次の日へ」。行動回数が戻り、敵も動きます。</p></> },
-  { title: '作戦は自由', art: <div className="row center"><Face id="noa" size={64} /><Face id="tsubame" size={64} /><Face id="melchi" size={64} /></div>,
-    body: <><p>おすすめから選ぶほか、<b>思いついたことを文章で書いて実行</b>できます。</p><p className="help-ex">例：敵の大将に偽のラブレターを送って、会議をすっぽかさせる</p><p>成功するかはサイコロ2個で決まります。ボタンの<b>％が成功率</b>です。得意な仲間が自動で担当します。</p></> },
-  { title: '国を育てる', art: <div className="jars"><Jar terrain="plain" growth={6} label="荒れ地" /><Jar terrain="plain" growth={48} label="若葉" /><Jar terrain="plain" growth={96} label="花ざかり" /></div>,
-    body: <><p>8つの島は、器に入った小さな国です。<b>味方の島は毎朝少しずつ育ち</b>、草木と家と灯りが増えます。</p><p>育つほど<b>毎朝の収入が増えます</b>（花ざかりで+32%）。「国づくり」の「育てる」や、水路を引く、花を植えるといった作戦で早く育ちます。</p><p>火事や毒、攻め込まれた戦いでは枯れます。地図の虫めがねで近くから見られます。</p></> },
-  { title: '戦い', art: <div className="row center"><Face id="garm" size={72} /><Face id="noa" size={72} /><Face id="mob:coffin:sword" size={72} /><Face id="mob:coffin:guard" size={72} /></div>,
-    body: <><p>最大6人ずつで戦い、<b>敵を全員倒せば勝ち</b>です。名札の数字が兵の数で、減ると小さな駒も減ります。減るほど攻撃も弱くなります。</p><p>剣や槍は、敵の前列がいる間は後列に届きません。弓と術は届きます。</p><p>迷ったら「おまかせ」で自動で戦えます。負かした敵の将は捕まえて仲間にできます。</p></> },
-];
-
-export function HelpSheet({ onClose }: { onClose: () => void }) {
-  const [i, setI] = useState(0); const p = PAGES[i]!; const last = i === PAGES.length - 1;
+const TABS = ['流れ', 'リール', '戦い', '成長'] as const;
+export function Help({ onClose, first = 0 }: { onClose: () => void; first?: number }) {
+  const [t, setT] = useState(first);
   return (
-    <Sheet title={<><small>あそびかた {i + 1}/{PAGES.length}</small>{p.title}</>} onClose={onClose}>
-      <div className="help-art">{p.art}</div>
-      <div className="help">{p.body}</div>
-      <div className="grid2">
-        <button className="btn ghost" onClick={() => { sfx('tap'); if (i) setI(i - 1); else onClose(); }}>{i ? '戻る' : 'とばす'}</button>
-        <button className="btn primary" onClick={() => { sfx('confirm'); if (last) onClose(); else setI(i + 1); }}>{last ? 'わかった' : '次へ'}</button>
-      </div>
+    <Sheet title="あそびかた" onClose={onClose}><div className="seg">{TABS.map((x, i) => <button key={x} className={t === i ? 'on' : ''} onClick={() => { sfx('tap'); setT(i); }}>{x}</button>)}</div>
+      {t === 0 && <ol className="guide"><li><b>町で冒険を選ぶ</b>1話が1つの冒険です。寄り道は何度でもできます。</li><li><b>札をめくって進む</b>光っている札を押すと、コマが1つ進みます。進む・休む・調べるなど、1つの行動で1ターンすぎ、敵のコマも動きます。</li><li><b>期限までに目的を果たす</b>ターンが尽きると町へもどされます。拾った物とお金は残りますが、成長はできません。</li><li><b>札をはめて強くなる</b>経験値はありません。果たした冒険のたびに、全員が札を1枚ずつはめます。</li></ol>}
+      {t === 1 && <><p>罠・錠・交渉・出来事は、回るリールを止めて決めます。12の目が上から下へ流れます。</p><ul className="eyes"><li className="great"><b>◎</b>大成功　効き目が大きい</li><li className="good"><b>○</b>成功</li><li className="miss"><b>×</b>失敗</li><li className="bomb"><b>爆</b>大失敗　痛い目にあう</li></ul><p>冒険のリールは、止めたあと<b>半分の確率で1目すべります</b>。ねらう目の次の目も見て止めましょう。技能が高いほど○と◎が増えます。</p><p>回る速さは設定で変えられます。</p></>}
+      {t === 2 && <><p><b>HPは鎧、LPは命</b>です。技を使うとHPが減り、HPが少ないほど攻撃がLPに届きます。LPが0になると倒れ、主人公が倒れると負けです。</p><p>1ターンに5つまで行動を決めます。敵がねらうのは<b>そのターンに行動した人だけ</b>。休んだ人はHPがもどります。</p><p>戦いのリールの数字は技のLVで、すべりません。止めるときに<b>つなぐ</b>と、次の技とまとめて放ち、連携になります。</p><table className="chain-table"><tbody><tr><th>連携</th>{[2, 3, 4, 5].map((n) => <td key={n}>{n}</td>)}</tr><tr><th>威力</th>{[2, 3, 4, 5].map((n) => <td key={n}>{CHAIN[n]}倍</td>)}</tr></tbody></table><p>つないでいる間に敵が割り込むと、連携がくずれて技のLVが半分になり、受ける傷も増えます。つなげるのは、ちがう仲間が同じ敵をねらうときです。</p><p>武器の技を使っていると、新しい技をひらめくことがあります。五行の強い術は威力が上がり、使うほどその力が強まります。</p></>}
+      {t === 3 && <><p>札には技能とレベルがあり、はめた穴の能力も伸びます。同じ色が一列にそろうと1.5倍になり、技能も1つ上がります。</p><div className="center"><HexBoard board={[{ kind: 'sword', lv: 2 }, { kind: 'spear', lv: 1 }, { kind: 'lock', lv: 1 }, null, { kind: 'heavy', lv: 2 }, null, { kind: 'aid', lv: 1 }]} size={210} /></div>{(Object.keys(GROUP) as Group[]).map((x) => <div key={x} className="kinds"><h3 style={{ color: GROUP[x].color }}>{GROUP[x].name}の札</h3><ul>{ALL_KINDS.filter((k) => KINDS[k].group === x).map((k) => <li key={k}><Mark k={k} size={20} /><b>{KINDS[k].name}</b><small>{KINDS[k].desc}</small></li>)}</ul></div>)}</>}
     </Sheet>
   );
 }

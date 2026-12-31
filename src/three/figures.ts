@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import { Builder, MaskForm, ball, box, cone, hoodShell, horn, mixColor, panel, pill, plate, ring, rod, toGroup, turned, type Bump, type Finish, type V3 } from './kit';
-import type { ClassId } from '../core/types';
+import { MONSTERS } from './monsters';
+export type ClassId = 'guard' | 'sword' | 'lancer' | 'archer' | 'mage' | 'rogue' | 'priest' | 'beast' | 'gunner';
 
 const HY = 1.33;
 const INK = '#23262c'; const BONE = '#efe8da'; const IVORY = '#f7f3ea'; const GOLD = '#d9a94a'; const STEEL = '#aab4bf'; const IRON = '#565d68'; const WOOD = '#7a5439'; const RED = '#c9372c';
@@ -211,12 +212,13 @@ function plinth(b: B, c: string, r = 0.54) { b.add(turned([[0, -0.11], [r, -0.11
 
 export interface FigureOpt { plinth?: string }
 const cache = new Map<string, ReturnType<Builder['merged']>>();
-/** key: 武将ID / class:兵種 / mob:勢力:兵種。color は一般兵の旗の色 */
+/** key: 人物ID / mon:魔物 / mob:勢力:兵種。color は一般兵の旗の色 */
 export function figure(key: string, color: string, opt: FigureOpt = {}): THREE.Group {
   const id = `${key}@${key in FIGURES ? '' : color}@${opt.plinth ?? ''}`; let parts = cache.get(id);
   if (!parts) {
     const b = new Builder(0.5);
     if (Object.hasOwn(FIGURES, key)) FIGURES[key]!(b);
+    else if (key.startsWith('mon:')) (MONSTERS[key.slice(4)] ?? MONSTERS.slime)!(b);
     else { const p = key.split(':'); const faction = p[0] === 'mob' ? p[1]! : 'free'; const cls = ((p[0] === 'mob' ? p[2] : p[1]) ?? 'sword') as ClassId; const c = mixColor(color, '#ffffff', 0.04); (KIT[cls] ?? KIT.sword)(b, c, mixColor(color, '#15161d', 0.45)); (HEADS[faction] ?? HEADS.free)!(b, c); }
     if (opt.plinth) plinth(b, opt.plinth);
     parts = b.merged(); cache.set(id, parts);
