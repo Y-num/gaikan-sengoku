@@ -16,12 +16,13 @@ export const KINDS: Record<Kind, KindDef> = {
   lock: { name: '鍵開け', mark: '鍵', group: 'craft', stat: 'skl', desc: '宝箱と門の錠を開ける' },
   trap: { name: '罠外し', mark: '罠', group: 'craft', stat: 'skl', desc: '床と宝箱の罠を外す' },
   eye: { name: '目利き', mark: '目', group: 'craft', stat: 'mnd', desc: '宝箱の中身と罠を見抜く' },
-  climb: { name: '登攀', mark: '登', group: 'craft', stat: 'vit', desc: '崖を越える' },
-  swim: { name: '水渡り', mark: '渉', group: 'craft', stat: 'vit', desc: '水辺を渡る' },
+  climb: { name: '登攀', mark: '登', group: 'craft', stat: 'vit', desc: '崖を越える。川に縄を渡せる' },
+  swim: { name: '水渡り', mark: '渉', group: 'craft', stat: 'vit', desc: '川を泳ぎ、舟をあやつる' },
   sneak: { name: '忍び足', mark: '忍', group: 'craft', stat: 'spd', desc: '敵をやりすごす' },
   talk: { name: '話術', mark: '話', group: 'craft', stat: 'mnd', desc: '敵や人と話をつける。店の値段も下がる' },
   lore: { name: '地読み', mark: '地', group: 'craft', stat: 'mnd', desc: 'まわりの札と隠れた物を見つける' },
   aid: { name: '手当て', mark: '癒', group: 'craft', stat: 'mnd', desc: '冒険の途中で傷をなおす' },
+  build: { name: '工作', mark: '工', group: 'craft', stat: 'skl', desc: '木材で川に橋をかけ、舟を組む' },
   fire: { name: '火の術', mark: '火', group: 'spell', stat: 'mag', desc: '敵すべてを焼く術を使える' },
   earth: { name: '土の術', mark: '土', group: 'spell', stat: 'mag', desc: '守りの術を使える' },
   metal: { name: '金の術', mark: '金', group: 'spell', stat: 'mag', desc: 'LPを削る鋭い術を使える' },
@@ -33,7 +34,7 @@ export const KINDS: Record<Kind, KindDef> = {
 };
 export const ALL_KINDS = Object.keys(KINDS) as Kind[];
 export const ARMS: Arms[] = ['sword', 'spear', 'heavy', 'dagger', 'bow', 'fist'];
-export const CRAFTS: Craft[] = ['lock', 'trap', 'eye', 'climb', 'swim', 'sneak', 'talk', 'lore', 'aid'];
+export const CRAFTS: Craft[] = ['lock', 'trap', 'eye', 'climb', 'swim', 'sneak', 'talk', 'lore', 'aid', 'build'];
 export const TRAITS: Trait[] = ['tough', 'swift', 'focus'];
 export const ELEMS: Elem[] = ['fire', 'earth', 'metal', 'water', 'wood'];
 export const ELEM: Record<Elem, { name: string; color: string }> = {
@@ -52,7 +53,7 @@ export const SLOT: (Stat | 'hp')[] = ['hp', 'str', 'skl', 'spd', 'mnd', 'mag', '
 export const APT = ['', 'E', 'D', 'C', 'B', 'A'];
 
 export const BLOCK: Record<BlockType, { name: string; verb: string; kind: Kind; hurt: string }> = {
-  water: { name: '深い水', verb: '渡る', kind: 'swim', hurt: '流れに足を取られた' },
+  water: { name: '川', verb: '渡る', kind: 'swim', hurt: '流れに足を取られた' },
   cliff: { name: '切り立つ崖', verb: '登る', kind: 'climb', hurt: '足場がくずれた' },
   thorn: { name: 'いばらの壁', verb: '切り払う', kind: 'sword', hurt: 'とげが深く刺さった' },
   ward: { name: '光る封印', verb: '読み解く', kind: 'lore', hurt: '封印がはじけた' },

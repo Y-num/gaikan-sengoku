@@ -1,13 +1,16 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Game, Tale } from '../src/saga/types';
-import { depart, finish, forge, forgeCost, mainTale, newGame, repair, repairCost, retreat, setPanel, buy, equip } from '../src/saga/game';
+import { arm, buyGear, carve, depart, engraveCost, finish, forge, forgeCost, gearPrice, mainTale, newGame, repair, repairCost, retreat, sell, setPanel } from '../src/saga/game';
+import * as R from '../src/saga/river';
+import { giftWorth, keepGift, openDraft, ripe, takeCard } from '../src/saga/gifts';
+import { WEAR, isWear } from '../src/saga/gear';
 import { HEROES } from '../src/saga/tales';
 import { mulberry32, pick, rnd, setRandom } from '../src/saga/rng';
 import { EYES, battleEyes, gradeOf } from '../src/saga/reel';
 import * as T from '../src/saga/trip';
 import * as F from '../src/saga/fight';
 import { ARTS } from '../src/saga/arts';
-import { bestFit, sheetOf, spare, weaponOf } from '../src/saga/grow';
+import { bestFit, dressUp, fitOf, sheetOf, spare, spareWear } from '../src/saga/grow';
 import { WEAPON } from '../src/saga/goods';
 import { steps, neighbors } from '../src/saga/board';
 import { ruleLocal } from '../src/gm/gm';
@@ -34,15 +37,18 @@ function battle(g: Game): boolean {
   }
   expect(b.result).not.toBeNull(); if (b.result === 'win') { F.spoils(g, b); T.drop(t, k.id); t.wins++; t.edge = null; return true; } if (k.boss) stat.bl++; else stat.lose++; return false;
 }
+const picks = { n: 0, trips: 0, tries: 0, over: 0, fights: 0 };
 /** 1つの冒険を最後まで進める */
 function run(g: Game, tale: Tale): 'ok' | 'dead' | 'time' {
-  depart(g, tale); const t = g.trip!; const tried = new Map<number, number>();
+  depart(g, tale); const t = g.trip!; const tried = new Map<number, number>(); picks.trips++;
   for (let n = 0; n < 400; n++) {
+    while (ripe(t)) { openDraft(g); const o = t.draft!.cards; takeCard(g, o.map((c, i) => ({ i, v: giftWorth(g, c) })).sort((a, b) => b.v - a.v)[0]!.i); picks.n++; }
     if (t.meet) { const k = T.meeting(t)!; if (!k.boss && t.edge !== 'foe' && rnd() < 0.35) { const c = T.check(g, 'sneak', T.meetDiff(g, k), ''); const r = T.slip(g, 'sneak', roll(c), c.who); if (r.gone) continue; } if (!battle(g)) return 'dead'; continue; }
     if (T.reached(t)) return 'ok'; if (T.left(t) <= 0) return 'time';
     const c = T.here(t); if (c.kind === 'beast' && !c.done && !T.riding(t) && !tried.has(c.id)) { tried.set(c.id, 1); const r = ruleLocal(g, 'この獣の背に乗る', null).choice; const k = T.choiceCheck(g, r); T.choose(g, r, roll(k), k, true); T.tick(g); continue; } const low = T.alive(g).some((m) => m.hp < sheetOf(m).max * 0.45);
     if (c.kind === 'event' && !c.done) { c.done = true; const e = tale.events[c.event!]!; const ch = pick(e.choices); const k = T.choiceCheck(g, ch); T.choose(g, ch, roll(k), k); continue; }
     if (c.chest && !c.chest.open && (tried.get(c.id) ?? 0) < 8) { tried.set(c.id, (tried.get(c.id) ?? 0) + 1); if (c.chest.locked) { const k = T.chestCheck(g, 'lock'); T.chest(g, 'lock', roll(k), k.who); } else T.chest(g, 'open', 'good', g.hero); T.tick(g); continue; }
+    const river = R.riverNear(g); const ways = river && T.left(t) > 14 && (tried.get(river.id) ?? 0) < 3 ? R.openWays(g) : []; if (river && ways.length) { tried.set(river.id, (tried.get(river.id) ?? 0) + 1); const way = pick(ways); const team = way === 'rope' ? [R.able(g, 'rope')!.m.id] : undefined; const ck = R.wayCheck(g, river, way, team)!; const x = R.cross(g, river, way, roll(ck), ck, team); picks.tries++; if (x.over) picks.over++; if (x.ambush) { picks.fights++; T.step(g, river.id); if (!t.meet) T.ambush(t, team!); continue; } T.tick(g, x.turns); continue; }
     if (low && T.left(t) > 8) { T.rest(g); T.tick(g); continue; }
     const need = tale.goal.kind === 'gather' && t.got < tale.goal.need!; const d = steps(t.cells, t.at); const seen = t.cells.filter((x) => d.has(x.id) && x.id !== t.at);
     const goalAt = t.cells.find((x) => x.kind === 'goal')!; const spareTurns = T.left(t) - (steps(t.cells, t.at, true).get(goalAt.id) ?? 0) - 6; const greedy = !need && spareTurns > 0 ? seen.filter((x) => ((x.chest && !x.chest.open && (tried.get(x.id) ?? 0) < 8) || !x.been) && x.kind !== 'goal' && !T.tokenAt(t, x.id)).sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] : undefined;
@@ -52,9 +58,10 @@ function run(g: Game, tale: Tale): 'ok' | 'dead' | 'time' {
   throw new Error('終わらない冒険');
 }
 function town(g: Game) {
-  while (g.reward) { const id = g.reward.queue[0]!; const o = g.reward.offers[id]!; const b = bestFit(g.members[id]!, o); setPanel(g, id, o[b.panel]!, b.slot); }
-  for (const w of g.weapons) if (repairCost(g, w.id) > 0) repair(g, w.id);
-  for (const id of g.party) { const m = g.members[id]!; m.arms.forEach((wid, i) => { const w = weaponOf(g, wid); if (!w) return; const d = WEAPON[w.def]!; const s = [...g.stock].filter((x) => WEAPON[x]!.kind === d.kind && WEAPON[x]!.power > d.power + 3).pop(); if (s && buy(g, s)) equip(m, i as 0 | 1, g.weapons[g.weapons.length - 1]!.id); const sp = spare(g).filter((x) => WEAPON[x.def]!.kind === d.kind && WEAPON[x.def]!.power > d.power).pop(); if (sp) equip(m, i as 0 | 1, sp.id); const now = m.arms[i]; if (g.deep && now != null && forgeCost(g, now) * 2 < g.gold) forge(g, now); }); }
+  while (g.reward) { const id = g.reward.queue[0]; if (!id) { const o = g.reward.keep.map((c, i) => ({ i, v: giftWorth(g, { who: c.who, gift: c.gift }) })).sort((a, b) => b.v - a.v)[0]!; keepGift(g, o.i); break; } const o = g.reward.offers[id]!; const b = bestFit(g.members[id]!, o); setPanel(g, id, o[b.panel]!, b.slot); }
+  for (const id of g.party) { const m = g.members[id]!; dressUp(g, m); for (const w of [...g.stock]) { if (gearPrice(g, w) * 1.4 > g.gold) continue; const now = isWear(w) ? g.wears.filter((x) => m.wear.includes(x.id) && WEAR[x.def]!.slot === WEAR[w.def]!.slot)[0] : g.weapons.filter((x) => m.arms.includes(x.id)).sort((x, y) => fitOf(m, y) - fitOf(m, x))[0]; if (fitOf(m, w) > (now ? fitOf(m, now) * (isWear(w) ? 1.3 : 1.12) : 0)) { buyGear(g, w); dressUp(g, m); } } }
+  for (const w of [...spare(g), ...spareWear(g)]) sell(g, w.id); for (const w of g.weapons) if (repairCost(g, w.id) > 0) repair(g, w.id);
+  for (const id of g.party) { const m = g.members[id]!; if (m.arms[0] === null && g.weapons.length) arm(g, m, 0, null); for (const wid of [...m.arms, ...m.wear]) { if (wid === null || !g.deep) continue; if (forgeCost(g, wid) * 2 < g.gold) forge(g, wid); if (engraveCost(g, wid) * 3 < g.gold) carve(g, wid); } }
 }
 describe('全編の自動プレイ', () => {
   for (const h of HEROES) for (const skill of [0.1, 0.5]) it(`${h.title}：目押し${skill * 100}%`, () => {
@@ -80,7 +87,7 @@ describe('百層の迷宮の自動プレイ', () => {
       }
       deep.push(g.deep); console.log('HP', sheetOf(g.members[g.hero]!).max, '金', g.gold, '話', g.chapter, '武器', g.weapons.map((w) => WEAPON[w.def]!.rank + '+' + w.plus).sort().slice(-6).join(' '));
     }
-    console.log(deep.join(), band.map((b, i) => `${i * 10 + 1}〜: ${b.ok}/${b.tries} 時間切れ${b.time} ${(b.turns / Math.max(1, b.tries)).toFixed(2)} ${(b.rounds / Math.max(1, b.fights)).toFixed(1)}T`).join('\n'));
+    console.log('天賦', (picks.n / picks.trips).toFixed(2), '川', JSON.stringify(picks)); console.log(deep.join(), band.map((b, i) => `${i * 10 + 1}〜: ${b.ok}/${b.tries} 時間切れ${b.time} ${(b.turns / Math.max(1, b.tries)).toFixed(2)} ${(b.rounds / Math.max(1, b.fights)).toFixed(1)}T`).join('\n'));
     for (const d of deep) expect(d).toBe(100);
   }, 90000);
 });

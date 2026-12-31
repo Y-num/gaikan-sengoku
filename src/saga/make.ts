@@ -16,6 +16,7 @@ export const ORIGINS: Origin[] = [
   { id: 'healer', name: '薬師', desc: '傷をなおし、話をまとめる', hp: 98, lp: 8, base: [7, 10, 9, 15, 13, 9], apt: [2, 3, 2, 5, 4, 3], arms: 'bow', skills: ['aid', 'water', 'talk'] },
   { id: 'monk', name: '拳士', desc: '武器がいらず、身も軽い', hp: 128, lp: 9, base: [14, 10, 14, 10, 6, 11], apt: [5, 2, 4, 3, 1, 3], arms: 'fist', skills: ['fist', 'swift', 'focus'] },
   { id: 'trader', name: '商人', desc: '目が利き、口がうまい。戦いは人なみ', hp: 100, lp: 8, base: [9, 12, 10, 15, 9, 9], apt: [2, 4, 3, 5, 3, 2], arms: 'spear', skills: ['talk', 'eye', 'lock'] },
+  { id: 'carpenter', name: '大工', desc: '橋も舟も、木があれば何とかする', hp: 126, lp: 9, base: [13, 13, 8, 9, 6, 13], apt: [4, 5, 2, 2, 1, 4], arms: 'heavy', skills: ['build', 'heavy', 'climb'] },
 ];
 export interface Nature { id: string; name: string; stat: Stat; say: Person['say'] }
 export const NATURES: Nature[] = [

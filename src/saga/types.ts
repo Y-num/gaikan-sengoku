@@ -2,14 +2,31 @@
 export type Stat = 'str' | 'skl' | 'spd' | 'mnd' | 'mag' | 'vit';
 export type Elem = 'fire' | 'earth' | 'metal' | 'water' | 'wood';
 export type Arms = 'sword' | 'spear' | 'heavy' | 'dagger' | 'bow' | 'fist';
-export type Craft = 'lock' | 'trap' | 'eye' | 'climb' | 'swim' | 'sneak' | 'talk' | 'lore' | 'aid';
+export type Craft = 'lock' | 'trap' | 'eye' | 'climb' | 'swim' | 'sneak' | 'talk' | 'lore' | 'aid' | 'build';
 export type Trait = 'tough' | 'swift' | 'focus';
 export type Kind = Arms | Craft | Elem | Trait;
 
-/** 成長の札。盤の7つの穴にはめる */
-export interface Panel { kind: Kind; lv: number }
-export interface Weapon { id: number; def: string; dur: number; plus: number }
-export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke';
+/** 効果ひとつ。id は gear.ts の MOD で引く。装備・札・天賦のどれにも付く */
+export interface Mod { id: string; n: number }
+/** 成長の札。盤の7つの穴にはめる。銘が入っていれば効果が1つ付く */
+export interface Panel { kind: Kind; lv: number; mod?: Mod }
+/** 武器・防具・飾り。同じ def でも、出来と効果は1つずつちがう */
+export interface Weapon {
+  id: number; def: string; dur: number; plus: number;
+  /** 希少度0〜4 */
+  rar: number;
+  /** 出来。威力にかかる倍率 */
+  q: number;
+  /** 残り回数の上限 */
+  top: number; mods: Mod[];
+  /** 伝説の品の名 */
+  nick?: string;
+  /** 呪われている */
+  hex?: boolean;
+}
+export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope';
+/** 天賦。旅のあいだに3枚から選んで得る力 */
+export interface Gift { id: string; name: string; rar: number; mods: Mod[] }
 
 export interface Member {
   id: string; hp: number; lp: number;
@@ -20,16 +37,24 @@ export interface Member {
   grown: number;
   /** この冒険で使った技能の回数。終わったあとに出る札の種類を決める */
   used: Partial<Record<Kind, number>>;
+  /** 防具と飾り */
+  wear: [number | null, number | null];
+  /** 身につけている物の効果をまとめた控え。refit で作り直す */
+  gear: Mod[];
+  /** 身に刻んだ天賦 / この旅のあいだだけの天賦 */
+  gifts: Gift[]; boost: Gift[];
 }
 
 /* ───── 物語 ───── */
 /** [話し手, 言葉]。話し手が null なら地の文 */
 export type Line = readonly [string | null, string];
 /** 冒険のあいだ続く効き目。left はターン数か回数（BOON の unit で決まる） */
-export type BoonId = 'ride' | 'beast' | 'guide' | 'torch' | 'hide' | 'feast' | 'guard' | 'snare' | 'luck';
+export type BoonId = 'ride' | 'beast' | 'guide' | 'torch' | 'hide' | 'feast' | 'guard' | 'snare' | 'luck' | 'boat';
 export interface Boon { id: BoonId; name: string; left: number; fig?: string }
 export interface Effect {
   hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string;
+  /** 木材と縄 */
+  log?: number; rope?: number;
   /** 続く効き目を得る */
   boon?: Boon;
   /** 期限がのびるターン数 */
@@ -72,13 +97,17 @@ export type Twist = 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | '
 export type BlockType = 'water' | 'cliff' | 'thorn' | 'ward' | 'gate';
 export interface Trap { type: 'spike' | 'gas' | 'alarm' | 'pit'; diff: number; known: boolean; live: boolean }
 export interface Chest { diff: number; locked: boolean; trap: Trap['type'] | null; read: boolean; open: boolean; loot: Loot }
-export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: 'weapon'; def: string } | { t: 'quest' };
+export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: 'weapon'; it: Weapon } | { t: 'quest' };
+/** 川の渡り方 */
+export type WayId = 'bridge' | 'boat' | 'rope' | 'swim' | 'ice' | 'vine';
 export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block'
   | 'herb' | 'beast' | 'camp' | 'shop' | 'shrine' | 'pool' | 'ore'
   | 'mire' | 'burn' | 'fog' | 'miasma' | 'warp' | 'nest' | 'ice';
-export interface Cell { id: number; q: number; r: number; h: number; kind: CellKind; look: number; seen: boolean; been: boolean; trap?: Trap; chest?: Chest; block?: { type: BlockType; diff: number; open: boolean }; event?: number; done?: boolean;
+export interface Cell { id: number; q: number; r: number; h: number; kind: CellKind; look: number; seen: boolean; been: boolean; trap?: Trap; chest?: Chest; block?: { type: BlockType; diff: number; open: boolean; by?: WayId }; event?: number; done?: boolean;
   /** 難度1〜5。奥の札ほど、深い冒険ほど高い */
   lv: number;
+  /** 川を渡らないと着けない中州 */
+  isle?: boolean;
   /** 札にいる獣 */
   beast?: string;
   /** この札で果たした自由な行動 */
@@ -94,7 +123,12 @@ export interface Trip {
   boons: Boon[];
   /** 乗騎での歩み。2歩で1ターン */
   stride: number;
+  /** 旅の経験。たまると天賦を1つ選べる */
+  xp: number; lv: number; draft: Draft | null;
+  /** 隊を分けている間、先に渡った者 */
+  split: string[] | null;
 }
+export interface Draft { cards: { who: string | null; gift: Gift }[]; again: number }
 
 /* ───── 自分でつくる仲間 ───── */
 export interface Look { wear: string; mask: string; hair: string; arms: Arms; c1: number; c2: number; c3: number }
@@ -105,9 +139,11 @@ export interface Game {
   /** 主の物語をどこまで進めたか */
   chapter: number; done: string[]; subs: Tale[]; trip: Trip | null;
   /** 冒険のあと、まだ選んでいない成長の札 */
-  reward: { queue: string[]; offers: Record<string, Panel[]> } | null;
+  reward: { queue: string[]; offers: Record<string, Panel[]>; /** 札を引き直した回数 */ re: number; /** 身に刻む天賦の候補 */ keep: { who: string; gift: Gift }[]; rank: number } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
-  camp: string | null; ended: boolean; told: Record<string, boolean>; stock: string[];
+  camp: string | null; ended: boolean; told: Record<string, boolean>; stock: Weapon[];
+  /** 防具と飾り */
+  wears: Weapon[];
   record: { tales: number; wins: number; chain: number; arts: number };
   made: Made[];
   /** 百層の迷宮で、果たした最も深い層 */
@@ -128,6 +164,8 @@ export type Ail = 'stun' | 'poison' | 'soft' | 'weak' | 'guard' | 'might';
 export interface Fighter {
   uid: string; ref: string; name: string; side: 'ally' | 'foe'; hp: number; max: number; lp: number; maxLp: number; stats: Record<Stat, number>; atk: number; def: number; rank: number;
   ail: Partial<Record<Ail, number>>; out: boolean; boss: boolean;
+  /** 味方の装備・札・天賦の効果 */
+  mod?: Record<string, number>; /** 踏みとどまりを使った */ grit?: boolean;
 }
 export interface Plan { who: string; art: string; weapon: number | null; target: string }
 export interface Link { plan: Plan; lv: number }
@@ -139,7 +177,7 @@ export interface Battle {
 }
 export type BattleEvent =
   | { t: 'act'; uid: string; name: string; lv: number; style: 'melee' | 'shot' | 'spell' | 'self'; fx: string; targets: string[] }
-  | { t: 'hit'; uid: string; dmg: number; hp: number; lp: number; lpDmg: number; chain: number }
+  | { t: 'hit'; uid: string; dmg: number; hp: number; lp: number; lpDmg: number; chain: number; crit?: boolean }
   | { t: 'heal'; uid: string; hp: number; n: number }
   | { t: 'ail'; uid: string; ail: Ail; on: boolean }
   | { t: 'miss'; uid: string }

@@ -17,5 +17,8 @@ export const WEAPON: Record<string, WeaponDef> = Object.fromEntries(WEAPONS.map(
 export const ITEMS: Record<ItemId, { name: string; desc: string; price: number }> = {
   salve: { name: '傷薬', desc: 'ひとりのHPを60なおす', price: 40 }, elixir: { name: '命の水', desc: 'ひとりのLPを2なおす', price: 160 },
   whet: { name: '砥石', desc: '武器の残り回数を15もどす', price: 60 }, smoke: { name: '煙玉', desc: '出会った敵から必ず離れる', price: 70 },
+  log: { name: '木材', desc: '川に橋をかけ、舟を組む', price: 25 }, rope: { name: '縄', desc: '隊を分けて、川に渡す', price: 45 },
 };
+/** 川を渡るための素材 */
+export const MATS: ItemId[] = ['log', 'rope'];
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];

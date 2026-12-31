@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Game, Tale } from '../saga/types';
-import { ITEMS, ITEM_IDS, WEAPON } from '../saga/goods';
+import { ITEMS, ITEM_IDS } from '../saga/goods';
 import { PLACES } from '../saga/places';
-import { ELEM, ELEMS, KINDS } from '../saga/kinds';
+import { ELEM, ELEMS } from '../saga/kinds';
 import { PERSON } from '../saga/people';
-import { PARTY, buy, discount, dismiss, forge, forgeCost, forgeTop, heroOf, mainTale, price, repair, repairCost, sell, toggleParty, townPlace, worthOf } from '../saga/game';
-import { sheetOf, weaponName, weaponPower } from '../saga/grow';
+import { PARTY, buy, buyGear, carve, discount, dismiss, engraveCost, forge, forgeCost, forgeTop, gearPrice, heroOf, mainTale, price, reforge, repair, repairCost, retuneCost, sell, toggleParty, townPlace, worthOf } from '../saga/game';
+import { sheetOf, spare, spareWear, weaponName } from '../saga/grow';
+import { RAR_MAX, isWear, modText } from '../saga/gear';
 import { stage } from '../three/stage';
 import { Diorama } from '../three/diorama';
 import { bump, keep, toast, useUI } from '../play/store';
@@ -14,6 +15,7 @@ import { sfx } from '../audio/sfx';
 import { Bar, Face, Icon, Mark, Sheet, Tip } from './bits';
 import { MemberSheet } from './Member';
 import { Maker } from './Maker';
+import { GearMark, GearRow, GearText } from './Gear';
 import { Depths } from './Depths';
 import { hardOf } from '../saga/cells';
 import { bestDepth } from '../saga/depths';
@@ -23,7 +25,7 @@ import { DEEDS } from '../gm/deeds';
 type Tab = 'go' | 'deep' | 'shop' | 'forge' | 'crew';
 const TABS: [Tab, string][] = [['go', '旅立つ'], ['deep', '百層'], ['crew', '仲間'], ['shop', '店'], ['forge', '鍛冶']];
 export const Danger = ({ n, max = 6 }: { n: number; max?: number }) => <span className="danger-dots" aria-label={`手ごわさ${n}`}>{Array.from({ length: max }, (_, i) => <i key={i} className={i < n ? 'on' : ''} />)}</span>;
-const owner = (g: Game, wid: number) => Object.values(g.members).find((m) => m.arms.includes(wid))?.id;
+const owner = (g: Game, wid: number) => Object.values(g.members).find((m) => m.arms.includes(wid) || m.wear.includes(wid))?.id;
 const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); bump(); toast(text); } else { sfx('cancel'); toast('お金が足りません'); } };
 
 /** 町の見た目と、仲間をつくる画面を行き来する */
@@ -47,12 +49,10 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
         {tab === 'shop' && <>
           {discount(g) < 1 && <p className="hint">話術の札のおかげで、{Math.round((1 - discount(g)) * 100)}%引きになっています。</p>}<h3>道具</h3>
           {ITEM_IDS.map((id) => <button key={id} className="row" onClick={() => deal(buy(g, id), `${ITEMS[id].name}を買った`)}><span><b>{ITEMS[id].name}</b><small>{ITEMS[id].desc}　持っている数 {g.bag[id]}</small></span><em className={g.gold < price(g, id) ? 'no' : ''}>{price(g, id)}</em></button>)}
-          <h3>武器</h3>{!g.stock.length && <p className="hint">売り切れです。冒険から帰ると、品ぞろえが変わります。</p>}
-          {g.stock.map((id) => { const d = WEAPON[id]!; const best = Math.max(0, ...g.party.flatMap((m) => g.members[m]!.arms).map((w) => g.weapons.find((x) => x.id === w)).filter((w) => w && WEAPON[w.def]!.kind === d.kind).map((w) => weaponPower(w!))); return <button key={id} className="row" onClick={() => deal(buy(g, id), `${d.name}を買った。仲間の画面で持ちかえられます`)}><Mark k={d.kind} /><span><b>{d.name}</b><small>{KINDS[d.kind].name}　威力{d.power}{best ? `（いま${best}）` : ''}　{d.dur}回　{d.desc}</small></span><em className={g.gold < price(g, id) ? 'no' : ''}>{price(g, id)}</em></button>; })}
+          <h3>武器・防具・飾り</h3><p className="hint">同じ名の品でも、出来と効果は1つずつちがいます。冒険から帰るたびに入れかわります。</p>{!g.stock.length && <p className="hint">売り切れです。</p>}
+          {g.stock.map((w) => <GearRow key={w.id} w={w} onClick={() => deal(!!buyGear(g, w), `${weaponName(w)}を買った。仲間の画面で身につけられます`)} right={<span className={g.gold < gearPrice(g, w) ? 'no' : ''}>{gearPrice(g, w)}</span>} />)}
         </>}
-        {tab === 'forge' && <><p className="hint">武器は使うたびに減り、0になると折れます。直すか、鍛えて威力を12%ずつ上げられます（いまは+{forgeTop(g)}まで。迷宮を深く潜ると上がります）。</p>
-          {[...g.weapons].sort((a, b) => Number(!owner(g, a.id)) - Number(!owner(g, b.id))).map((w) => { const d = WEAPON[w.def]!; const o = owner(g, w.id); const fix = repairCost(g, w.id); return <div key={w.id} className="smith"><div className="smith-top"><Mark k={d.kind} /><span><b>{weaponName(w)}</b><small>{o ? PERSON[o]!.name : '予備'}　威力{weaponPower(w)}</small></span><span className="dur"><Bar v={w.dur} max={d.dur} cls={w.dur < d.dur * 0.3 ? 'low' : ''} /><small>残り{w.dur}/{d.dur}</small></span></div>
-            <div className="row3"><button className="btn" disabled={!fix} onClick={() => deal(repair(g, w.id), `${d.name}を直した`)}>{fix ? <>直す<small>{fix}</small></> : '傷なし'}</button><button className="btn" disabled={w.plus >= forgeTop(g)} onClick={() => deal(forge(g, w.id), `${weaponName(w)}になった`)}>{w.plus >= forgeTop(g) ? '最高' : <>鍛える<small>{forgeCost(g, w.id)}</small></>}</button>{!o && <button className="btn" onClick={() => { const n = worthOf(g, w.id); sell(g, w.id); deal(true, `${n}で売れた`); }}>売る<small>+{worthOf(g, w.id)}</small></button>}</div></div>; })}</>}
+        {tab === 'forge' && <Smithy g={g} />}
         {tab === 'crew' && <><p className="hint">いっしょに旅立てるのは{PARTY}人まで。いま{g.party.length}人です。押すと、盤と武器を見られます。</p>
           <button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button>
           {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small>HP{s.max}　LP{s.maxLp}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}</>}
@@ -62,6 +62,16 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
       {book && <Book g={g} onClose={() => setBook(false)} />}
     </div>
   );
+}
+/** 鍛冶。直す・鍛えるのほかに、効果を打ち直し、刻み足す */
+function Smithy({ g }: { g: Game }) {
+  const [open, setOpen] = useState<number | null>(null); const [side, setSide] = useState<'arms' | 'wear'>('arms'); const list = [...(side === 'arms' ? g.weapons : g.wears)].sort((a, b) => Number(!owner(g, a.id)) - Number(!owner(g, b.id)) || b.rar - a.rar); const junk = [...spare(g), ...spareWear(g)].filter((w) => w.rar === 0); const sum = junk.reduce((n, w) => n + worthOf(g, w.id), 0);
+  return <><p className="hint">鍛えると効き目が12%ずつ上がります（いまは+{forgeTop(g)}まで）。打ち直すと効果がすべて入れかわり、刻むと効果が1つ増えて希少度が上がります。</p>
+    <div className="seg"><button className={side === 'arms' ? 'on' : ''} onClick={() => { sfx('tap'); setSide('arms'); }}>武器<small>{g.weapons.length}</small></button><button className={side === 'wear' ? 'on' : ''} onClick={() => { sfx('tap'); setSide('wear'); }}>防具と飾り<small>{g.wears.length}</small></button></div>
+    {junk.length > 1 && <button className="row" onClick={() => { junk.forEach((w) => sell(g, w.id)); deal(true, `並の予備${junk.length}つが${sum}で売れた`); }}><span><b>並の予備をまとめて売る</b><small>だれも身につけていない並の品 {junk.length}つ</small></span><em>+{sum}</em></button>}
+    {!list.length && <p className="hint">まだ持っていません。店か宝箱、敵から手に入ります。</p>}
+    {list.map((w) => { const o = owner(g, w.id); const fix = isWear(w) ? 0 : repairCost(g, w.id); const on = open === w.id; return <div key={w.id} className={`smith ${on ? 'open' : ''}`}><button className="smith-top" aria-expanded={on} onClick={() => { sfx('tap'); setOpen(on ? null : w.id); }}><GearMark w={w} /><GearText w={w} extra={`　${o ? PERSON[o]!.name : '予備'}`} />{!isWear(w) && <Bar v={w.dur} max={w.top} cls={w.dur < w.top * 0.3 ? 'low' : ''} />}</button>
+      {(on || fix > 0) && <div className="row3">{!isWear(w) && <button className="btn" disabled={!fix} onClick={() => deal(repair(g, w.id), `${weaponName(w)}を直した`)}>{fix ? <>直す<small>{fix}</small></> : '傷なし'}</button>}{on && <><button className="btn" disabled={w.plus >= forgeTop(g)} onClick={() => deal(forge(g, w.id), `${weaponName(w)}になった`)}>{w.plus >= forgeTop(g) ? '最高' : <>鍛える<small>{forgeCost(g, w.id)}</small></>}</button><button className="btn" onClick={() => deal(reforge(g, w.id), `${weaponName(w)}に生まれ変わった`)}>打ち直す<small>{retuneCost(g, w.id)}</small></button><button className="btn" disabled={w.rar >= RAR_MAX} onClick={() => { const m = carve(g, w.id); deal(!!m, m ? `${modText(m)}　を刻んだ` : ''); }}>{w.rar >= RAR_MAX ? '伝説' : <>刻む<small>{engraveCost(g, w.id)}</small></>}</button>{!o && <button className="btn" onClick={() => { const n = worthOf(g, w.id); sell(g, w.id); deal(true, `${n}で売れた`); }}>売る<small>+{worthOf(g, w.id)}</small></button>}</>}</div>}</div>; })}</>;
 }
 /** 自由な行動の記録 */
 function Book({ g, onClose }: { g: Game; onClose: () => void }) {

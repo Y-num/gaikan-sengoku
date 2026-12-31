@@ -4,7 +4,7 @@ import { Builder, ball, box, cone, facet, horn, mixColor, plate, ring, rnd, rod,
 import { LAND, SITES, hip, house, rock } from './world';
 import { BEAST, LV_COLOR } from '../saga/cells';
 import { MONSTERS } from './monsters';
-import type { BlockType, CellKind } from '../saga/types';
+import type { BlockType, WayId, CellKind } from '../saga/types';
 import type { Terrain } from '../saga/places';
 type B = Builder;
 export const THICK = 0.3; const hexa = (r0: number, r1: number, h: number) => facet(new THREE.CylinderGeometry(r1, r0, h, 6));
@@ -42,8 +42,25 @@ export function chestBox(b: B, open: boolean, at: V3 = [0, 0, -0.2], s = 1) {
   const [x, y, z] = at; const w = '#7a4a30'; const O = (v: V3): V3 => [x + v[0] * s, y + v[1] * s, z + v[2] * s]; b.add(box(0.44 * s, 0.22 * s, 0.3 * s, 0.02), w, { at: O([0, 0.11, 0]) }); for (const k of [-0.16, 0, 0.16]) b.add(box(0.04 * s, 0.23 * s, 0.31 * s, 0.006), BRASS, { at: O([k, 0.115, 0]) }, 'metal');
   if (open) { b.add(box(0.44 * s, 0.06 * s, 0.3 * s, 0.02), w, { at: O([0, 0.34, -0.2]), rot: [-1.2, 0, 0] }); b.add(box(0.36 * s, 0.01, 0.22 * s, 0.003), '#1f1512', { at: O([0, 0.222, 0]) }); } else { b.add(new THREE.CylinderGeometry(0.15 * s, 0.15 * s, 0.44 * s, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), w, { at: O([0, 0.22, 0]), rot: [0, 0, 0] }); for (const k of [-0.16, 0.16]) b.add(new THREE.CylinderGeometry(0.156 * s, 0.156 * s, 0.04 * s, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), BRASS, { at: O([k, 0.22, 0]) }, 'metal'); b.add(box(0.075 * s, 0.09 * s, 0.03 * s, 0.01), '#f0cf7e', { at: O([0, 0.2, 0.155]) }, 'metal'); }
 }
+/** 川。札を斜めに流れる水と、両岸の石 */
+function river(b: B, seed: number) {
+  b.add(new THREE.CircleGeometry(0.83, 6, Math.PI / 2).rotateX(-Math.PI / 2), '#2a5f8c', { at: [0, 0.01, 0] }, 'gloss');
+  for (let i = 0; i < 7; i++) { const z = -0.36 + i * 0.12; const x = (rnd(i, seed) - 0.5) * 0.5; const l = 0.16 + rnd(i, 3) * 0.2; b.add(horn([[x - l, 0.018, z + 0.03], [x, 0.022, z - 0.025], [x + l, 0.018, z + 0.03]], 0.013, { tip: 0.2, flat: 0.4 }), i % 3 ? '#7fb6d6' : '#dff2fa', {}, 'gloss'); }
+  for (const k of [-1, 1]) for (let i = 0; i < 6; i++) { const x = -0.5 + i * 0.2; b.add(rock(0.085 + rnd(i, seed + k) * 0.06, i + seed + k), i % 2 ? '#8c8f94' : '#7a7468', { at: [x, 0.015, k * (0.56 + (Math.abs(x) > 0.4 ? -0.06 : 0.04))] }); }
+  for (const [x, z] of [[-0.42, 0.6], [0.46, -0.58]] as const) for (let j = 0; j < 4; j++) b.add(horn([[x + j * 0.04, 0, z], [x + j * 0.05, 0.16, z], [x + j * 0.07 - 0.05, 0.27, z]], 0.011, { tip: 0.2 }), '#8fa860');
+}
+/** 川の上に残る、渡った跡 */
+function passage(b: B, way: WayId, seed: number) {
+  const wood = '#9a6b42'; const dark = '#6d4a30';
+  if (way === 'bridge') { b.pair(box(0.06, 0.06, 1.3, 0.01), dark, { at: [0.2, 0.09, 0] }); for (let i = 0; i < 11; i++) b.add(box(0.56, 0.035, 0.095, 0.008), i % 3 ? wood : '#b58458', { at: [(rnd(i, seed) - 0.5) * 0.03, 0.135, -0.6 + i * 0.12], rot: [0, (rnd(i, 5) - 0.5) * 0.06, 0] }); for (const z of [-0.56, 0, 0.56]) b.pair(rod(0.024, 0.02, 0.3, 7), dark, { at: [0.29, 0.06, z] }); b.pair(horn([[0.29, 0.34, -0.56], [0.29, 0.27, 0], [0.29, 0.34, 0.56]], 0.012, { tip: 1 }), '#d9c49a'); }
+  else if (way === 'boat') { const keel = [[-0.46, 0.17, 0], [-0.3, 0.05, 0], [0.3, 0.05, 0], [0.46, 0.17, 0]] as const; b.pair(horn([[-0.46, 0.17, 0], [-0.2, 0.12, 0.2], [0.2, 0.12, 0.2], [0.46, 0.17, 0]], 0.045, { tip: 0.7, flat: 1.6 }), wood); b.add(horn(keel.map((p) => [...p] as V3), 0.1, { tip: 0.4, flat: 0.5 }), dark); for (const x of [-0.16, 0.14]) b.add(box(0.09, 0.025, 0.36, 0.006), '#b58458', { at: [x, 0.13, 0] }); b.add(rod(0.012, 0.012, 0.62, 6), dark, { at: [0.05, 0.13, 0.28], rot: [0.5, 0, 1.15] }); }
+  else if (way === 'rope') { for (const z of [-0.6, 0.6]) b.add(rod(0.035, 0.03, 0.5, 8), dark, { at: [-0.24, 0, z] }); for (const y of [0.44, 0.24]) b.add(horn([[-0.24, y, -0.6], [-0.24, y - 0.08, 0], [-0.24, y, 0.6]], 0.016, { tip: 1 }), '#e0cda0'); for (let i = 0; i < 4; i++) b.add(ring(0.04, 0.012), '#d9c49a', { at: [-0.24, 0.42 - i * 0.02, -0.6 + (i % 2) * 1.2], rot: [Math.PI / 2, 0, 0] }); }
+  else if (way === 'ice') { b.add(plate([[-0.3, -0.64], [0.24, -0.66], [0.34, -0.1], [0.24, 0.62], [-0.26, 0.66], [-0.36, 0.08]], 0.05, 0.012), '#cdeefa', { at: [0, 0.05, 0], rot: [-Math.PI / 2, 0, 0] }, 'gloss'); for (const [x, z, h] of [[-0.42, -0.3, 0.26], [0.44, 0.24, 0.32], [0.46, -0.34, 0.2]] as const) b.add(facet(new THREE.ConeGeometry(0.07, h, 5)), '#9fd6f2', { at: [x, h / 2, z] }, 'gloss', '#f0fbff'); }
+  else if (way === 'vine') { for (let i = 0; i < 5; i++) { const x = -0.2 + i * 0.1; b.add(horn([[x, 0.03, -0.66], [x + (i % 2 ? 0.05 : -0.05), 0.12, 0], [x, 0.03, 0.66]], 0.032, { tip: 0.8 }), i % 2 ? '#5f8a4a' : '#4f743e'); } for (let i = 0; i < 9; i++) b.add(ball(0.035, 8), i % 3 ? '#9cc870' : '#ffd0dc', { at: [(rnd(i, seed) - 0.5) * 0.5, 0.15, -0.5 + i * 0.12] }); }
+  else for (let i = 0; i < 4; i++) b.add(rock(0.11 + rnd(i, seed) * 0.03, i + seed), '#a3a5a6', { at: [(i % 2) * 0.14 - 0.07, 0.03, -0.42 + i * 0.28], size: [1.3, 0.6, 1] });
+}
 export function obstacle(b: B, type: BlockType, seed: number) {
-  if (type === 'water') { b.add(new THREE.CircleGeometry(0.83, 6, Math.PI / 2).rotateX(-Math.PI / 2), '#2f6690', { at: [0, 0.012, 0] }, 'gloss'); for (let i = 0; i < 4; i++) b.add(ring(0.12 + i * 0.13, 0.007, 1.6 + rnd(i, seed) * 1.4, 18), '#a9d6e8', { at: [(rnd(i, 3) - 0.5) * 0.3, 0.02, (rnd(i, 4) - 0.5) * 0.3], rot: [Math.PI / 2, 0, 0] }); for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.2; b.add(rock(0.09 + rnd(i, 9) * 0.05, i + seed), '#8c8f94', { at: [Math.cos(a) * 0.76, 0.02, Math.sin(a) * 0.76] }); } }
+  if (type === 'water') river(b, seed);
   else if (type === 'cliff') for (const [x, y, z, r] of [[0, 0.42, -0.16, 0.5], [0.4, 0.2, 0.16, 0.3], [-0.42, 0.24, 0.12, 0.34], [0.05, 0.1, 0.44, 0.24]] as const) b.add(rock(r, seed + x * 10), '#7d736c', { at: [x, y, z], size: [0.95, 1.35, 0.9] }, 'matte', '#b8ada0');
   else if (type === 'thorn') { for (let i = 0; i < 9; i++) { const a = rnd(i, seed) * 6.28; const x = Math.cos(a) * 0.55; const z = Math.sin(a) * 0.55; b.add(horn([[x, 0, z], [x * 0.4, 0.5 + rnd(i, 2) * 0.2, z * 0.4], [-x * 0.7, 0.24, -z * 0.7]], 0.045, { tip: 0.2, seg: 10 }), i % 2 ? '#4f5a3a' : '#6b4a52'); for (let j = 1; j < 4; j++) b.add(cone(0.018, 0.1, 5), '#c9b59a', { at: [x * (1 - j * 0.36), 0.3 + Math.sin(j) * 0.15, z * (1 - j * 0.36)], rot: [rnd(i, j) * 3, 0, rnd(j, i) * 3] }); } for (let i = 0; i < 4; i++) b.add(ball(0.05, 10), '#c23b4a', { at: [(rnd(i, 7) - 0.5) * 0.8, 0.36 + rnd(i, 1) * 0.2, (rnd(i, 5) - 0.5) * 0.8] }); }
   else if (type === 'ward') { for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28 - 1.57; b.add(box(0.13, 0.5, 0.09, 0.02), '#5a5a70', { at: [Math.cos(a) * 0.52, 0.24, Math.sin(a) * 0.52], rot: [0, -a, 0] }); b.add(box(0.045, 0.22, 0.1, 0.01), '#9ad8ff', { at: [Math.cos(a) * 0.52, 0.28, Math.sin(a) * 0.52], rot: [0, -a, 0] }, 'glow'); } for (const r of [0.2, 0.36]) b.add(ring(r, 0.012, Math.PI * 2, 30), '#9ad8ff', { at: [0, 0.03, 0], rot: [Math.PI / 2, 0, 0] }, 'glow'); }
@@ -71,8 +88,8 @@ const EXTRA: Partial<Record<CellKind, (b: B, seed: number, done: boolean, beast?
   ice(b, seed) { floor(b, '#bfe4f4', 'gloss'); for (let i = 0; i < 5; i++) { const a = rnd(i, seed) * 6.28; b.add(horn([[Math.cos(a) * 0.1, 0.012, Math.sin(a) * 0.1], [Math.cos(a + 0.3) * 0.34, 0.012, Math.sin(a + 0.3) * 0.34], [Math.cos(a) * 0.66, 0.012, Math.sin(a) * 0.66]], 0.009, { flat: 0.6 }), '#ffffff'); } for (const [x, z, h] of [[-0.5, -0.34, 0.4], [-0.34, -0.5, 0.26], [0.5, -0.38, 0.5], [0.62, -0.18, 0.24]] as const) b.add(facet(new THREE.ConeGeometry(0.085, h, 5)), '#9fd6f2', { at: [x, h / 2, z], rot: [0, h * 9, x * 0.2] }, 'gloss', '#f0fbff'); },
 };
 /** 札の上に立つもの */
-export function decor(b: B, t: Terrain, kind: CellKind, seed: number, o: { block?: BlockType; open?: boolean; done?: boolean; beast?: string } = {}) {
-  if (kind === 'goal') { b.origin = [0, 0, -0.18]; b.zoom = 0.72; SITES[t](b); b.origin = [0, 0, 0]; b.zoom = 1; return; } if (kind === 'block' && o.block) { if (o.open) scatter(b, t, seed, 2); else obstacle(b, o.block, seed); return; }
+export function decor(b: B, t: Terrain, kind: CellKind, seed: number, o: { block?: BlockType; by?: WayId; open?: boolean; done?: boolean; beast?: string } = {}) {
+  if (kind === 'goal') { b.origin = [0, 0, -0.18]; b.zoom = 0.72; SITES[t](b); b.origin = [0, 0, 0]; b.zoom = 1; return; } if (kind === 'block' && o.block) { if (o.open && o.block === 'water') { river(b, seed); passage(b, o.by ?? 'swim', seed); return; } if (o.open) scatter(b, t, seed, 2); else obstacle(b, o.block, seed); return; }
   if (EXTRA[kind]) { EXTRA[kind]!(b, seed, !!o.done, o.beast); return; }
   scatter(b, t, seed, kind === 'plain' ? 4 : 2);
   if (kind === 'start') { b.add(rod(0.018, 0.014, 0.8, 7), '#4a3f3a', { at: [-0.42, 0, -0.36] }); b.add(plate([[0, 0], [0.34, -0.06], [0, -0.24]], 0.01, 0.002), '#c8573d', { at: [-0.41, 0.78, -0.36] }); b.add(horn([[0, 0, 0], [0.01, 0.08, 0], [-0.01, 0.17, 0]], 0.05, { swell: 0.5 }), '#ff7a2c', { at: [0.42, 0.04, -0.34] }, 'glow', '#ffd36a'); for (let i = 0; i < 3; i++) b.add(rod(0.02, 0.02, 0.22, 6), '#5d4434', { at: [0.42, 0.02, -0.34], rot: [1.45, i * 1.05, 0] }); }

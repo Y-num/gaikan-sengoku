@@ -29,7 +29,7 @@ export const TWIST: Record<Twist, TwistDef> = {
 /* ───── 続く効き目 ───── */
 export interface BoonDef { name: string; unit: 'ターン' | '回'; desc: string; color: string }
 export const BOON: Record<BoonId, BoonDef> = {
-  ride: { name: '騎乗', unit: 'ターン', desc: '2歩で1ターン。ぬかるみと氷が平気になり、罠もよけやすい', color: '#c98a4a' }, beast: { name: '相棒', unit: '回', desc: '戦いのはじめに、獣が先に敵を襲う', color: '#b5764a' }, guide: { name: '道案内', unit: 'ターン', desc: '近くの罠と、2つ先の札が見える', color: '#6fa9c6' }, torch: { name: '明かり', unit: 'ターン', desc: '霧が効かず、2つ先の札まで見える', color: '#e8b84a' }, hide: { name: '隠れ身', unit: 'ターン', desc: '敵が追ってこない。やりすごしやすい', color: '#7d879c' }, feast: { name: '満腹', unit: '回', desc: '戦いのはじめに、全員の攻めが上がる', color: '#e0623f' }, guard: { name: 'お守り', unit: '回', desc: '罠か、傷つく札を1度だけ打ち消す', color: '#8b6cc0' }, snare: { name: '仕掛け', unit: '回', desc: '次に出会う敵が罠にかかり、弱る', color: '#5c9a68' }, luck: { name: '幸運', unit: 'ターン', desc: '冒険のリールがすべらない', color: '#d9a94a' },
+  ride: { name: '騎乗', unit: 'ターン', desc: '2歩で1ターン。ぬかるみと氷が平気になり、罠もよけやすい', color: '#c98a4a' }, beast: { name: '相棒', unit: '回', desc: '戦いのはじめに、獣が先に敵を襲う', color: '#b5764a' }, guide: { name: '道案内', unit: 'ターン', desc: '近くの罠と、2つ先の札が見える', color: '#6fa9c6' }, torch: { name: '明かり', unit: 'ターン', desc: '霧が効かず、2つ先の札まで見える', color: '#e8b84a' }, hide: { name: '隠れ身', unit: 'ターン', desc: '敵が追ってこない。やりすごしやすい', color: '#7d879c' }, feast: { name: '満腹', unit: '回', desc: '戦いのはじめに、全員の攻めが上がる', color: '#e0623f' }, guard: { name: 'お守り', unit: '回', desc: '罠か、傷つく札を1度だけ打ち消す', color: '#8b6cc0' }, snare: { name: '仕掛け', unit: '回', desc: '次に出会う敵が罠にかかり、弱る', color: '#5c9a68' }, boat: { name: '舟', unit: '回', desc: '川を、判定なしで渡れる', color: '#5b98d8' }, luck: { name: '幸運', unit: 'ターン', desc: '冒険のリールがすべらない', color: '#d9a94a' },
 };
 
 /* ───── 野の獣 ───── */
@@ -40,8 +40,8 @@ export const BEASTS: Beast[] = [
   { id: 'boar', name: '牙猪', fig: 'mon:boar', land: ['forest', 'gorge', 'mine', 'plain'], diff: 2, turns: 10, words: /猪|いのしし|イノシシ|豚|ぶた|ブタ/, perk: 'いばらを突き破れる', over: ['thorn'], cry: '鼻息があらい。止まり方は知らないらしい' },
   { id: 'wolf', name: '灰狼', fig: 'mon:wolf', land: ['snow', 'forest', 'plain'], diff: 2, turns: 12, words: /狼|おおかみ|オオカミ|犬|いぬ|イヌ/, perk: 'いばらをすり抜ける', over: ['thorn'], cry: '低くうなり、においをかいでいる' },
   { id: 'bear', name: '大熊', fig: 'mon:bear', land: ['forest', 'snow', 'cathedral'], diff: 3, turns: 10, words: /熊|くま|クマ/, perk: '崖もいばらも力ずく', over: ['cliff', 'thorn'], cry: 'のそりと立ち上がり、空がかげった' },
-  { id: 'turtle', name: '島亀', fig: 'mon:turtle', land: ['swamp', 'port'], diff: 1, turns: 16, words: /亀|かめ|カメ/, perk: '深い水を渡れる', over: ['water'], cry: '首をのばし、まばたきを1つした' },
-  { id: 'crab', name: '沼蟹', fig: 'mon:crab', land: ['swamp', 'port'], diff: 2, turns: 10, words: /蟹|かに|カニ/, perk: '深い水を渡れる。横向きに', over: ['water'], cry: 'あわを吹きながら、横に一歩ずれた' },
+  { id: 'turtle', name: '島亀', fig: 'mon:turtle', land: ['swamp', 'port'], diff: 1, turns: 16, words: /亀|かめ|カメ/, perk: '川を渡れる', over: ['water'], cry: '首をのばし、まばたきを1つした' },
+  { id: 'crab', name: '沼蟹', fig: 'mon:crab', land: ['swamp', 'port'], diff: 2, turns: 10, words: /蟹|かに|カニ/, perk: '川を渡れる。横向きに', over: ['water'], cry: 'あわを吹きながら、横に一歩ずれた' },
   { id: 'lizard', name: '岩とかげ', fig: 'mon:lizard', land: ['mine', 'gorge', 'abyss', 'castle', 'cathedral'], diff: 2, turns: 14, words: /とかげ|トカゲ|蜥蜴|ワニ|わに/, perk: '壁をはい登れる', over: ['cliff'], cry: '長い舌で、自分の目玉をなめた' },
   { id: 'eagle', name: '大鷲', fig: 'mon:eagle', land: ['gorge', 'snow', 'cathedral'], diff: 3, turns: 8, words: /鷲|わし|ワシ|鷹|鳥|とり|トリ|カラス|鴉/, perk: '障害も床の危険も飛び越える', over: ['cliff', 'thorn', 'water'], cry: '翼を広げると、風がまき起こった' },
   { id: 'bones', name: '骨の馬', fig: 'mon:bonehorse', land: ['castle', 'abyss', 'mine'], diff: 2, turns: 14, words: /骨の馬|骸骨馬/, perk: '眠らず、疲れない', over: [], cry: 'からからと、骨の鳴る音でいなないた' },

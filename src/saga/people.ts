@@ -17,7 +17,7 @@ export const PEOPLE: Person[] = [
     base: s6(12, 10, 11, 12, 8, 11), apt: s6(4, 3, 4, 4, 2, 4), arms: ['wolfblade', 'knife'], board: b7('sword:1', 'sword:1', 'lock:1', 0, 'talk:1', 0, 'climb:1'), aliases: ['ノア', '当主'],
     say: { join: '一緒に行こう。', fight: '灰狼の牙は、まだ折れていない！', win: '先へ進もう。' } },
   { id: 'garm', name: 'ガルム', epithet: '老いた城壁', bio: '先々代から仕える老いた盾兵。小言は長いが、背中は誰より広い。', hp: 148, lp: 10,
-    base: s6(13, 7, 6, 9, 5, 15), apt: s6(4, 2, 1, 3, 1, 5), arms: ['mallet'], board: b7('tough:1', 'heavy:1', 0, 0, 'aid:1', 0, 'climb:1'), aliases: ['ガルム', '爺'],
+    base: s6(13, 7, 6, 9, 5, 15), apt: s6(4, 2, 1, 3, 1, 5), arms: ['mallet'], board: b7('tough:1', 'heavy:1', 'build:1', 0, 'aid:1', 0, 'climb:1'), aliases: ['ガルム', '爺'],
     say: { join: '若、ようやく帰れましたな。', fight: '後ろは見なさるな。', win: '腰が痛うございます。' } },
   { id: 'tsubame', name: 'ツバメ', epithet: '宵闇の抜け忍', bio: '闇商人のもとから逃げた忍び。口は悪いが、報酬と甘味には誠実。', hp: 92, lp: 7,
     base: s6(9, 14, 15, 9, 7, 8), apt: s6(3, 5, 5, 2, 2, 2), arms: ['knife', 'shortbow'], board: b7('dagger:1', 0, 'lock:1', 'sneak:1', 'eye:1', 0, 'trap:1'), aliases: ['ツバメ', '忍び'],
@@ -44,7 +44,7 @@ export const PEOPLE: Person[] = [
     base: s6(17, 8, 11, 7, 5, 14), apt: s6(5, 2, 3, 1, 1, 4), arms: ['claws'], board: b7('fist:2', 'fist:2', 0, 'swift:1', 0, 0, 'tough:2'), arts: ['toss', 'roar'], aliases: ['ザンガ', '獣王'],
     say: { join: 'お前、強い。よく食う。兄弟だ！', fight: 'いい匂いの戦だ！', win: '腹が減った！' } },
   { id: 'oswald', name: 'オズワルト', epithet: '螺子巻き博士', bio: '死体に歯車をつめる技師。予算をくれる者が正義。', hp: 96, lp: 7,
-    base: s6(10, 13, 7, 14, 11, 9), apt: s6(2, 4, 1, 5, 3, 3), arms: ['mallet'], board: b7('metal:2', 0, 'trap:2', 0, 'eye:2', 'metal:1', 'lock:2'), aliases: ['オズワルト', '博士'],
+    base: s6(10, 13, 7, 14, 11, 9), apt: s6(2, 4, 1, 5, 3, 3), arms: ['mallet'], board: b7('metal:2', 0, 'trap:2', 'build:2', 'eye:2', 'metal:1', 'lock:2'), aliases: ['オズワルト', '博士'],
     say: { join: '予算は？ 上限なし？ ……神か！', fight: '実地試験、開始ィ！', win: 'よい記録が取れた。' } },
 ];
 export const PERSON: Record<string, Person> = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));

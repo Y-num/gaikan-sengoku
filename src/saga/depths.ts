@@ -25,7 +25,7 @@ const TWISTS: Twist[] = ['calm', 'beasts', 'hoard', 'fog', 'swarm', 'market', 't
 const OPEN = ['階段を下りると、前の層の音が聞こえなくなった。', '壁に、先に来た誰かの字で「引き返せ」とある。字はそこで終わっている。', '石段が、とちゅうから生きもののようにあたたかい。', '灯をかざすと、闇のほうが一歩さがった。', '下から風が吹いてくる。底のある穴の風ではない。', '床に、まだ新しい足あとがある。戻ってきた跡はない。'];
 const CLOSE = ['下へつづく階段が見つかった。', '壁に印をきざみ、いったん地上へもどった。', '帰り道は、来たときより短く感じた。', '拾ったものを数えながら、縄ばしごを登った。'];
 /** その層の敵の強さ。物語の同じ手ごわさの敵を1とした倍率 */
-export const powerAt = (n: number) => 0.95 + 0.058 * (n - 1) - 0.00018 * (n - 1) ** 2;
+export const powerAt = (n: number) => 0.95 + 0.11 * (n - 1);
 export function floorTale(n: number): Tale {
   const r = mulberry32(n * 7919 + 13); const one = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)]!; const z = zoneOf(n); const p = zonePlace(z); const lord = n % ZONE === 0 ? LORDS[z]! : null;
   const rank = Math.min(6, 1 + Math.floor(n / 14)); const twist = lord ? undefined : n === 1 ? ('calm' as Twist) : one(TWISTS.filter((t) => (FROM[t] ?? 1) <= n)); const tw = twist ? TWIST[twist] : null; const size = lord ? 6 + Math.floor(z / 4) : 4 + Math.floor(r() * 3) + Math.floor(n / 34);

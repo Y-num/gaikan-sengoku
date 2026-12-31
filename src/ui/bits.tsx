@@ -40,7 +40,7 @@ export function HexBoard({ board, ghost, onPick, pick, size = 220 }: { board: (P
       {b.map((p, i) => { const [x, y] = at(i); const g = p ? GROUP[KINDS[p.kind].group] : null; return (
         <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} className={`${onPick ? 'can' : ''} ${pick === i ? 'pick' : ''} ${lit.has(i) ? 'lit' : ''}`} onClick={() => onPick?.(i)} role={onPick ? 'button' : undefined} tabIndex={onPick ? 0 : undefined} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(i); } }} aria-label={`${slotName(i)}の穴。${p ? `${KINDS[p.kind].name}${p.lv}` : '空き'}`}>
           <polygon points={hex(R)} className="cell" style={g ? { fill: g.color } : undefined} />
-          {p ? <><text y="4" textAnchor="middle" className="km">{KINDS[p.kind].mark}</text><text y="20" textAnchor="middle" className="kl">{'●'.repeat(p.lv)}</text></> : <text y="5" textAnchor="middle" className="empty">空き</text>}
+          {p ? <><text y="4" textAnchor="middle" className="km">{KINDS[p.kind].mark}</text><text y="20" textAnchor="middle" className="kl">{'●'.repeat(p.lv)}</text>{p.mod && <circle cx={R * 0.62} cy="0" r="3.4" className="seal" />}</> : <text y="5" textAnchor="middle" className="empty">空き</text>}
           <text y="-17" textAnchor="middle" className="sn">{slotName(i)}</text>
         </g>); })}
       {bonus.lines.map((l) => { const [a, , c] = l; const [x1, y1] = at(a!); const [x2, y2] = at(c!); return <line key={l.join()} x1={x1} y1={y1} x2={x2} y2={y2} className="bonus" />; })}

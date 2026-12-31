@@ -1,7 +1,9 @@
 /** 冒険の行動。1つ行動するたびにターンが進み、敵のコマも動く */
-import type { Boon, BoonId, Cell, CellKind, Choice, Effect, Eye, Game, Grade, ItemId, Kind, Member, Token, Trap, Trip } from './types';
+import type { Boon, BoonId, Cell, CellKind, Choice, Effect, Eye, Game, Grade, ItemId, Kind, Member, Token, Trap, Trip, Weapon } from './types';
 import { BLOCK, ELEM, KINDS, TRAP_NAME, isArms, isElem } from './kinds';
 import { bestSkill, sheetOf } from './grow';
+import { RARITY, craft, isWear, own, topOf, weaponName } from './gear';
+import { bestMod, gain } from './gifts';
 import { FOES } from './foes';
 import { ITEMS, WEAPON } from './goods';
 import { fieldEyes, isOk, okRate } from './reel';
@@ -14,7 +16,8 @@ export interface Note { text: string; tone: 'good' | 'bad' | 'info' }
 export interface Check { kind: Kind; diff: number; who: string; eyes: Eye[]; title: string; rate: number }
 export type ChestHow = 'look' | 'trap' | 'lock' | 'smash' | 'open';
 
-export const alive = (g: Game) => g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0);
+/** 動ける者。隊を分けている間は、先に渡った者だけ */
+export const alive = (g: Game) => g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0 && (!g.trip?.split || g.trip.split.includes(m.id)));
 export const left = (t: Trip) => Math.max(0, t.tale.turns - t.turn);
 export const here = (t: Trip) => t.cells[t.at]!;
 export const tokenAt = (t: Trip, id: number) => t.tokens.find((k) => k.at === id && shown(t, k));
@@ -24,7 +27,7 @@ export const meeting = (t: Trip) => t.tokens.find((k) => k.id === t.meet) ?? nul
 export const mark = (m: Member, k: Kind) => { m.used[k] = (m.used[k] ?? 0) + 1; };
 
 export function check(g: Game, kind: Kind, diff: number, title: string, who?: string): Check {
-  const m = (who ? g.members[who] : undefined) ?? bestSkill(g, kind); const s = sheetOf(m); const eyes = fieldEyes(s.skills[kind] ?? 0, s.stats[KINDS[kind].stat], diff, `${m.id}${kind}${diff}${g.trip?.turn ?? 0}`);
+  const m = (who ? g.members[who] : undefined) ?? bestSkill(g, kind); const s = sheetOf(m); const eyes = fieldEyes((s.skills[kind] ?? 0) + (s.mod.aim ?? 0), s.stats[KINDS[kind].stat], diff, `${m.id}${kind}${diff}${g.trip?.turn ?? 0}`);
   return { kind, diff, who: m.id, eyes, title, rate: okRate(eyes) };
 }
 const heal = (m: Member, n: number) => { const b = m.hp; m.hp = clamp(Math.round(m.hp + n), 0, sheetOf(m).max); return m.hp - b; };
@@ -67,7 +70,7 @@ export function tick(g: Game, n = 1): Tick {
 export const canStep = (t: Trip, id: number) => { const c = t.cells[id]; return !!c && t.meet === null && near(here(t), c) && (!c.block || c.block.open); };
 export interface Step { flips: number[]; trap: Trap | null; met: boolean; notes: Note[]; slide: number | null; warped: boolean }
 export function step(g: Game, id: number): Step {
-  const t = g.trip!; const from = here(t); const flips = arrive(t, id); const c = here(t); const k = tokenAt(t, id); if (k) engage(t, k); const ride = riding(t); const fly = flies(ride?.fig); const out: Step = { flips, trap: null, met: !!k, notes: [], slide: null, warped: false }; if (k) return out;
+  const t = g.trip!; const from = here(t); if (!t.cells[id]!.been) gain(g, 1); const flips = arrive(t, id); const c = here(t); const k = tokenAt(t, id); if (k) engage(t, k); const ride = riding(t); const fly = flies(ride?.fig); const out: Step = { flips, trap: null, met: !!k, notes: [], slide: null, warped: false }; if (k) return out;
   if (c.trap?.live && !fly && chance((c.trap.known ? 0.35 : 0.62) * (ride ? 0.55 : 1))) { if (spendBoon(t, 'guard')) { c.trap.live = false; out.notes.push(note(`お守りが砕け、${TRAP_NAME[c.trap.type]}がそれた。`, 'good')); } else out.trap = c.trap; }
   const lv = c.lv; const all = (n: number) => { for (const m of alive(g)) m.hp = Math.max(1, Math.round(m.hp - n)); };
   if (c.kind === 'mire' && !ride) { t.turn += 1; out.notes.push(note('ぬかるみに足を取られた。1ターンよけいにすぎた。', 'bad')); }
@@ -82,6 +85,8 @@ export function step(g: Game, id: number): Step {
 }
 /** 立っている札に敵が現れる */
 export function spawn(t: Trip, c = here(t)) { t.seq += 1; const k: Token = { id: t.seq, at: c.id, foes: pack(t.tale), mode: 'hunt', boss: false, weak: false }; t.tokens.push(k); if (c.id === t.at) engage(t, k); }
+/** 先に渡った者だけが、岸で敵に会う */
+export function ambush(t: Trip, team: string[]) { t.split = [...team]; spawn(t); const k = meeting(t)!; k.foes = k.foes.slice(0, Math.max(1, team.length)); }
 export const trapCheck = (g: Game, trap: Trap) => check(g, 'swift', trap.diff, `${TRAP_NAME[trap.type]}だ！ よけろ`);
 export function trapHit(g: Game, trap: Trap, grade: Grade, who: string): Note {
   const t = g.trip!; trap.live = false; trap.known = true; const m = g.members[who]!; mark(m, 'swift');
@@ -110,7 +115,7 @@ export function scout(g: Game, grade: Grade, who: string): Note & { flips: numbe
 export const aidCheck = (g: Game) => { const water = bestSkill(g, 'water'); const w = (sheetOf(water).skills.water ?? 0) > (sheetOf(bestSkill(g, 'aid')).skills.aid ?? 0); return check(g, w ? 'water' : 'aid', 2, '傷の手当て'); };
 export function aid(g: Game, grade: Grade, c: Check): Note {
   const m = g.members[c.who]!; mark(m, c.kind); if (!isOk(grade)) { if (grade === 'bomb') return note(`包帯がほどけた。${hurt(alive(g).sort((a, b) => a.hp - b.hp)[0]!, 8)}`, 'bad'); return note('手当てはうまくいかなかった。'); }
-  const s = sheetOf(m); const n = (24 + s.max * 0.06 + (s.skills[c.kind] ?? 0) * 12 + s.stats[KINDS[c.kind].stat]) * (grade === 'great' ? 1.6 : 1); for (const x of alive(g)) heal(x, n); return note(`手当てが効いた。全員のHP+${Math.round(n)}`, 'good');
+  const s = sheetOf(m); const n = (24 + s.max * 0.06 + (s.skills[c.kind] ?? 0) * 12 + s.stats[KINDS[c.kind].stat]) * (grade === 'great' ? 1.6 : 1) * (1 + (s.mod.heal ?? 0) / 100); for (const x of alive(g)) heal(x, n); return note(`手当てが効いた。全員のHP+${Math.round(n)}`, 'good');
 }
 export const disarmCheck = (g: Game, trap: Trap) => check(g, 'trap', trap.diff, `${TRAP_NAME[trap.type]}を外す`);
 export function disarm(g: Game, trap: Trap, grade: Grade, who: string): Note { mark(g.members[who]!, 'trap'); if (isOk(grade)) { trap.live = false; const n = 15 + trap.diff * 8; g.gold += n; return note(`罠を外した。部品が売れそうだ。お金+${n}`, 'good'); } if (grade === 'bomb') return trapHit(g, trap, 'miss', who); return note('罠は外れなかった。', 'info'); }
@@ -126,22 +131,24 @@ export function chest(g: Game, how: ChestHow, grade: Grade, who: string): Note {
   if (how === 'smash') { if (grade === 'miss') return note('びくともしない。'); const n = call(t, 5); const boom = b.trap ? spring() : null; b.locked = false; b.open = true; const lose = b.loot.t !== 'quest' && (grade === 'bomb' || (grade === 'good' && chance(0.35))); const got = lose ? '中身は粉々になってしまった。' : take(g, t); return note(`${boom ? `${boom.text} ` : ''}箱が割れた。${got}${n ? ' 音で敵に気づかれた。' : ''}`, lose || boom ? 'bad' : 'good'); }
   const boom = b.trap ? spring() : null; b.open = true; return note(`${boom ? `${boom.text} ` : ''}${take(g, t)}`, boom ? 'bad' : 'good');
 }
-const lootName = (l: NonNullable<Cell['chest']>['loot']) => (l.t === 'gold' ? 'お金' : l.t === 'item' ? ITEMS[l.id].name : l.t === 'weapon' ? '武器' : '探している品物');
+const lootName = (l: NonNullable<Cell['chest']>['loot']) => (l.t === 'gold' ? 'お金' : l.t === 'item' ? ITEMS[l.id].name : l.t === 'weapon' ? `${RARITY[l.it.rar]!.name}の${isWear(l.it) ? '防具か飾り' : '武器'}` : '探している品物');
 function take(g: Game, t: Trip): string {
-  const l = here(t).chest!.loot; if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { g.bag[l.id] += 1; return `${ITEMS[l.id].name}を手に入れた。`; } if (l.t === 'weapon') { addWeapon(g, l.def); return `${WEAPON[l.def]!.name}を手に入れた。`; } t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
+  const l = here(t).chest!.loot; gain(g, 2); if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { const n = l.id === 'log' ? 2 : 1; g.bag[l.id] += n; return `${ITEMS[l.id].name}を${n > 1 ? `${n}つ` : ''}手に入れた。`; } if (l.t === 'weapon') return `${got(g, l.it)}を手に入れた。`; t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
 }
-export function addWeapon(g: Game, def: string) { g.seq += 1; g.weapons.push({ id: g.seq, def, dur: WEAPON[def]!.dur, plus: 0 }); }
+/** 品を手に入れ、希少度つきの名を返す。手に入れた品は画面でくわしく見せる */
+export const found: Weapon[] = [];
+export function got(g: Game, w: Weapon): string { const it = own(g, w); found.push(it); return `【${RARITY[it.rar]!.name}】${weaponName(it)}`; }
 
 /* ───── 障害 ───── */
 export function blockCheck(g: Game, c: Cell): Check { const b = c.block!; const def = BLOCK[b.type]; if (b.type === 'thorn') { const arms = (['sword', 'heavy', 'spear', 'dagger', 'fire'] as Kind[]).map((k) => check(g, k, b.diff, def.name)); return { ...arms.sort((x, y) => y.rate - x.rate)[0]!, title: `${def.name}を${def.verb}` }; } return check(g, def.kind, b.diff, `${def.name}を${def.verb}`); }
-export function clear(g: Game, c: Cell, grade: Grade, ck: Check): Note { const b = c.block!; const m = g.members[ck.who]!; mark(m, ck.kind); if (isOk(grade)) { b.open = true; return note('道がひらけた。', 'good'); } if (grade === 'bomb') return note(`${BLOCK[b.type].hurt}。${hurt(m, 14 + b.diff * 6)}`, 'bad'); return note('うまくいかなかった。もう一度やってみよう。'); }
+export function clear(g: Game, c: Cell, grade: Grade, ck: Check): Note { const b = c.block!; const m = g.members[ck.who]!; mark(m, ck.kind); if (isOk(grade)) { b.open = true; gain(g, 2); return note('道がひらけた。', 'good'); } if (grade === 'bomb') return note(`${BLOCK[b.type].hurt}。${hurt(m, 14 + b.diff * 6)}`, 'bad'); return note('うまくいかなかった。もう一度やってみよう。'); }
 
 /* ───── 出会い ───── */
 export const talkative = (k: Token) => k.foes.some((f) => FOES[f]!.sort === 'man' || FOES[f]!.sort === 'beast');
 export const meetDiff = (g: Game, k: Token) => Math.min(5, 1 + Math.floor(Math.max(...k.foes.map((f) => FOES[f]!.rank)) * 0.7) + (g.trip!.tale.floor ? Math.floor(g.trip!.tale.floor / 45) : 0) + (here(g.trip!).kind === 'cover' || hasBoon(g.trip!, 'hide') ? -2 : 0) - (riding(g.trip!) ? 1 : 0));
-export function drop(t: Trip, id: number) { t.tokens = t.tokens.filter((k) => k.id !== id); if (t.meet === id) t.meet = null; }
+export function drop(t: Trip, id: number) { t.tokens = t.tokens.filter((k) => k.id !== id); if (t.meet === id) { t.meet = null; t.split = null; } }
 export function slip(g: Game, how: 'sneak' | 'talk', grade: Grade, who: string): Note & { gone: boolean } {
-  const t = g.trip!; const k = meeting(t)!; mark(g.members[who]!, how); if (isOk(grade)) { drop(t, k.id); if (how === 'talk' && (grade === 'great' || chance(0.35))) { g.gold += 30; return { ...note('話が通じた。別れぎわに、路銀までわけてくれた。お金+30', 'good'), gone: true }; } return { ...note(how === 'talk' ? '相手は道をゆずり、去っていった。' : '息をひそめて、やりすごした。', 'good'), gone: true }; }
+  const t = g.trip!; const k = meeting(t)!; mark(g.members[who]!, how); if (isOk(grade)) { drop(t, k.id); gain(g, 3); if (how === 'talk' && (grade === 'great' || chance(0.35))) { g.gold += 30; return { ...note('話が通じた。別れぎわに、路銀までわけてくれた。お金+30', 'good'), gone: true }; } return { ...note(how === 'talk' ? '相手は道をゆずり、去っていった。' : '息をひそめて、やりすごした。', 'good'), gone: true }; }
   t.edge = grade === 'bomb' ? 'foe' : null; return { ...note(grade === 'bomb' ? '気づかれた！ 敵が先に動く。' : how === 'talk' ? '話は通じなかった。' : '見つかった。', 'bad'), gone: false };
 }
 
@@ -158,8 +165,9 @@ export function effect(g: Game, e: Effect | undefined, who: string, rate = 1): O
   if (e.hp) { if (e.hp > 0) { for (const x of alive(g)) heal(x, e.hp * rate * thick); bits.push(`全員のHP+${Math.round(e.hp * rate * thick)}`); } else bits.push(hurt(m, -e.hp * rate * thick)); }
   if (e.lp) { if (e.lp > 0) { for (const x of alive(g)) x.lp = Math.min(sheetOf(x).maxLp, x.lp + 1); bits.push('全員のLP+1'); } else if (m.lp > 1) { m.lp -= 1; bits.push(`${nm(m)} LP-1`); } }
   if (e.gold) { const n = Math.round(e.gold * (e.gold > 0 ? rate * rich : 1)); const was = g.gold; g.gold = Math.max(0, g.gold + n); if (g.gold !== was) bits.push(`お金${n > 0 ? '+' : ''}${g.gold - was}`); }
-  if (e.item) { g.bag[e.item] += 1; bits.push(`${ITEMS[e.item].name}を手に入れた`); } if (e.weapon && WEAPON[e.weapon]) { addWeapon(g, e.weapon); bits.push(`${WEAPON[e.weapon]!.name}を手に入れた`); }
-  if (e.mend) { let n = 0; for (const x of alive(g)) for (const id of x.arms) { const w = g.weapons.find((y) => y.id === id); if (w && w.dur < WEAPON[w.def]!.dur) { w.dur = Math.min(WEAPON[w.def]!.dur, w.dur + Math.round(e.mend * rate)); n++; } } bits.push(n ? `武器の残り回数+${Math.round(e.mend * rate)}` : '武器はどれも万全だった'); }
+  if (e.item) { g.bag[e.item] += 1; bits.push(`${ITEMS[e.item].name}を手に入れた`); } if (e.weapon && WEAPON[e.weapon]) bits.push(`${got(g, craft(e.weapon, hardness(t), { min: e.weapon === 'crownblade' ? 3 : 1, luck: bestMod(g, 'luck') }))}を手に入れた`);
+  if (e.log) { const n = Math.max(1, Math.round(e.log * rate)); g.bag.log += n; bits.push(`木材+${n}`); } if (e.rope) { g.bag.rope += e.rope; bits.push(`縄+${e.rope}`); }
+  if (e.mend) { let n = 0; for (const x of alive(g)) for (const id of x.arms) { const w = g.weapons.find((y) => y.id === id); if (w && w.dur < topOf(w)) { w.dur = Math.min(topOf(w), w.dur + Math.round(e.mend * rate)); n++; } } bits.push(n ? `武器の残り回数+${Math.round(e.mend * rate)}` : '武器はどれも万全だった'); }
   if (e.grow) { const n = Math.round(e.grow * rate); m.grown += n; m.hp += n; bits.push(`${nm(m)}の最大HP+${n}`); }
   if (e.time) { const n = Math.round(e.time * rate); t.tale.turns += n; bits.push(`期限が${n}ターンのびた`); }
   if (e.boon) { addBoon(t, { ...e.boon, left: Math.max(1, Math.round(e.boon.left * (BOON[e.boon.id].unit === '回' ? 1 : rate))) }); const b = hasBoon(t, e.boon.id)!; bits.push(`${BOON[b.id].name}（${b.name}）${b.left}${BOON[b.id].unit}`); }
@@ -168,7 +176,8 @@ export function effect(g: Game, e: Effect | undefined, who: string, rate = 1): O
   if (e.turn) { const n = Math.round(e.turn * Math.max(1, rate)); t.turn += n; bits.push(`${n}ターンすぎた`); }
   if (e.elem) { t.elems[e.elem] = Math.min(9, t.elems[e.elem] + 2); bits.push(`${ELEM[e.elem].name}の力が強まった`); }
   if (e.chest && here(t).chest && !here(t).chest!.open) { here(t).chest!.open = true; bits.push(take(g, t)); }
-  if (e.block) { const b = neighbors(t.cells, here(t)).find((c) => c.seen && c.block && !c.block.open); if (b) { b.block!.open = true; bits.push('道がひらけた'); } }
+  // 川だけは、渡り方を選んで渡る。ほかの行いのついでには越えられない
+  if (e.block) { const o = neighbors(t.cells, here(t)).filter((c) => c.seen && c.block && !c.block.open); const b = o.find((c) => c.block!.type !== 'water'); if (b) { b.block!.open = true; bits.push('道がひらけた'); } else if (o.length) bits.push('ただし、川は渡り方を選ばないと越えられない'); }
   if (e.cell) { const c = here(t); if (usable(c)) { morph(t, c, e.cell); if (e.cell !== 'plain') bits.push(`札が「${CELL[e.cell].name}」に変わった`); } else if (e.cell !== 'plain') { g.gold += 40; bits.push('お金+40'); } }
   if (e.leap && t.meet === null) { const d = steps(t.cells, t.cells.find((c) => c.kind === 'goal')!.id); let at = here(t); const from = at.id; for (let i = 0; i < Math.round(e.leap * rate); i++) { const n = neighbors(t.cells, at).filter((c) => (!c.block || c.block.open) && c.kind !== 'goal' && (d.get(c.id) ?? 99) < (d.get(at.id) ?? 99) && !t.tokens.some((k) => k.at === c.id))[0]; if (!n) break; at = n; out.flips.push(...arrive(t, n.id)); } out.moved = at.id !== from; bits.push(out.moved ? '奥へ大きく進んだ' : 'これ以上は進めなかった'); }
   const k = meeting(t);
@@ -187,13 +196,14 @@ export function choose(g: Game, c: Choice, grade: Grade, ck: Check, gentle = fal
   mark(g.members[ck.who]!, ck.kind); const ok = isOk(grade); const cell = here(g.trip!); const e = ok ? c.good : gentle && grade === 'miss' ? undefined : c.bad; const r = effect(g, e, ck.who, grade === 'great' ? 1.5 : grade === 'bomb' ? (gentle ? 1 : 1.6) : 1);
   if (grade === 'great' && isElem(ck.kind)) { /* 術で大成功すると、その場の力も動く */ g.trip!.elems[ck.kind] = Math.min(9, g.trip!.elems[ck.kind] + 1); }
   // 自由な行動は札に覚えられる。はじめて果たした種類は、手帖に残って少しお金になる
-  if (ok && c.deed) { (cell.did ??= []).push(c.deed); if (!g.feats.includes(c.deed)) { g.feats.push(c.deed); g.gold += 15; r.bits.push('手帖に新しい行い　お金+15'); } }
+  if (ok) gain(g, 3); if (ok && c.deed) { (cell.did ??= []).push(c.deed); if (!g.feats.includes(c.deed)) { g.feats.push(c.deed); g.gold += 15; r.bits.push('手帖に新しい行い　お金+15'); } }
   return { ...note(`${ok ? c.ok : c.ng}${r.bits.length ? `\n${r.bits.join('　')}` : ''}`, ok ? 'good' : 'bad'), ...r };
 }
 export function useItem(g: Game, id: ItemId, who: string, weapon?: number): Note | null {
   if (!g.bag[id]) return null; const m = g.members[who]!; if (id === 'salve') { const n = heal(m, 60); if (!n) return null; g.bag.salve -= 1; return note(`${nm(m)} HP+${n}`, 'good'); }
   if (id === 'elixir') { const top = sheetOf(m).maxLp; if (m.lp >= top) return null; m.lp = Math.min(top, m.lp + 2); g.bag.elixir -= 1; return note(`${nm(m)} LPがもどった`, 'good'); }
-  if (id === 'whet') { const w = g.weapons.find((x) => x.id === weapon) ?? g.weapons.filter((x) => m.arms.includes(x.id)).sort((a, b) => a.dur - b.dur)[0]; if (!w || w.dur >= WEAPON[w.def]!.dur) return null; w.dur = Math.min(WEAPON[w.def]!.dur, w.dur + 15); g.bag.whet -= 1; return note(`${WEAPON[w.def]!.name}を研いだ`, 'good'); }
+  if (id === 'whet') { const w = g.weapons.find((x) => x.id === weapon) ?? g.weapons.filter((x) => m.arms.includes(x.id)).sort((a, b) => a.dur - b.dur)[0]; if (!w || w.dur >= topOf(w)) return null; w.dur = Math.min(topOf(w), w.dur + 15); g.bag.whet -= 1; return note(`${weaponName(w)}を研いだ`, 'good'); }
+  if (id !== 'smoke') return null;
   const t = g.trip; const k = t && meeting(t); if (!k || k.boss) return null; drop(t, k.id); g.bag.smoke -= 1; return note('煙にまぎれて離れた。', 'good');
 }
 /** 目的を果たしたか */

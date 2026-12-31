@@ -9,6 +9,8 @@ import { EventCard, Field, Propose } from './ui/Field';
 import { Battle } from './ui/Battle';
 import { Ending, Growth } from './ui/Growth';
 import { Reel } from './ui/Reel';
+import { Draft, River } from './ui/River';
+import { Found } from './ui/Gear';
 import { Talk } from './ui/Talk';
 import { Help } from './ui/Help';
 import { Settings } from './ui/Settings';
@@ -26,10 +28,11 @@ export function App() {
       {st.battle && s === 'battle' && <Battle key={st.battle.id} onHelp={() => help(4)} />}
       {st.game && s === 'growth' && <Growth />}
       {st.game && s === 'ending' && <Ending />}
-      {st.event && <EventCard />}{st.propose && <Propose />}
+      {st.event && <EventCard />}{st.propose && <Propose />}{st.river && s === 'field' && <River key={`${st.river.cell}${st.river.way}`} />}
+      {s === 'field' && st.game?.trip?.draft && !st.event && !st.loot.length && !st.over && !st.talk && !st.reel && <Draft key={`${st.game.trip.lv}`} />}{st.loot.length > 0 && !st.talk && !st.reel && !st.event && <Found key={st.loot[0]!.id} />}
       {st.reel && <Reel key={st.reel.key} ask={st.reel} />}
       {st.talk && <Talk key={st.talk.lines[0]![1]} lines={st.talk.lines} title={st.talk.title} />}
-      {st.over && <Sheet title={st.over === 'lose' ? '主人公が倒れた' : '期限が尽きた'} cls="over"><p>{st.over === 'lose' ? '物語はここで途切れます。もう一度、立ち上がりますか。' : '日が落ち、引き返すしかなくなりました。拾った物とお金は残りますが、成長はできません。'}</p>
+      {st.over && <Sheet title={st.over === 'lose' ? (st.game?.trip?.split ? '先に渡った隊が倒れた' : '主人公が倒れた') : '期限が尽きた'} cls="over"><p>{st.over === 'lose' ? '物語はここで途切れます。もう一度、立ち上がりますか。' : '日が落ち、引き返すしかなくなりました。拾った物とお金は残りますが、成長はできません。'}</p>
         {st.over === 'lose' ? <>{canRetry() && <button className="btn main" onClick={() => { sfx('confirm'); retry(); }}><b>この戦いをやり直す</b><small>出会ったところから</small></button>}<button className="btn" onClick={() => { sfx('confirm'); restart(); }}><b>旅立つ前にもどる</b><small>寄り道をして強くなる</small></button></> : <button className="btn main" onClick={() => { sfx('confirm'); goHome(); }}><b>町へもどる</b></button>}</Sheet>}
       {panel === 'help' && <Help first={page} onClose={() => setPanel(null)} />}{panel === 'settings' && <Settings onClose={() => setPanel(null)} />}
       <div className="toast-wrap" role="status" aria-live="polite">{st.toast && <div className="toast" key={st.toast.id}>{st.toast.text}</div>}</div>
