@@ -25,8 +25,35 @@ export interface Member {
 /* ───── 物語 ───── */
 /** [話し手, 言葉]。話し手が null なら地の文 */
 export type Line = readonly [string | null, string];
-export interface Effect { hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string }
-export interface Choice { label: string; kind: Kind; diff: number; ok: string; ng: string; good?: Effect; bad?: Effect }
+/** 冒険のあいだ続く効き目。left はターン数か回数（BOON の unit で決まる） */
+export type BoonId = 'ride' | 'beast' | 'guide' | 'torch' | 'hide' | 'feast' | 'guard' | 'snare' | 'luck';
+export interface Boon { id: BoonId; name: string; left: number; fig?: string }
+export interface Effect {
+  hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string;
+  /** 続く効き目を得る */
+  boon?: Boon;
+  /** 期限がのびるターン数 */
+  time?: number;
+  /** 武器の残り回数がもどる */
+  mend?: number;
+  /** 行った人の最大HPがのびる */
+  grow?: number;
+  /** 立っている札が変わる */
+  cell?: CellKind;
+  /** 奥へ飛びこむ歩数 */
+  leap?: number;
+  /** 敵のコマの居場所がわかる */
+  spy?: boolean;
+  /** 出会っている敵のうち、倒れる数 */
+  fell?: number;
+  /** 敵がまとう不調 */
+  ail?: Ail;
+  /** 戦わずに敵を呼ぶ */
+  spawn?: boolean;
+  /** 続けて起きる出来事の id */
+  next?: string;
+}
+export interface Choice { label: string; kind: Kind; diff: number; ok: string; ng: string; good?: Effect; bad?: Effect; /** 自由な行動の種類。手帖に残る */ deed?: string }
 export interface Happening { title: string; lines: Line[]; choices: Choice[] }
 export interface Tale {
   id: string; title: string; place: string; rank: number;
@@ -35,18 +62,28 @@ export interface Tale {
   brief: string; open: Line[]; events: Happening[];
   goal: { kind: 'boss' | 'reach' | 'gather'; text: string; foes?: string[]; lines?: Line[]; need?: number };
   close: Line[]; join?: string[]; gold: number;
-  /** 冒険だけに加わる客人 */
   main: boolean;
+  /** 百層の迷宮なら何層目か。敵の強さの倍率と、その層のしきたり */
+  floor?: number; power?: number; twist?: Twist;
 }
+export type Twist = 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | 'ice' | 'trap' | 'warp' | 'calm';
 
 /* ───── 盤 ───── */
 export type BlockType = 'water' | 'cliff' | 'thorn' | 'ward' | 'gate';
 export interface Trap { type: 'spike' | 'gas' | 'alarm' | 'pit'; diff: number; known: boolean; live: boolean }
 export interface Chest { diff: number; locked: boolean; trap: Trap['type'] | null; read: boolean; open: boolean; loot: Loot }
 export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: 'weapon'; def: string } | { t: 'quest' };
-export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block';
-export interface Cell { id: number; q: number; r: number; h: number; kind: CellKind; look: number; seen: boolean; been: boolean; trap?: Trap; chest?: Chest; block?: { type: BlockType; diff: number; open: boolean }; event?: number; done?: boolean }
-export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean }
+export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block'
+  | 'herb' | 'beast' | 'camp' | 'shop' | 'shrine' | 'pool' | 'ore'
+  | 'mire' | 'burn' | 'fog' | 'miasma' | 'warp' | 'nest' | 'ice';
+export interface Cell { id: number; q: number; r: number; h: number; kind: CellKind; look: number; seen: boolean; been: boolean; trap?: Trap; chest?: Chest; block?: { type: BlockType; diff: number; open: boolean }; event?: number; done?: boolean;
+  /** 難度1〜5。奥の札ほど、深い冒険ほど高い */
+  lv: number;
+  /** 札にいる獣 */
+  beast?: string;
+  /** この札で果たした自由な行動 */
+  did?: string[] }
+export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail }
 export interface Trip {
   tale: Tale; turn: number; cells: Cell[]; at: number; tokens: Token[]; elems: Record<Elem, number>;
   got: number; seq: number; wins: number;
@@ -54,7 +91,14 @@ export interface Trip {
   meet: number | null;
   /** 戦いで先に動く側 */
   edge: 'ally' | 'foe' | null; log: string[];
+  boons: Boon[];
+  /** 乗騎での歩み。2歩で1ターン */
+  stride: number;
 }
+
+/* ───── 自分でつくる仲間 ───── */
+export interface Look { wear: string; mask: string; hair: string; arms: Arms; c1: number; c2: number; c3: number }
+export interface Made { id: string; name: string; epithet: string; look: Look; origin: string; nature: string; skills: Kind[] }
 
 export interface Game {
   v: number; hero: string; party: string[]; members: Record<string, Member>; gold: number; weapons: Weapon[]; seq: number; bag: Record<ItemId, number>;
@@ -65,6 +109,13 @@ export interface Game {
   /** 旅立つ前の控え。失敗したときにここへ戻す */
   camp: string | null; ended: boolean; told: Record<string, boolean>; stock: string[];
   record: { tales: number; wins: number; chain: number; arts: number };
+  made: Made[];
+  /** 百層の迷宮で、果たした最も深い層 */
+  deep: number;
+  /** はじめて果たした自由な行動 */
+  feats: string[];
+  /** 結びのあとも旅を続けているか */
+  after: boolean;
 }
 
 /* ───── リール ───── */

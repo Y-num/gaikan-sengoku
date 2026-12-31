@@ -1,6 +1,7 @@
 /** 会話や一覧に出す肖像。同じ駒を小さな撮影台で撮り、絵として取っておく */
 import * as THREE from 'three';
 import { figure } from './figures';
+import { figOf } from '../saga/people';
 import { ambient, keyLight, makeRenderer } from './light';
 
 export type Shot = 'face' | 'body';
@@ -15,7 +16,8 @@ function setup() {
   } catch { studio = null; }
   return studio;
 }
-export function portrait(key: string, shot: Shot): HTMLCanvasElement {
+export function portrait(who: string, shot: Shot): HTMLCanvasElement {
+  const key = figOf(who);
   const id = `${shot}:${key}`; const hit = cache.get(id); if (hit) return hit;
   const [w, h] = SIZE[shot]; const out = document.createElement('canvas'); out.width = w; out.height = h; const st = setup();
   if (st) {
@@ -26,5 +28,5 @@ export function portrait(key: string, shot: Shot): HTMLCanvasElement {
     }
     st.c.updateProjectionMatrix(); st.r.setSize(w, h, false); st.r.render(st.s, st.c); out.getContext('2d')!.drawImage(st.r.domElement, 0, 0); st.s.remove(f);
   }
-  cache.set(id, out); return out;
+  cache.set(id, out); const o = [...cache.keys()].filter((k) => k.includes(':look:')); if (o.length > 40) cache.delete(o[0]!); return out;
 }

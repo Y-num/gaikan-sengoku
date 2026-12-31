@@ -1,5 +1,5 @@
 /** 仲間になる人物。見た目は three/figures.ts の同じ id */
-import type { Kind, Panel, Stat } from './types';
+import type { Kind, Made, Panel, Stat } from './types';
 
 export interface Person {
   id: string; name: string; epithet: string; bio: string; hp: number; lp: number;
@@ -54,3 +54,12 @@ export const NAMES: Record<string, string> = {
   ...Object.fromEntries(PEOPLE.map((p) => [p.id, p.name])), gardrik: '棺帝ガルドリク', ignacia: '聖女イグナシア', balthazar: '審問官バルタザル', violetta: '毒蛾夫人ヴィオレッタ', bruno: 'ドン・ブルーノ',
 };
 export const nameOf = (id: string) => NAMES[id] ?? id;
+
+/** 自分でつくった仲間。セーブを開くたびに登録し直す */
+export const MADE: Record<string, Made> = {};
+export function enroll(list: Made[], build: (m: Made) => Person) {
+  for (const id of Object.keys(MADE)) { delete MADE[id]; delete PERSON[id]; delete NAMES[id]; const i = PEOPLE.findIndex((p) => p.id === id); if (i >= 0) PEOPLE.splice(i, 1); }
+  for (const m of list) { const p = build(m); MADE[m.id] = m; PERSON[m.id] = p; NAMES[m.id] = m.name; PEOPLE.push(p); }
+}
+/** 駒と肖像の鍵。自作の仲間は見た目そのものを鍵にする */
+export const figOf = (id: string) => (MADE[id] ? `look:${JSON.stringify(MADE[id]!.look)}` : id);

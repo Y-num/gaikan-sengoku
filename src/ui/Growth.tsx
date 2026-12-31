@@ -3,7 +3,7 @@ import { bestFit, sheetOf } from '../saga/grow';
 import { ALL_KINDS, GROUP, KINDS, STAT, STATS } from '../saga/kinds';
 import { PERSON } from '../saga/people';
 import { heroOf, setPanel } from '../saga/game';
-import { bump, keep, toTitle, useUI } from '../play/store';
+import { bump, goOn, keep, toTitle, useUI } from '../play/store';
 import { afterGrowth } from '../play/field';
 import { sfx } from '../audio/sfx';
 import { Bust, HexBoard, Mark, Tip, bonusText, slotName } from './bits';
@@ -33,5 +33,5 @@ export function Growth() {
 }
 export function Ending() {
   const g = useUI().game!; const h = heroOf(g); const r = g.record;
-  return <div className="screen ending"><div className="ending-bust"><Bust id={g.hero} /></div><div className="ending-in"><small>{PERSON[g.hero]!.name}の物語</small><h1>{h.title}</h1><p>{h.end}</p><dl><div><dt>果たした冒険</dt><dd>{r.tales}</dd></div><div><dt>勝った戦い</dt><dd>{r.wins}</dd></div><div><dt>最大の連携</dt><dd>{r.chain}</dd></div><div><dt>ひらめいた技</dt><dd>{r.arts}</dd></div></dl><button className="btn main" onClick={() => { sfx('confirm'); toTitle(); }}><b>おわり</b><small>ほかの二人の物語も読めます</small></button></div></div>;
+  return <div className="screen ending"><div className="ending-bust"><Bust id={g.hero} /></div><div className="ending-in"><small>{PERSON[g.hero]!.name}の物語</small><h1>{h.title}</h1><p>{h.end}</p><dl><div><dt>果たした冒険</dt><dd>{r.tales}</dd></div><div><dt>勝った戦い</dt><dd>{r.wins}</dd></div><div><dt>最大の連携</dt><dd>{r.chain}</dd></div><div><dt>ひらめいた技</dt><dd>{r.arts}</dd></div></dl><button className="btn main" onClick={() => { sfx('confirm'); goOn(); }}><b>旅を続ける</b><small>百層の迷宮へ。仲間も武器もそのまま</small></button><button className="btn ghost" onClick={() => { sfx('confirm'); toTitle(); }}>題字へもどる</button></div></div>;
 }

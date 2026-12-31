@@ -9,6 +9,9 @@ export const WEAPONS: WeaponDef[] = [
   w('knife', '小刀', 'dagger', 9, 50, 90, 1, '手になじむ'), w('fang', '牙の短刀', 'dagger', 15, 42, 300, 2, '獣の牙をけずった刃'), w('needle', '夜の針', 'dagger', 23, 36, 700, 4, '光を返さない'),
   w('shortbow', '短弓', 'bow', 11, 44, 130, 1, '引きの軽い弓'), w('rainbow', '雨読みの弓', 'bow', 18, 40, 400, 2, '湿った日ほどよく飛ぶ'), w('starbow', '星の強弓', 'bow', 28, 34, 900, 4, '引ける者を選ぶ'),
   w('wraps', '巻き布', 'fist', 8, 60, 80, 1, '拳を守る布'), w('claws', '鉄爪', 'fist', 17, 46, 380, 2, '獣の手つきで振るう'),
+  // ───── 百層の迷宮の、深い所で見つかる ─────
+  w('icefang', '氷牙の剣', 'sword', 41, 40, 1500, 6, '抜くと息が白くなる'), w('stormspear', '嵐の槍', 'spear', 40, 42, 1450, 6, '穂先のまわりに風がまう'), w('bellhammer', '釣鐘', 'heavy', 43, 46, 1500, 6, '殴ると、いい音がする'), w('mothneedle', '蛾の口針', 'dagger', 34, 42, 1400, 6, '細すぎて、刺されても気づかない'), w('ribbow', '肋骨の弓', 'bow', 39, 40, 1450, 6, '魔王の骨を曲げた弓'), w('dragonfist', '竜の手甲', 'fist', 36, 56, 1400, 6, '指の数が1本多い'),
+  w('voidblade', '奈落の太刀', 'sword', 56, 44, 2600, 8, '刃の向こうが見えない'), w('voidspear', '底突き', 'spear', 55, 46, 2550, 8, 'どこまでも届く気がする'), w('voidhammer', '夜の錨', 'heavy', 59, 50, 2600, 8, '振り下ろすと、床のほうが先に折れる'), w('voidfang', '闇の糸切り', 'dagger', 47, 46, 2450, 8, '影だけを切る'), w('voidbow', '星のない弓', 'bow', 54, 44, 2550, 8, '矢は、放つ前に当たっている'), w('voidfist', '無手の環', 'fist', 50, 60, 2450, 8, 'はめると、手が見えなくなる'),
 ];
 export const WEAPON: Record<string, WeaponDef> = Object.fromEntries(WEAPONS.map((x) => [x.id, x]));
 export const ITEMS: Record<ItemId, { name: string; desc: string; price: number }> = {

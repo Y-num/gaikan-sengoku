@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { portrait, type Shot } from '../three/portrait';
+import { figOf } from '../saga/people';
+import { LV_COLOR } from '../saga/cells';
 import { FOES } from '../saga/foes';
 import type { Kind, Member, Panel } from '../saga/types';
 import { GROUP, KINDS, SLOT, STAT } from '../saga/kinds';
@@ -8,8 +10,8 @@ import { bonusOf, sheetOf } from '../saga/grow';
 import { told, useUI } from '../play/store';
 
 function Photo({ id, shot, cls }: { id: string; shot: Shot; cls: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { const c = ref.current; if (!c) return; const src = portrait(FOES[id]?.fig ?? id, shot); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0); }, [id, shot]);
+  const ref = useRef<HTMLCanvasElement>(null); const key = FOES[id]?.fig ?? figOf(id);
+  useEffect(() => { const c = ref.current; if (!c) return; const src = portrait(key, shot); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0); }, [key, shot]);
   return <canvas ref={ref} className={cls} aria-hidden />;
 }
 export const Face = ({ id, size = 44 }: { id: string; size?: number }) => <span className="face" style={{ width: size, height: size }} aria-hidden><Photo id={id} shot="face" cls="" /></span>;
@@ -47,6 +49,8 @@ export function HexBoard({ board, ghost, onPick, pick, size = 220 }: { board: (P
 }
 export const bonusText = (board: (Panel | null)[]) => { const b = bonusOf(board); return [b.lines.length ? `一列そろい×${b.lines.length}` : '', b.tris.length ? `三角そろい×${b.tris.length}` : ''].filter(Boolean).join('　'); };
 
+/** 札の難度 */
+export const Level = ({ n }: { n: number }) => <span className="lv-pips" aria-label={`難度${n}`}>{Array.from({ length: n }, (_, i) => <i key={i} style={{ background: LV_COLOR[n] }} />)}</span>;
 /** 仲間の小さな札 */
 export function Who({ m, on, onClick, tag }: { m: Member; on?: boolean; onClick?: () => void; tag?: ReactNode }) {
   const s = sheetOf(m); const low = m.hp < s.max * 0.3; const body = <><Face id={m.id} size={42} />{tag}<Bar v={m.hp} max={s.max} cls={low ? 'low' : ''} /><small><b>{Math.round(m.hp)}</b><em className={m.lp <= 2 ? 'low' : ''}>LP{m.lp}</em></small></>;

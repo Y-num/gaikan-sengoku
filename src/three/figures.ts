@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { Builder, MaskForm, ball, box, cone, hoodShell, horn, mixColor, panel, pill, plate, ring, rod, toGroup, turned, type Bump, type Finish, type V3 } from './kit';
 import { MONSTERS } from './monsters';
+import { figOf } from '../saga/people';
+import { DYES, PAINTS, TINTS } from '../saga/make';
+import type { Look } from '../saga/types';
 export type ClassId = 'guard' | 'sword' | 'lancer' | 'archer' | 'mage' | 'rogue' | 'priest' | 'beast' | 'gunner';
 
 const HY = 1.33;
@@ -207,21 +210,71 @@ const KIT: Record<ClassId, (b: B, c: string, d: string) => void> = {
   gunner(b, c, d) { body(b, COAT, d, c); band(b, COAT, 0.6, 0.04, '#4a3728'); b.add(horn([[0.2, 0.98, 0.12], [0, 0.8, 0.25], [-0.22, 0.62, 0.16]], 0.035, { tip: 0.9, flat: 0.5 }), '#4a3728'); arm(b, 1, [0.38, 0.62, 0.28], c, INK, 0.08); arm(b, -1, [-0.36, 0.52, 0.18], c, INK, 0.08); cannon(b, [0.38, 0.66, 0.22], IRON); },
 };
 
+/* ───── 自分でつくる仲間。衣・面・髪・得物を組み合わせる ───── */
+const LIGHT = (c: string, k = 0.2) => mixColor(c, '#ffffff', k); const DARK = (c: string, k = 0.4) => mixColor(c, '#15161d', k);
+const WEAR: Record<string, (b: B, c: string, t: string) => Prof> = {
+  coat(b, c, t) { body(b, COAT, c, LIGHT(c, 0.12)); front(b, COAT, IVORY, 0.1, 0.4); band(b, COAT, 0.6, 0.035, '#5a3a2c'); b.add(box(0.09, 0.075, 0.04, 0.015), t, { at: [0, 0.6, 0.255] }, 'metal'); band(b, COAT, 0.05, 0.018, t); cape(b, DARK(c), 0.56, 0.05, LIGHT(c, 0.1)); return COAT; },
+  plate(b, c, t) { body(b, BULK, IRON, STEEL); front(b, BULK, c, 0.13, 0.06, 0.94); pads(b, STEEL, 0.36, 0.21); band(b, BULK, 0.6, 0.045, '#4a3728'); band(b, BULK, 0.05, 0.026, t, 'metal'); for (const y of [0.24, 0.42]) band(b, BULK, y, 0.014, LIGHT(STEEL), 'metal'); b.add(ball(0.06, 14), t, { at: [0, 0.8, 0.4], size: [1, 1, 0.5] }, 'metal'); return BULK; },
+  shinobi(b, c, t) { legs(b, DARK(c, 0.6), INK); body(b, SLIM, DARK(c, 0.62), DARK(c, 0.35)); band(b, SLIM, 0.56, 0.04, c); b.add(horn([[-0.2, 0.96, 0.1], [0, 0.76, 0.24], [0.2, 0.58, 0.14]], 0.03, { tip: 0.9, flat: 0.5 }), t); scarf(b, c, [[[0, 1.03, -0.16], [0.16, 1.06, -0.4], [0.4, 0.86, -0.56], [0.62, 0.92, -0.66]], [[0, 1.03, -0.16], [0.06, 0.98, -0.36], [0.2, 0.7, -0.5], [0.34, 0.66, -0.6]]]); return SLIM; },
+  robe(b, c, t) { body(b, WIDE, c, LIGHT(c, 0.16)); front(b, WIDE, IVORY, 0.09, 0.06); band(b, WIDE, 0.05, 0.028, t); band(b, WIDE, 0.62, 0.035, DARK(c)); fluff(b, LIGHT(c, 0.65), 0.2, 1.0, 14, 0.07, 0.02); return WIDE; },
+  gown(b, c, t) { body(b, GOWN, c, LIGHT(c, 0.2)); band(b, GOWN, 0.06, 0.03, IVORY); band(b, GOWN, 0.2, 0.014, t); band(b, GOWN, 0.66, 0.045, t); b.pair(horn([[0, 0.68, -0.18], [0.2, 0.78, -0.3], [0.3, 0.6, -0.34]], 0.08, { flat: 0.4 }), t); front(b, GOWN, LIGHT(c, 0.5), 0.06, 0.7); return GOWN; },
+  fur(b, c, t) { legs(b, '#5d4634', '#3e2c22', 0.15); body(b, COAT, '#8a6446', '#a8805a'); band(b, COAT, 0.58, 0.05, c); front(b, COAT, c, 0.12, 0.1, 0.56); fluff(b, '#efe4cf', 0.27, 0.97, 18, 0.105, 0.03); fluff(b, '#d9c8a8', 0.38, 0.14, 18, 0.07); b.add(ball(0.05, 12), t, { at: [0, 0.58, 0.27] }, 'metal'); return COAT; },
+};
+const HOLD: Record<string, (b: B, c: string, t: string, wide: number) => void> = {
+  sword(b, c, t, w) { arm(b, 1, [0.4 + w, 0.56, 0.26], c, INK); arm(b, -1, [-0.36 - w, 0.52, 0.18], c, INK); blade(b, [0.4 + w, 0.56, 0.28], [0.6, 0.2, 0], 0.8, '#e6ecf2', t); },
+  spear(b, c, t, w) { arm(b, 1, [0.42 + w, 0.7, 0.22], c, INK); arm(b, -1, [-0.36 - w, 0.5, 0.16], c, INK); pole(b, [0.44 + w, 0.02, 0.24], 1.78, WOOD); b.add(plate([[0, 0.34], [0.065, 0.09], [0.025, 0], [-0.025, 0], [-0.065, 0.09]], 0.02), '#e6ecf2', { at: [0.44 + w, 1.78, 0.24] }, 'metal'); b.add(ring(0.04, 0.016), t, { at: [0.44 + w, 1.76, 0.24], rot: [Math.PI / 2, 0, 0] }, 'metal'); },
+  heavy(b, c, t, w) { arm(b, 1, [0.4 + w, 0.66, 0.26], c, INK, 0.09); arm(b, -1, [-0.36 - w, 0.5, 0.18], c, INK, 0.09); pole(b, [0.42 + w, 0.1, 0.28], 1.3, WOOD, [0, 0, -0.12], 0.028); b.add(box(0.44, 0.26, 0.26, 0.04), IRON, { at: [0.58 + w, 1.42, 0.28], rot: [0, 0, -0.12] }, 'metal'); for (const s of [-1, 1]) b.add(box(0.05, 0.3, 0.3, 0.02), t, { at: [0.58 + w + s * 0.17, 1.42 - s * 0.02, 0.28], rot: [0, 0, -0.12] }, 'metal'); },
+  dagger(b, c, t, w) { arm(b, 1, [0.38 + w, 0.6, 0.28], c, INK, 0.065); arm(b, -1, [-0.38 - w, 0.72, 0.16], c, INK, 0.065); blade(b, [0.38 + w, 0.6, 0.3], [1.3, 0, 0], 0.36, '#dfe6ee', t, 0.06); blade(b, [-0.38 - w, 0.72, 0.18], [0.6, 0, 1.6], 0.36, '#dfe6ee', t, 0.06); },
+  bow(b, c, t, w) { arm(b, 1, [0.4 + w, 0.74, 0.28], c, INK); arm(b, -1, [-0.3 - w, 0.7, 0.24], c, INK); bow(b, [0.42 + w, 0.78, 0.32], WOOD, 1.08); b.add(rod(0.07, 0.085, 0.38), '#5a4030', { at: [-0.12, 0.7, -0.3], rot: [-0.1, 0, 0.3] }); for (let i = 0; i < 3; i++) b.add(cone(0.028, 0.1, 5), i % 2 ? t : IVORY, { at: [-0.25 + i * 0.045, 1.07, -0.33] }); },
+  fist(b, c, t, w) { for (const [s, h] of [[1, [0.4 + w, 0.72, 0.36]], [-1, [-0.36 - w, 0.84, 0.3]]] as const) { arm(b, s, h as V3, c, INK, 0.09); b.add(ball(0.115, 16), t, { at: h as V3, size: [1, 0.92, 1.05] }, 'metal'); b.add(ring(0.1, 0.03), DARK(t), { at: [h[0], h[1] - 0.05, h[2] - 0.07], rot: [1.1, 0, 0] }, 'metal'); } },
+};
+/** 面。色は飾りの色 */
+const FACE: Record<string, (b: B, p: string, h: string) => void> = {
+  wolf(b, p, h) { const m = M(0.28, 0.32, 0.285, [0, -0.1, 0.08, 0.085, 0.13], [0, 0.09, 0.2, 0.05, 0.02]); mask(b, m, p, 'gloss', -0.86); eyes(b, m, [[0.05, 0.0], [0.11, 0.02], [0.185, 0.05]], 0.06, '#ffd46a'); b.add(ball(0.034, 10), INK, { at: [0, HY - 0.075, m.z(0, -0.075) + 0.02], size: [1.2, 0.8, 0.8] }, 'gloss'); line(b, m, [[0.24, -0.05], [0.17, -0.09], [0.11, -0.11]], 0.034, h, 'matte', 0.024, true, 'end'); ears(b, h, LIGHT(h, 0.6), 0.18, 0.28, 0.11); },
+  fox(b, p, h) { const m = M(0.27, 0.33, 0.28, [0, -0.13, 0.06, 0.09, 0.15], [0.12, 0.02, 0.07, 0.06, -0.02]); mask(b, m, p, 'gloss', -0.9); line(b, m, [[0.05, -0.02], [0.12, 0.02], [0.21, 0.08]], 0.045, '#14151b', 'gloss'); line(b, m, [[0.06, 0.04], [0.14, 0.09], [0.23, 0.15]], 0.026, RED); b.add(ball(0.028, 10), INK, { at: [0, HY - 0.12, m.z(0, -0.12) + 0.02] }, 'gloss'); b.add(ball(0.03, 10), RED, { at: [0, HY + 0.16, m.z(0, 0.16) + 0.015], size: [0.8, 1.7, 0.4] }); ears(b, h, RED, 0.16, 0.36, 0.1); },
+  cat(b, p, h) { const m = M(0.29, 0.3, 0.285, [0, -0.09, 0.09, 0.05, 0.05]); mask(b, m, p, 'gloss', -0.86); b.pair(ball(0.062, 16), '#14151b', { at: [0.11, HY + 0.01, m.z(0.11, 0.01) + 0.004], size: [1, 1.1, 0.4] }, 'gloss'); b.pair(ball(0.036, 12), '#a8e06a', { at: [0.11, HY + 0.01, m.z(0.11, 0.01) + 0.022], size: [0.7, 1.25, 0.4] }, 'glow'); b.add(ball(0.022, 10), '#d9707a', { at: [0, HY - 0.075, m.z(0, -0.075) + 0.02] }, 'gloss'); for (const y of [-0.08, -0.12]) line(b, m, [[0.1, y], [0.18, y + 0.01], [0.25, y + 0.03]], 0.01, INK); line(b, m, [[-0.07, -0.15], [0, -0.12], [0.07, -0.15]], 0.014, INK, 'matte', 0.024, false); ears(b, h, '#e8a0a4', 0.18, 0.2, 0.12); },
+  oni(b, p) { const m = M(0.29, 0.33, 0.29, ...HUMAN, [0.09, 0.09, 0.08, 0.04, 0.05]); mask(b, m, p, 'gloss', -0.92); eyes(b, m, [[0.045, -0.015], [0.11, 0.01], [0.19, 0.055]], 0.062, '#ffb03a'); line(b, m, [[0.03, 0.05], [0.11, 0.09], [0.22, 0.13]], 0.05, INK, 'matte', 0.03); line(b, m, [[-0.13, -0.15], [0, -0.19], [0.13, -0.15]], 0.05, INK, 'gloss', 0.022, false); b.pair(cone(0.022, 0.1, 6), IVORY, { at: [0.08, HY - 0.19, m.z(0.08, -0.17) + 0.02] }, 'gloss'); b.pair(horn([[0.12, HY + 0.24, 0.14], [0.17, HY + 0.38, 0.18], [0.15, HY + 0.52, 0.13]], 0.05), GOLD, {}, 'metal'); },
+  bird(b, p, h) { const m = M(0.27, 0.31, 0.28, [0, 0.05, 0.2, 0.06, 0.02]); mask(b, m, p, 'gloss', -0.88); b.add(horn([[0, HY - 0.03, m.z(0, -0.03) - 0.02], [0, HY - 0.06, m.z(0, -0.03) + 0.16], [0, HY - 0.17, m.z(0, -0.03) + 0.26]], 0.085, { tip: 0.05 }), GOLD, {}, 'gloss', '#7a5a2a'); b.pair(ball(0.06, 16), '#14151b', { at: [0.125, HY + 0.035, m.z(0.125, 0.035) + 0.004], size: [1, 1, 0.4] }, 'gloss'); b.pair(ball(0.026, 12), '#ffd46a', { at: [0.125, HY + 0.035, m.z(0.125, 0.035) + 0.026] }, 'glow'); for (let i = 0; i < 4; i++) b.pair(horn([[0.2, HY + 0.06 + i * 0.05, 0.12], [0.34, HY + 0.12 + i * 0.06, 0.02], [0.44, HY + 0.2 + i * 0.07, -0.12]], 0.04, { flat: 0.4 }), i % 2 ? h : LIGHT(h, 0.25)); },
+  human(b, p, h) { const m = M(0.275, 0.32, 0.285, ...HUMAN); mask(b, m, p, 'gloss', -0.95); eyes(b, m, [[0.05, 0.0], [0.115, 0.016], [0.185, 0.01]], 0.046); line(b, m, [[0.045, 0.07], [0.12, 0.09], [0.2, 0.065]], 0.022, DARK(h, 0.3)); line(b, m, [[-0.05, -0.165], [0, -0.175], [0.05, -0.165]], 0.022, '#a8443c', 'matte', 0.024, false); b.pair(ball(0.035, 10), '#d98a7a', { at: [0.17, HY - 0.08, m.z(0.17, -0.08) + 0.012], size: [1.2, 0.8, 0.3] }); },
+  skull(b, p) { const m = skull(b, p); sockets(b, m, '#7fe0ff'); },
+  iron(b, p) { const m = M(0.285, 0.33, 0.29, [0, 0.0, 0.03, 0.2, 0.05]); mask(b, m, p, 'metal', -1); line(b, m, [[0.0, 0.01], [0.1, 0.012], [0.21, 0.02]], 0.05, '#101116', 'gloss', 0.026, true, 'none'); for (const y of [-0.12, -0.17, -0.22]) line(b, m, [[0.05, y], [0.09, y], [0.14, y + 0.01]], 0.014, '#101116', 'gloss', 0.026, true, 'none'); b.pair(ball(0.022, 10), GOLD, { at: [0.22, HY + 0.13, 0.17] }, 'metal'); },
+};
+/** 髪とかぶり物 */
+const HAIR: Record<string, (b: B, c: string, t: string) => void> = {
+  short(b, c) { const l = LIGHT(c, 0.22); skullcap(b, c, 1.08); locks(b, c, [[[0.05, HY + 0.33, 0.12], [0.15, HY + 0.3, 0.3], [0.2, HY + 0.13, 0.33], 0.08], [[0.2, HY + 0.24, 0.1], [0.33, HY + 0.12, 0.16], [0.33, HY - 0.06, 0.15], 0.085], [[0.18, HY + 0.18, -0.16], [0.32, HY + 0.02, -0.22], [0.3, HY - 0.14, -0.24], 0.11]], l, true); locks(b, c, [[[0, HY + 0.32, 0.12], [-0.05, HY + 0.31, 0.31], [-0.02, HY + 0.15, 0.36], 0.07], [[0, HY + 0.12, -0.24], [0, HY - 0.04, -0.36], [0, HY - 0.2, -0.32], 0.13]], l); },
+  long(b, c) { const l = LIGHT(c, 0.22); skullcap(b, c, 1.08); locks(b, c, [[[0.06, HY + 0.33, 0.1], [0.17, HY + 0.28, 0.3], [0.24, HY + 0.08, 0.31], 0.08], [[0.24, HY + 0.2, 0.08], [0.36, HY - 0.08, 0.14], [0.3, HY - 0.52, 0.2], 0.085], [[0.2, HY + 0.14, -0.14], [0.36, HY - 0.2, -0.22], [0.3, HY - 0.72, -0.28], 0.13]], l, true); locks(b, c, [[[0, HY + 0.12, -0.24], [0, HY - 0.3, -0.42], [0, HY - 0.86, -0.4], 0.17]], l); },
+  tail(b, c, t) { const l = LIGHT(c, 0.22); skullcap(b, c, 1.07); locks(b, c, [[[0.04, HY + 0.33, 0.12], [0.16, HY + 0.29, 0.3], [0.24, HY + 0.1, 0.3], 0.07], [[0.25, HY + 0.18, 0.1], [0.33, HY - 0.02, 0.16], [0.3, HY - 0.24, 0.18], 0.05]], l, true); b.add(ring(0.07, 0.03), t, { at: [0, HY + 0.36, -0.2], rot: [0.7, 0, 0] }); locks(b, c, [[[0, HY + 0.36, -0.2], [0.06, HY + 0.44, -0.5], [0.1, HY - 0.1, -0.6], 0.13], [[0, HY + 0.36, -0.2], [-0.08, HY + 0.34, -0.48], [-0.1, HY - 0.3, -0.52], 0.1]], l); },
+  wild(b, c) { const l = LIGHT(c, 0.3); skullcap(b, c, 1.08); for (let i = 0; i < 7; i++) { const a = -1.35 + i * 0.45; locks(b, c, [[[Math.sin(a) * 0.2, HY + 0.2 + Math.cos(a) * 0.08, 0.04], [Math.sin(a) * 0.36, HY + 0.28 + Math.cos(a) * 0.18, -0.02], [Math.sin(a) * 0.5, HY + 0.3 + Math.cos(a) * 0.34, -0.12], 0.11]], l); } locks(b, c, [[[0.08, HY + 0.32, 0.1], [0.2, HY + 0.42, 0.26], [0.26, HY + 0.32, 0.36], 0.075], [[0.16, HY + 0.14, -0.2], [0.34, HY + 0.12, -0.42], [0.46, HY + 0.2, -0.56], 0.13]], l, true); },
+  hood(b, c, t) { b.add(hoodShell(0.36, 0.92), c, { at: [0, HY + 0.02, -0.04], size: [1.02, 1.12, 1.04] }, 'matte', LIGHT(c, 0.12)); b.add(horn([[0, HY + 0.36, -0.1], [0, HY + 0.42, -0.3], [0, HY + 0.26, -0.46]], 0.12), c); b.add(ring(0.21, 0.08), c, { at: [0, 1.02, 0.0], rot: [Math.PI / 2 - 0.1, 0, 0] }); b.add(ball(0.04, 12), t, { at: [0, 0.98, 0.27] }, 'metal'); },
+  kasa(b, c, t) { skullcap(b, DARK(c), 1.04); b.add(turned([[0.66, 0], [0.64, 0.03], [0.4, 0.15], [0.16, 0.28], [0, 0.33]], undefined, 32), mixColor(c, '#d9bf8a', 0.6), { at: [0, HY + 0.17, -0.03] }, 'matte', mixColor(c, '#f0dcae', 0.6)); for (const [r, y] of [[0.6, 0.05], [0.41, 0.15], [0.2, 0.265]] as const) b.add(ring(r, 0.009), DARK(c, 0.2), { at: [0, HY + 0.17 + y, -0.03], rot: [Math.PI / 2, 0, 0] }); b.pair(horn([[0.27, HY + 0.18, 0.05], [0.25, HY - 0.12, 0.14], [0.06, HY - 0.3, 0.2]], 0.016, { tip: 0.8 }), t); locks(b, c, [[[0.2, HY + 0.08, -0.12], [0.33, HY - 0.12, -0.18], [0.28, HY - 0.34, -0.22], 0.1]], LIGHT(c, 0.2), true); },
+  horned(b, c, t) { b.add(new THREE.SphereGeometry(0.35, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), c, { at: [0, HY + 0.07, -0.03], size: [1, 1.02, 1.04] }, 'metal'); b.add(ring(0.35, 0.03), t, { at: [0, HY + 0.09, -0.03], rot: [Math.PI / 2 - 0.08, 0, 0] }, 'metal'); b.pair(horn([[0.26, HY + 0.2, 0.06], [0.52, HY + 0.32, 0.08], [0.56, HY + 0.66, 0.1]], 0.075), IVORY, {}, 'gloss', t); for (let i = 0; i < 3; i++) b.add(turned([[0.36 + i * 0.03, 0], [0.33 + i * 0.03, 0.1]], { from: Math.PI * 0.55, arc: Math.PI * 0.9 }), mixColor(c, '#15161d', 0.2 + i * 0.08), { at: [0, HY - 0.02 - i * 0.09, -0.03] }, 'metal'); },
+  witch(b, c, t) { const l = LIGHT(c, 0.25); skullcap(b, DARK(c, 0.2), 1.04); b.add(turned([[0.62, 0.0], [0.6, 0.03], [0.34, 0.06], [0.3, 0.14], [0.2, 0.42], [0.1, 0.66], [0, 0.72]], undefined, 32), c, { at: [0, HY + 0.2, -0.04], rot: [-0.12, 0, 0.05] }, 'matte', l); b.add(horn([[0.02, HY + 0.82, -0.12], [0.1, HY + 1.0, -0.2], [0.26, HY + 0.96, -0.24]], 0.09), c, {}, 'matte', l); b.add(ring(0.315, 0.035), t, { at: [0, HY + 0.31, -0.05], rot: [Math.PI / 2 - 0.12, 0.05, 0] }); b.add(box(0.1, 0.09, 0.03, 0.01), GOLD, { at: [0, HY + 0.33, 0.27] }, 'metal'); locks(b, DARK(c, 0.1), [[[0.22, HY + 0.12, 0.06], [0.34, HY - 0.1, 0.12], [0.28, HY - 0.4, 0.16], 0.08], [[0.18, HY + 0.08, -0.16], [0.32, HY - 0.16, -0.24], [0.24, HY - 0.46, -0.28], 0.12]], l, true); },
+};
+function dress(b: B, look: Look) {
+  const c = TINTS[look.c1] ?? TINTS[0]!; const h = DYES[look.c2] ?? DYES[0]!; const p = PAINTS[look.c3] ?? PAINTS[0]!; const t = look.mask === 'iron' || look.c3 === 0 ? GOLD : p; (WEAR[look.wear] ?? WEAR.coat)!(b, c, t); const sleeve = look.wear === 'plate' ? STEEL : look.wear === 'shinobi' ? DARK(c, 0.55) : look.wear === 'fur' ? '#a8805a' : c;
+  (HOLD[look.arms] ?? HOLD.sword)!(b, sleeve, t, look.wear === 'plate' ? 0.08 : look.wear === 'gown' ? 0.03 : 0); (FACE[look.mask] ?? FACE.human)!(b, p, h); (HAIR[look.hair] ?? HAIR.short)!(b, h, t);
+}
+const readLook = (key: string): Look => { try { return JSON.parse(key.slice(5)) as Look; } catch { return { wear: 'coat', mask: 'human', hair: 'short', arms: 'sword', c1: 0, c2: 0, c3: 0 }; } };
+
 /** 盤に立てる台座 */
 function plinth(b: B, c: string, r = 0.54) { b.add(turned([[0, -0.11], [r, -0.11], [r + 0.015, -0.09], [r + 0.01, -0.03], [r - 0.03, 0], [0, 0.004]], undefined, 44), '#2b2d33', {}, 'gloss'); b.add(ring(r + 0.004, 0.016, Math.PI * 2, 48), c, { at: [0, -0.05, 0], rot: [Math.PI / 2, 0, 0] }, 'metal'); }
 
 export interface FigureOpt { plinth?: string }
 const cache = new Map<string, ReturnType<Builder['merged']>>();
-/** key: 人物ID / mon:魔物 / mob:勢力:兵種。color は一般兵の旗の色 */
-export function figure(key: string, color: string, opt: FigureOpt = {}): THREE.Group {
+/** 自作の姿は組み合わせが多いので、古いものから手放す */
+function trim() { const o = [...cache.keys()].filter((k) => k.startsWith('look:')); for (const k of o.slice(0, Math.max(0, o.length - 24))) { Object.values(cache.get(k)!).forEach((g) => g.dispose()); cache.delete(k); } }
+/** key: 人物ID / look:自作の見た目 / mon:魔物 / mob:勢力:兵種。color は一般兵の旗の色 */
+export function figure(who: string, color: string, opt: FigureOpt = {}): THREE.Group {
+  const key = figOf(who);
   const id = `${key}@${key in FIGURES ? '' : color}@${opt.plinth ?? ''}`; let parts = cache.get(id);
   if (!parts) {
     const b = new Builder(0.5);
     if (Object.hasOwn(FIGURES, key)) FIGURES[key]!(b);
+    else if (key.startsWith('look:')) dress(b, readLook(key));
     else if (key.startsWith('mon:')) (MONSTERS[key.slice(4)] ?? MONSTERS.slime)!(b);
     else { const p = key.split(':'); const faction = p[0] === 'mob' ? p[1]! : 'free'; const cls = ((p[0] === 'mob' ? p[2] : p[1]) ?? 'sword') as ClassId; const c = mixColor(color, '#ffffff', 0.04); (KIT[cls] ?? KIT.sword)(b, c, mixColor(color, '#15161d', 0.45)); (HEADS[faction] ?? HEADS.free)!(b, c); }
     if (opt.plinth) plinth(b, opt.plinth);
-    parts = b.merged(); cache.set(id, parts);
+    parts = b.merged(); cache.set(id, parts); if (key.startsWith('look:')) trim();
   }
   return toGroup(parts);
 }

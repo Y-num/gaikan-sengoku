@@ -1,5 +1,5 @@
 /** 仲間のくわしい紙。盤・能力・技・武器 */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Game } from '../saga/types';
 import { ARTS } from '../saga/arts';
 import { WEAPON } from '../saga/goods';
@@ -11,13 +11,13 @@ import { bump, keep } from '../play/store';
 import { sfx } from '../audio/sfx';
 import { Bar, Face, HexBoard, Lp, Mark, Sheet, bonusText } from './bits';
 
-export function MemberSheet({ g, id, onClose, go }: { g: Game; id: string; onClose: () => void; go?: (id: string) => void }) {
+export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: string; onClose: () => void; go?: (id: string) => void; more?: ReactNode }) {
   const m = g.members[id]!; const p = PERSON[id]!; const s = sheetOf(m); const [slot, setSlot] = useState<0 | 1 | null>(null); const arts = artsFor(g, m); const more = bonusText(m.board);
   const put = (wid: number | null) => { equip(m, slot!, wid); sfx('confirm'); setSlot(null); keep(); bump(); };
   return (
     <Sheet title={<><small>{p.epithet}</small>{p.name}</>} onClose={onClose}>
       {go && g.party.length > 1 && <div className="tabs-face">{g.party.map((x) => <button key={x} className={x === id ? 'on' : ''} onClick={() => { sfx('tap'); setSlot(null); go(x); }} aria-label={PERSON[x]!.name}><Face id={x} size={38} /></button>)}</div>}
-      <p className="bio">{p.bio}</p>
+      <p className="bio">{p.bio}</p>{extra}
       <div className="vital"><span>HP</span><Bar v={m.hp} max={s.max} /><b>{Math.round(m.hp)}<small>/{s.max}</small></b><span>LP</span><Lp v={m.lp} max={s.maxLp} /><b>{m.lp}<small>/{s.maxLp}</small></b></div>
       <div className="board-row"><HexBoard board={m.board} size={196} /><dl className="stats">{STATS.map((k) => <div key={k}><dt title={STAT[k].desc}>{STAT[k].name}</dt><dd>{s.stats[k]}</dd><small>のび{APT[p.apt[k]]}</small></div>)}</dl></div>
       {more && <p className="bonus-text">{more}</p>}

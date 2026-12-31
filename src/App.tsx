@@ -22,8 +22,8 @@ export function App() {
       {s === 'title' && <Title onSettings={settings} onHelp={() => help()} />}
       {s === 'pick' && <Pick />}
       {st.game && s === 'town' && <Town onSettings={settings} onHelp={() => help()} />}
-      {st.game?.trip && s === 'field' && <Field key={st.game.trip.tale.id} onSettings={settings} onHelp={() => help(1)} />}
-      {st.battle && s === 'battle' && <Battle key={st.battle.id} onHelp={() => help(2)} />}
+      {st.game?.trip && s === 'field' && <Field key={st.game.trip.tale.id} onSettings={settings} onHelp={() => help(2)} />}
+      {st.battle && s === 'battle' && <Battle key={st.battle.id} onHelp={() => help(4)} />}
       {st.game && s === 'growth' && <Growth />}
       {st.game && s === 'ending' && <Ending />}
       {st.event && <EventCard />}{st.propose && <Propose />}

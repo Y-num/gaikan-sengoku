@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { Battle, Choice, Eye, Game, Happening, Kind, Line, Plan } from '../saga/types';
 import type { Check, Note } from '../saga/trip';
 import { crown, load, newGame, revive, save, wipe } from '../saga/game';
+import { register } from '../saga/make';
 import { defaultLLMSettings, type LLMSettings, type ProviderId } from '../gm/providers';
 import type { BoardView } from '../three/boardView';
 import type { BattleView } from '../three/battleView';
@@ -10,7 +11,8 @@ import { sfx } from '../audio/sfx';
 
 export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending';
 export interface ReelAsk { key: number; mode: 'field' | 'battle'; eyes: Eye[]; title: string; who: string; kind: Kind; rate: number; next: string | null; danger: number; held: number }
-export interface EventUI { cell: number; it: Happening; result: Note | null }
+/** cell が null のものは、自由な行動から続いた出来事 */
+export interface EventUI { cell: number | null; it: Happening; result: (Note & { next?: string | null }) | null }
 export type ReelSpeed = 'slow' | 'normal' | 'fast';
 export interface Opt { reel: ReelSpeed; quick: boolean }
 export interface UI {
@@ -42,6 +44,8 @@ export const setOpt = (p: Partial<Opt>) => { const opt = { ...ui.opt, ...p }; wr
 export const setLLM = (llm: LLMSettings) => { write(LLM, llm); set({ llm }); };
 export const keep = () => { if (ui.game && !save(ui.game)) toast('この端末では保存できません'); };
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** 結びのあとも旅を続ける */
+export const goOn = () => { const g = ui.game; if (!g) return; g.after = true; keep(); set({ screen: screenOf(g) }); };
 /** 同時に2つの行動が走らないようにする */
 export async function act(fn: () => Promise<void> | void) { if (ui.busy) return; set({ busy: true }); try { await fn(); } catch (e) { console.error(e); toast('うまく進めませんでした。もう一度ためしてください'); } finally { set({ busy: false }); } }
 
@@ -55,8 +59,8 @@ const drop = () => { endTalk = endReel = null; };
 
 /* ───── 画面の行き来 ───── */
 const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [] };
-export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended ? 'ending' : g.trip ? 'field' : 'town');
-export function open(g: Game) { drop(); set({ ...clean, game: g, screen: screenOf(g) }); }
+export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended && !g.after ? 'ending' : g.trip ? 'field' : 'town');
+export function open(g: Game) { drop(); register(g); set({ ...clean, game: g, screen: screenOf(g) }); }
 export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }
 export function toTitle() { drop(); if (ui.game) keep(); set({ ...clean, game: null, saved: load(), screen: 'title' }); }
 export function erase() { drop(); wipe(); set({ ...clean, game: null, saved: null, screen: 'title' }); }

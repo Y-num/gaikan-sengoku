@@ -24,7 +24,7 @@ export class Builder {
   origin: V3 = [0, 0, 0]; zoom = 1;
   private parts: Record<Finish, THREE.BufferGeometry[]> = { matte: [], gloss: [], metal: [], glow: [] };
   /** 足元ほど暗くして、接地感を出す高さ */
-  constructor(private shadeTo = 0) {}
+  constructor(readonly shadeTo = 0) {}
   add(geo: THREE.BufferGeometry, color: string, put: Put = {}, finish: Finish = 'matte', tip?: string) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     const own = color === '' ? (g.attributes.color as THREE.BufferAttribute) : null; // 形そのものに塗ってある色を使う
@@ -43,10 +43,16 @@ export class Builder {
     for (let i = 0; i < n; i++) { pv.set([t.root[0] * k + x, t.root[1] * k + y, t.root[2] * k + z, t.birth], i * 4); mt.set([t.isle, t.sway ?? 0, t.kind, t.extra ?? 0], i * 4); al.set(a, i * 3); }
     g.setAttribute('pv', new THREE.BufferAttribute(pv, 4)); g.setAttribute('mt', new THREE.BufferAttribute(mt, 4)); g.setAttribute('alt', new THREE.BufferAttribute(al, 3));
   }
+  /** 別に組んだものを、色を混ぜて取り込む */
+  graft(o: Builder, color: string, k: number) {
+    const t = new THREE.Color(color); const c = new THREE.Color();
+    for (const f of Object.keys(o.parts) as Finish[]) for (const g of o.parts[f]) { if (f !== 'glow') { const a = g.attributes.color as THREE.BufferAttribute; for (let i = 0; i < a.count; i++) { c.setRGB(a.getX(i), a.getY(i), a.getZ(i)); const l = 0.5 + (c.r + c.g + c.b) * 0.7; c.lerp(new THREE.Color(t.r * Math.min(1, l), t.g * Math.min(1, l), t.b * Math.min(1, l)), k); a.setXYZ(i, c.r, c.g, c.b); } } this.parts[f].push(g); }
+    return this;
+  }
   /** 属性まで自分で用意した形をそのまま足す */
   raw(g: THREE.BufferGeometry, finish: Finish = 'matte') { this.parts[finish].push(g); return this; }
   /** 左右対称に2つ置く */
-  pair(geo: THREE.BufferGeometry, color: string, put: Put, finish: Finish = 'matte', tip?: string) {
+  pair(geo: THREE.BufferGeometry, color: string, put: Put = {}, finish: Finish = 'matte', tip?: string) {
     this.add(geo, color, put, finish, tip); const [x, y, z] = put.at ?? [0, 0, 0]; const [rx, ry, rz] = put.rot ?? [0, 0, 0]; const s = put.size ?? 1; const [a, b, c] = typeof s === 'number' ? [s, s, s] : s;
     return this.add(geo, color, { at: [-x, y, z], rot: [rx, -ry, -rz], size: [-a, b, c] }, finish, tip);
   }

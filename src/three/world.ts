@@ -15,6 +15,8 @@ export const LAND: Record<Terrain, Land> = {
   gorge: { a: '#c08a62', b: '#cf9f74', rock: '#a35c40', sky: '#e6c3a4', mist: '#f6e2cc', sun: '#ffe0b0', sunK: 2.3, from: [5, 7, 3], fill: '#ffe2cc', fillK: 0.9 },
   cathedral: { a: '#d5c9b4', b: '#c4b89f', rock: '#a89684', sky: '#e8a682', mist: '#f8d8bc', sun: '#ffc890', sunK: 2.4, from: [-6, 5, 4], fill: '#f0b8b0', fillK: 0.95 },
   castle: { a: '#6d6a80', b: '#7d7890', rock: '#4c4860', sky: '#2c2c48', mist: '#6c6a96', sun: '#cfd4ff', sunK: 2.0, from: [-4, 9, 3], fill: '#6f68a8', fillK: 1.1 },
+  snow: { a: '#dfe7ee', b: '#cbd8e4', rock: '#7f8c9c', sky: '#b8c8da', mist: '#eaf1f8', sun: '#eef4ff', sunK: 2.0, from: [-5, 7, 4], fill: '#c4d6f0', fillK: 1.05 },
+  abyss: { a: '#4a3f5c', b: '#594a68', rock: '#33283f', sky: '#1c1628', mist: '#5c4472', sun: '#ffcfd8', sunK: 2.0, from: [4, 9, 3], fill: '#8a5aa8', fillK: 1.15 },
 };
 
 /* ───── 部品 ───── */
@@ -70,6 +72,16 @@ export const SITES: Record<Terrain, (b: B) => void> = {
     const k = '#4a4660'; const d = '#2f2c42'; const r = '#6a4fa8'; b.add(facet(new THREE.CylinderGeometry(0.62, 0.74, 0.24, 8)), '#5a5670', { at: [0, 0.12, -0.18] }); b.add(box(0.52, 0.62, 0.42, 0.01), k, { at: [0, 0.54, -0.24] }); b.add(hip(0.72, 0.6, 0.2), r, { at: [0, 0.85, -0.24] }); b.add(box(0.32, 0.24, 0.27, 0.01), k, { at: [0, 1.08, -0.24] }); b.add(hip(0.5, 0.44, 0.34), r, { at: [0, 1.19, -0.24] }); b.add(cone(0.03, 0.2, 6), '#cfa04a', { at: [0, 1.5, -0.24] }, 'metal');
     for (const [x, z, h] of [[-0.52, -0.46, 0.8], [0.52, -0.46, 0.8], [-0.5, 0.18, 0.56], [0.5, 0.18, 0.56]] as const) { b.add(rod(0.13, 0.105, h, 8), k, { at: [x, 0.1, z] }); b.add(cone(0.165, 0.38, 8), r, { at: [x, 0.1 + h, z] }); b.add(box(0.035, 0.1, 0.012, 0.003), '#c79bff', { at: [x, h * 0.72, z + 0.115] }, 'glow'); }
     const cof = (s: number): [number, number][] => [[-0.1 * s, 0.24 * s], [0.1 * s, 0.24 * s], [0.16 * s, 0.1 * s], [0.09 * s, -0.24 * s], [-0.09 * s, -0.24 * s], [-0.16 * s, 0.1 * s]]; b.add(plate(cof(1.15), 0.06), '#cfa04a', { at: [0, 0.5, -0.02] }, 'metal'); b.add(plate(cof(0.92), 0.08), d, { at: [0, 0.5, -0.02] }); for (const x of [-0.17, 0.17]) b.add(box(0.045, 0.13, 0.012, 0.003), '#c79bff', { at: [x, 0.7, -0.025] }, 'glow'); b.add(box(0.06, 0.1, 0.012, 0.003), '#c79bff', { at: [0, 1.08, -0.1] }, 'glow'); for (let i = 0; i < 9; i++) { const a = 0.3 + i * 0.32; b.add(cone(0.025, 0.17, 5), '#8b87a0', { at: [Math.cos(a) * 0.78, 0.02, Math.sin(a) * 0.66], rot: [0.25 * Math.sin(a), 0, -0.25 * Math.cos(a)] }, 'metal'); }
+  },
+  // 雪をかぶった社と氷柱
+  snow(b) {
+    b.add(rock(0.46, 4), '#8a98a8', { at: [-0.1, 0.06, -0.46], size: [1.4, 1.2, 0.8] }, 'matte', '#f2f7fc'); b.add(box(0.62, 0.1, 0.5, 0.01), '#6b5a50', { at: [0, 0.1, -0.1] }); b.add(box(0.46, 0.34, 0.36, 0.01), '#8a6a54', { at: [0, 0.32, -0.12] }); b.add(hip(0.86, 0.72, 0.34), '#eef4fa', { at: [0, 0.49, -0.12] }); b.add(box(0.13, 0.2, 0.014, 0.003), '#ffd48a', { at: [0, 0.27, 0.066] }, 'glow'); for (let i = 0; i < 7; i++) b.add(cone(0.02, 0.1 + rnd(i, 3) * 0.08, 5), '#bfe6ff', { at: [-0.33 + i * 0.11, 0.5, 0.2], rot: [Math.PI, 0, 0] }, 'gloss');
+    for (const [x, z, h] of [[-0.66, -0.12, 0.62], [0.62, -0.34, 0.84], [0.76, 0.06, 0.44], [-0.5, 0.2, 0.32]] as const) b.add(facet(new THREE.ConeGeometry(0.11, h, 5)), '#a8daf6', { at: [x, h / 2, z], rot: [0, x * 5, x * 0.16] }, 'gloss', '#f0fbff'); for (const s of [-1, 1]) { b.add(box(0.1, 0.2, 0.1, 0.01), '#8b97a4', { at: [s * 0.36, 0.1, 0.36] }); b.add(box(0.08, 0.06, 0.08, 0.01), '#ffd48a', { at: [s * 0.36, 0.23, 0.36] }, 'glow'); b.add(hip(0.15, 0.15, 0.07), '#eef4fa', { at: [s * 0.36, 0.26, 0.36] }); }
+  },
+  // 地の底で脈打つ、巨大な心臓の祭壇
+  abyss(b) {
+    b.add(facet(new THREE.CylinderGeometry(0.56, 0.72, 0.16, 7)), '#33283f', { at: [0, 0.08, -0.14] }); b.add(facet(new THREE.CylinderGeometry(0.4, 0.5, 0.14, 7)), '#46365a', { at: [0, 0.23, -0.14] }); b.add(ball(0.27, 18), '#a8304a', { at: [0, 0.72, -0.14], size: [1, 1.16, 0.92] }, 'gloss', '#e85a5a'); b.add(ball(0.15, 14), '#ff7a5a', { at: [0.02, 0.74, 0.05], size: [1, 1.2, 0.5] }, 'glow', '#ffd08a'); for (const s of [-1, 1]) b.add(horn([[s * 0.12, 0.92, -0.16], [s * 0.3, 1.14, -0.2], [s * 0.2, 1.4, -0.3]], 0.07, { tip: 0.5 }), '#7a2a44', {}, 'gloss');
+    for (let i = 0; i < 6; i++) { const a = 0.52 + i * 1.047; b.add(horn([[Math.cos(a) * 0.76, 0, -0.14 + Math.sin(a) * 0.68], [Math.cos(a) * 0.86, 0.62, -0.14 + Math.sin(a) * 0.76], [Math.cos(a) * 0.36, 1.04, -0.14 + Math.sin(a) * 0.32]], 0.075, { tip: 0.12 }), '#241c30', {}, 'gloss', '#6a4a80'); } for (let i = 0; i < 5; i++) { const a = i * 1.256; b.add(horn([[Math.cos(a) * 0.5, 0.17, -0.14 + Math.sin(a) * 0.46], [Math.cos(a) * 0.3, 0.42, -0.14 + Math.sin(a) * 0.28], [Math.cos(a) * 0.1, 0.52, -0.14 + Math.sin(a) * 0.1]], 0.035), '#7a2a44', {}, 'gloss'); }
   },
 };
 /** 旗。持ち主の色で染める */
