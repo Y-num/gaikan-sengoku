@@ -1,8 +1,10 @@
 /** 冒険の進行。1つの行動 → リール → 結果 → ターンが進む、の順に流す */
-import type { CellKind, Choice, Game, Grade, ItemId, Tale, WayId, Weapon } from '../saga/types';
+import type { CellKind, Choice, Game, Grade, ItemId, JobId, Tale, WayId, Weapon } from '../saga/types';
 import * as T from '../saga/trip';
-import * as R from '../saga/river';
-import { grasped, taught } from '../saga/learn';
+import * as R from '../saga/ways';
+import * as Q from '../saga/squad';
+import * as H from '../saga/hands';
+import { grasped, saidKind, taught } from '../saga/learn';
 import { openDraft, redeal, ripe, takeCard } from '../saga/gifts';
 import { weaponName } from '../saga/gear';
 import { neighbors, steps } from '../saga/board';
@@ -14,7 +16,7 @@ import { interpret, ruleLocal, type Ruling } from '../gm/gm';
 import { BEAST, CELL } from '../saga/cells';
 import { SEQUELS } from '../saga/happenings';
 import { sfx } from '../audio/sfx';
-import { act, askReel, bump, keep, markWon, open, say, screenOf, set, sleep, talk, toast, ui, views } from './store';
+import { act, askBrace, askReel, bump, keep, markWon, open, say, screenOf, set, sleep, talk, toast, ui, views } from './store';
 import { beginBattle } from './battle';
 
 const G = () => ui.game!; const trip = () => ui.game!.trip!;
@@ -28,7 +30,7 @@ async function roll(c: T.Check): Promise<Grade> {
   sfx(g === 'great' ? 'critical' : g === 'good' ? 'success' : g === 'miss' ? 'fail' : 'fumble'); if (g === 'bomb') views.board?.shake(0.5); if (g === 'great') views.board?.burst(['#ffe08a', '#fff6d0', '#c9a45c']); return g;
 }
 /** ターンを進めて、敵のコマを動かす */
-async function pass(n = 1) { const t = trip(); if (t.meet !== null || n <= 0) return; const k = T.tick(G(), n); refresh(); if (k.news.length) { toast(k.news.map((x) => x.text).join('\n')); sfx(k.news.some((x) => x.bad) ? 'crit' : 'capture'); for (const x of k.news) views.board?.burst(x.bad ? ['#6a6472', '#8a7660'] : ['#ffe08a', '#fff6d0', '#c9a45c'], x.at); } await views.board?.march(k.moves); refresh(); }
+async function pass(n = 1) { const t = trip(); if (t.meet !== null || n <= 0) return; const out = !!t.away; const k = T.tick(G(), n); if (out && !t.away) { const b = k.news[k.news.length - 1]!; say({ text: `${ui.note ? `${ui.note.text}\n` : ''}${b.text}`, tone: b.bad ? 'bad' : 'good' }); } refresh(); if (k.news.length) { toast(k.news.map((x) => x.text).join('\n')); sfx(k.news.some((x) => x.bad) ? 'crit' : 'capture'); for (const x of k.news) views.board?.burst(x.bad ? ['#6a6472', '#8a7660'] : ['#ffe08a', '#fff6d0', '#c9a45c'], x.at); } await views.board?.march(k.moves); refresh(); }
 
 /** いま立っている所で起きることを確かめる */
 export async function look() {
@@ -56,8 +58,8 @@ function route(id: number): number[] {
   if (!prev.has(id)) return []; const path = [id]; while (prev.get(path[0]!) !== from) path.unshift(prev.get(path[0]!)!); return path;
 }
 export function tapCell(id: number) {
-  const t = ui.game?.trip; if (!t || ui.busy || ui.event || ui.over || ui.propose || ui.river || t.draft || t.meet !== null) return; const c = t.cells[id]!; if (id === t.at) return;
-  if (c.block && !c.block.open && c.seen) { if (neighbors(t.cells, T.here(t)).includes(c)) { if (T.rideOver(t, c)) void leapOver(id); else if (c.block.type === 'water') { if (R.boatReady(ui.game!)) void rowOver(id); else openRiver(id); } else void breach(id); } else toast('となりの札まで進むと、挑めます'); return; }
+  const t = ui.game?.trip; if (!t || ui.busy || ui.event || ui.over || ui.propose || ui.river || ui.squad || t.draft || t.meet !== null) return; const c = t.cells[id]!; if (id === t.at) return;
+  if (c.block && !c.block.open && c.seen) { if (neighbors(t.cells, T.here(t)).includes(c)) { if (T.rideOver(t, c)) void leapOver(id); else if (c.block.type === 'water' && R.boatReady(ui.game!)) void rowOver(id); else openRiver(id); } else toast('となりの札まで進むと、挑めます'); return; }
   if (T.canStep(t, id)) { void walk([id]); return; } const p = c.seen ? route(id) : []; if (p.length) void walk(p); else toast(c.seen ? 'そこへ続く道が、まだ見つかっていません' : '伏せた札には、となりから入ります');
 }
 /** 1つ進み、札で起きることを受ける。氷ならそのまますべっていく */
@@ -66,7 +68,7 @@ async function tread(id: number, note: T.Note | null = null) {
   do {
     s = T.step(g, to); refresh(); await views.board?.hop(to); refresh(); await views.board?.flip(s.flips.length);
     if (s.notes.length) { words.push(...s.notes); const bad = s.notes.some((n) => n.tone === 'bad'); say({ text: words.map((n) => n.text).join('\n'), tone: bad ? 'bad' : s.notes[0]!.tone }); const kind = trip().cells[to]!.kind; const col = FLASH[kind]; if (col) views.board?.burst(col); if (bad) views.board?.shake(0.2); sfx(s.warped ? 'scheme' : bad ? 'crit' : 'success'); }
-    if (s.trap) { views.board?.shake(0.3); sfx('crit'); const c = T.trapCheck(g, s.trap); const r = await roll(c); say(T.trapHit(g, s.trap, r, c.who)); refresh(); break; }
+    if (s.trap) { views.board?.shake(0.3); sfx('crit'); const base = H.guardsFor(g, s.trap); const x = base.length > 1 ? await askBrace(s.trap) : base[0]!; const r = await roll({ ...x.check, title: `${H.trapTitle(s.trap)}だ！ ${x.d.name}` }); say(H.brace(g, s.trap, x.d, r, x.check.who, x.check.kind)); refresh(); break; }
     to = s.met || s.warped ? null : s.slide; if (to !== null) { slid = true; words.push({ text: '氷ですべった。', tone: 'info' }); say(words[words.length - 1]!); sfx('slip'); }
   } while (to !== null);
   return { ...s, slid };
@@ -76,13 +78,15 @@ const FLASH: Partial<Record<CellKind, string[]>> = { burn: ['#ff7a2c', '#ffd36a'
 const leapOver = (id: number) => act(async () => { const t = trip(); const c = t.cells[id]!; const name = T.riding(t)!.name; c.block!.open = true; refresh(); const s = await tread(id); if (!s.notes.length && !s.trap) say({ text: `${name}の背に乗って、${BLOCK[c.block!.type].name}を越えた。`, tone: 'good' }); if (!s.met) await pass(T.stepCost(t)); await look(); });
 /** かついできた舟で渡る */
 export const rowOver = (id: number) => act(async () => { if (!R.launch(G(), trip().cells[id]!)) return; refresh(); const s = await tread(id); if (!s.notes.length && !s.trap) say({ text: '舟をおろし、こぎ出した。判定はいらない。', tone: 'good' }); if (!s.met) await pass(T.stepCost(trip())); await look(); });
-export const openRiver = (cell: number, way: WayId | null = null) => { sfx('page'); set({ river: { cell, way }, note: null }); };
+export const openRiver = (cell: number, way: WayId | null = null, own?: R.Way) => { sfx('page'); set({ river: { cell, way: own ? own.id : way, ...(own ? { own } : {}) }, note: null }); };
+/** 越え方の画面で書いた手。並んだ手に近ければその手、川ならぶっつけの手、ほかはGMが裁く */
+export const writeWay = (cell: number, text: string) => { const s = text.trim().slice(0, 60); const on = trip().cells[cell]!.block!.type; const way = R.wayOf(on === 'water' ? s : `${BLOCK[on].name}：${s}`, on); if (way && way !== 'any') { openRiver(cell, way); return; } if (on === 'water') { openRiver(cell, null, R.ownWay(s, saidKind(s) ?? ruleLocal(G(), s, null).choice.kind)); return; } set({ river: null }); const r = ruleLocal(G(), s, null, 'block'); set({ propose: proposal(s, { ...r, choice: { ...r.choice, good: { block: 'open' } } }) }); };
 export const closeRiver = () => { sfx('cancel'); set({ river: null }); };
-/** 選んだ手で川を渡る。team は縄をもって先に渡る者 */
-export const crossBy = (id: number, way: WayId, team?: string[]) => act(async () => {
+/** 選んだ手で障害を越える。team は先に行く者 */
+export const crossBy = (id: number, way: R.WayRef, team?: string[]) => act(async () => {
   const g = G(); const t = trip(); const c = t.cells[id]!; const ck = R.lock(g, way, team) ? null : R.wayCheck(g, c, way, team); if (!ck) return; set({ river: null, note: null }); const r = R.cross(g, c, way, await roll(ck), ck, team); say(r); refresh();
   if (!r.over) { await pass(r.turns); await look(); return; }
-  views.board?.burst(['#a9d6e8', '#ffffff', '#5b98d8'], id); await sleep(420); if (r.ambush) { t.split = [...team!]; refresh(); } const s = await tread(id, r); if (r.ambush) { T.ambush(t, team!); sfx('crit'); refresh(); say(r); await sleep(900); } else if (!s.met) await pass(r.turns); await look();
+  views.board?.burst(c.block!.type === 'water' ? ['#a9d6e8', '#ffffff', '#5b98d8'] : ['#e8cd8f', '#fff6d0', '#8a7660'], id); await sleep(420); if (r.ambush) { t.split = [...team!]; refresh(); } const s = await tread(id, r); if (r.ambush) { T.ambush(t, team!); sfx('crit'); refresh(); say(r); await sleep(900); } else if (!s.met) await pass(r.turns); await look();
 });
 const walk = (path: number[]) => act(async () => {
   for (const [i, id] of path.entries()) {
@@ -98,14 +102,28 @@ export const doRest = () => spend(async () => { say(T.rest(G())); sfx('heal'); v
 export const doScout = () => spend(async () => { const c = T.scoutCheck(G()); const n = T.scout(G(), await roll(c), c.who); say(n); refresh(); await views.board?.flip(n.flips.length); });
 export const doAid = () => spend(async () => { const c = T.aidCheck(G()); say(T.aid(G(), await roll(c), c)); });
 export const doChest = (how: T.ChestHow) => spend(async () => { const g = G(); if (how === 'open') { say(T.chest(g, 'open', 'good', g.hero)); sfx('capture'); return; } const c = T.chestCheck(g, how); say(T.chest(g, how, await roll(c), c.who)); });
-export const breach = (id: number) => spend(async () => { const g = G(); const cell = trip().cells[id]!; const c = T.blockCheck(g, cell); say(T.clear(g, cell, await roll(c), c)); });
+export const doChestHand = (h: H.Hand & { id: H.ChestHand }) => spend(async () => { say(H.chestBy(G(), h.id, await roll(h.check), h.check)); });
+/** とっさに書いた手で、罠に挑む */
+export const braceBy = (text: string) => { const b = ui.brace; const s = text.trim(); if (!b || !s) return; const x = H.guardOf(G(), b.trap, s, saidKind(s) ?? ruleLocal(G(), s, null).choice.kind); if (typeof x === 'string') { sfx('cancel'); toast(x); return; } sfx('confirm'); b.end(x); };
+
+/* ───── 隊を分ける ───── */
+export const openSquad = (job: JobId | null = null, team: string[] = []) => { sfx('page'); set({ squad: { job, team }, note: null }); };
+export const closeSquad = () => { sfx('cancel'); set({ squad: null }); };
+export const sendSquad = (job: JobId, team: string[]) => act(async () => {
+  const g = G(); const t = trip(); if (Q.jobLock(g, job, team)) return; const ck = Q.jobCheck(g, job, team); set({ squad: null, note: null }); const grade = await roll(ck);
+  if (job !== 'pincer' && job !== 'decoy') { say(Q.send(g, job, team, grade, ck)); refresh(); await pass(); await look(); return; }
+  const r = Q.strike(g, job, team, grade, ck); say(r); T.log(t, r.text.split('\n')[0]!); refresh(); if (r.gone) { await pass(); await look(); return; } keep(); await sleep(1400); beginBattle();
+});
+export const callBack = () => spend(async () => { say(Q.recall(G())); sfx('page'); });
 export const doDisarm = (id: number) => spend(async () => { const g = G(); const trap = trip().cells[id]!.trap!; const c = T.disarmCheck(g, trap); say(T.disarm(g, trap, await roll(c), c.who)); });
 /** 手の届く所にある、見つけた罠 */
 export const nearTrap = (g: Game) => { const t = g.trip!; const c = [T.here(t), ...neighbors(t.cells, T.here(t))].find((x) => x.seen && x.trap?.known && x.trap.live); return c ? { id: c.id, name: TRAP_NAME[c.trap!.type] } : null; };
-export const nearBlocks = (g: Game) => { const t = g.trip!; return neighbors(t.cells, T.here(t)).filter((c) => c.seen && c.block && !c.block.open); };
+export const nearBlocks = R.shutNear;
 
 /* ───── 出会い ───── */
 export const slip = (how: 'sneak' | 'talk') => act(async () => { const g = G(); const t = trip(); const k = T.meeting(t)!; const c = T.check(g, how, T.meetDiff(g, k), how === 'sneak' ? '息をひそめてやりすごす' : '話をつける'); const r = T.slip(g, how, await roll(c), c.who); say(r); refresh(); if (r.gone) { await pass(); await look(); } else { await sleep(900); beginBattle(); } });
+/** 技能や素材を使った手で、出会った敵に挑む */
+export const doTrick = (c: Choice, ck: T.Check) => act(async () => { await settle(c, ck, true); });
 export const smoke = () => act(async () => { const n = T.useItem(G(), 'smoke', G().hero); if (!n) { toast('この相手には効きません'); return; } say(n); sfx('shoot'); refresh(); await pass(); await look(); });
 export const fight = () => act(() => { beginBattle(); });
 
@@ -127,10 +145,19 @@ async function settle(c: Choice, ck: T.Check, gentle: boolean) {
 const proposal = (text: string, r: Ruling) => ({ text, choice: r.choice, check: T.choiceCheck(G(), r.choice, r.who), ai: r.ai, read: r.read, sure: r.sure, options: r.options });
 /** GMの受け取り方がちがうとき、書いた人がねらいを選び直す */
 export const reread = (id: string) => { const p = ui.propose; if (!p || ui.busy) return; sfx('page'); set({ propose: proposal(p.text, ruleLocal(G(), p.text, ui.event?.it ?? null, id)) }); };
+/** 障害を越える話と、隊を分ける話は、それぞれの画面へ。そこで技能と素材を見ながら決められる */
+function steer(s: string): boolean {
+  const g = G(); const t = trip(); const cut = R.parting(s); const o = Q.orderOf(g, s, cut);
+  if (t.meet === null) for (const c of R.shutNear(g)) {
+    const on = c.block!.type; const way = R.wayOf(s, on); if (way === 'rope' && cut && !/縄|なわ|ロープ|綱|川|渡|岸/.test(s) && (o?.job || R.lock(g, 'rope'))) continue;
+    if (way && way !== 'any') { if (on === 'water' || !R.lock(g, way)) { openRiver(c.id, way); return true; } continue; }
+    if (way === 'any') { if (cut) { const w = R.openWays(g, on).find((x) => R.WAYS[x]!.split); if (w) { openRiver(c.id, w); return true; } } if (on !== 'water') { if (/^.{0,8}(越え|こえ|通|抜け|開け|あけ|どうにか)[ぁ-ん]*$/.test(s)) { openRiver(c.id); return true; } continue; } if (R.plainly(s)) openRiver(c.id); else openRiver(c.id, null, R.ownWay(s, saidKind(s) ?? ruleLocal(g, s, null).choice.kind)); return true; }
+  }
+  if (!o) return false; if (T.alive(g).length < 2) { sfx('cancel'); toast('分けるには、2人以上いります'); return true; } openSquad(o.job, o.team); return true;
+}
 export const ponder = (text: string) => act(async () => {
   const words = text.trim().slice(0, 120); if (!words) return;
-  // 川を渡る話なら、渡り方の画面へ。技能がなければ、その理由が見える
-  const river = ui.event || trip().meet !== null ? null : R.riverNear(G()); const way = river && R.wayOf(words); if (river && way) { openRiver(river.id, way === 'any' ? null : way); return; } set({ thinking: true }); try { const r = await interpret(G(), words, ui.event?.it ?? null, ui.llm); if (r.trouble) toast(r.trouble); sfx('page'); set({ propose: proposal(words, r) }); } finally { set({ thinking: false }); }
+  if (!ui.event && steer(words)) return; set({ thinking: true }); try { const r = await interpret(G(), words, ui.event?.it ?? null, ui.llm); if (r.trouble) toast(r.trouble); sfx('page'); set({ propose: proposal(words, r) }); } finally { set({ thinking: false }); }
 });
 /** 札にちなんだ行動。書かなくても、押すだけで内蔵GMが裁く */
 export interface Quick { name: string; choice: Choice; check: T.Check }

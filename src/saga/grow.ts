@@ -1,4 +1,5 @@
 /** 人の強さ。7つの穴にはめた札の種類・レベル・場所で決まる */
+import { present } from './crew';
 import type { Game, Kind, Member, Mod, Panel, Stat, Weapon } from './types';
 import { ALL_KINDS, ARMS, KINDS, SLOT, STATS, isArms, isElem } from './kinds';
 import { addUp, craft, isWear, localMods, modWorth, modsOf, own, refit, rollMod, weaponName, weaponPower, WEAR } from './gear';
@@ -101,5 +102,5 @@ export function sparkArt(m: Member, art: string): string | null {
   // やさしい技から順にひらめきやすい
   let r = rnd() * left.reduce((s, x) => s + 1 / x.tier, 0); for (const x of left) { r -= 1 / x.tier; if (r <= 0) return x.id; } return left[0]!.id;
 }
-export const bestSkill = (g: Game, k: Kind): Member => { const st = KINDS[k].stat; return g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0 && (!g.trip?.split || g.trip.split.includes(m.id))).sort((a, b) => { const x = sheetOf(a); const y = sheetOf(b); return (y.skills[k] ?? 0) * 1.4 + y.stats[st] / 4 - ((x.skills[k] ?? 0) * 1.4 + x.stats[st] / 4); })[0]!; };
+export const bestSkill = (g: Game, k: Kind): Member => { const st = KINDS[k].stat; return g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0 && present(g.trip, m.id)).sort((a, b) => { const x = sheetOf(a); const y = sheetOf(b); return (y.skills[k] ?? 0) * 1.4 + y.stats[st] / 4 - ((x.skills[k] ?? 0) * 1.4 + x.stats[st] / 4); })[0]!; };
 export const allPeople = PEOPLE.map((p) => p.id); export { baseArt };

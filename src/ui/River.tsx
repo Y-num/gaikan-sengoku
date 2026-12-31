@@ -1,35 +1,37 @@
-/** 川の渡り方と、天賦の選びとり */
+/** 障害の越え方と、天賦の選びとり */
 import { useState } from 'react';
-import type { Game, WayId } from '../saga/types';
-import * as R from '../saga/river';
+import type { Game } from '../saga/types';
+import * as R from '../saga/ways';
 import { alive } from '../saga/trip';
-import { KINDS } from '../saga/kinds';
+import { BLOCK, KINDS } from '../saga/kinds';
 import { nameOf } from '../saga/people';
-import { sheetOf } from '../saga/grow';
 import { needXp } from '../saga/gifts';
 import { useUI } from '../play/store';
-import { closeRiver, crossBy, redraw, takeGift } from '../play/field';
+import { closeRiver, crossBy, redraw, takeGift, writeWay } from '../play/field';
 import { sfx } from '../audio/sfx';
-import { Face, Level, Mark, Sheet, Tip } from './bits';
+import { Icon, Level, Mark, Sheet, Tip } from './bits';
+import { Team } from './Squad';
 import { GiftCard } from './Gear';
 
-const cost = (id: WayId) => { const w = R.WAYS[id]; return [w.log ? `木材${w.log}` : '', w.rope ? `縄${w.rope}` : '', `${w.turns}ターン`].filter(Boolean).join('　'); };
+/** 障害の越え方を選ぶ。使える手を見込みの高い順に並べ、使えない手は理由つきでたたんでおく */
 export function River() {
-  const st = useUI(); const g = st.game!; const { cell, way } = st.river!; const c = g.trip!.cells[cell]!; const [on, setOn] = useState<WayId | null>(way); const crew = alive(g); const [team, setTeam] = useState<string[]>(() => { const a = R.able(g, 'rope'); return a ? [a.m.id] : []; });
-  const list = [...R.WAY_IDS].sort((a, b) => Number(!!R.lock(g, a)) - Number(!!R.lock(g, b))); const pick = on ? R.WAYS[on] : null; const split = on === 'rope'; const why = on ? R.lock(g, on, split ? team : undefined) : null; const ck = on && !why ? R.wayCheck(g, c, on, split ? team : undefined) : null;
+  const st = useUI(); const g = st.game!; const { cell, way, own } = st.river!; const c = g.trip!.cells[cell]!; const type = c.block!.type; const [on, setOn] = useState<R.WayRef | null>(own ?? way ?? R.bestWay(g, c)); const [all, setAll] = useState(false); const [team, setTeam] = useState<string[]>(() => (on ? R.teamFor(g, on) ?? [] : []));
+  const pick = on ? R.wayAt(on) : null; const split = !!pick?.split; const why = pick ? R.lock(g, pick, split ? team : undefined) : null; const ck = pick && !why ? R.wayCheck(g, c, pick, split ? team : undefined) : null; const [s, setS] = useState('');
+  const rows = [...(own ? [own] : []), ...R.waysOn(type).map((id) => R.WAYS[id]!)].map((w) => { const no = R.lock(g, w); return { w, no, k: no ? null : R.wayCheck(g, c, w) }; }).sort((a, b) => Number(b.w === own) - Number(a.w === own) || (b.k?.rate ?? -1) - (a.k?.rate ?? -1)); const open = rows.filter((x) => !x.no || x.w.id === pick?.id); const shut = rows.filter((x) => !open.includes(x)); const choose = (w: R.Way, no: string | null) => { sfx(no ? 'cancel' : 'tap'); setOn(w); setTeam(R.teamFor(g, w) ?? []); };
+  const row = ({ w, no, k }: (typeof rows)[number]) => <button key={w.id} className={`way ${pick?.id === w.id ? 'on' : ''} ${no ? 'no' : ''}`} aria-pressed={pick?.id === w.id} onClick={() => choose(w, no)}><Mark k={k?.kind ?? w.needs[0]!.k} size={30} /><span><b>{w.name}</b><small>{no ?? `${nameOf(k!.who)}　${R.costText(w)}`}</small></span>{k ? <em>{k.rate}<small>%</small></em> : <em className="lock">不可</em>}</button>;
   return (
-    <Sheet title={<><small>木材 {g.bag.log}　縄 {g.bag.rope}</small>川を渡る</>} onClose={closeRiver} cls="river">
-      <p className="hint">難度 <Level n={c.lv} />　渡るには、手ごとに決まった技能がいります。技能のない手は選べません。</p>
-      <div className="ways">{list.map((id) => { const w = R.WAYS[id]; const no = R.lock(g, id); const k = no ? null : R.wayCheck(g, c, id, id === 'rope' ? team.length && !R.lock(g, id, team) ? team : undefined : undefined); return <button key={id} className={`way ${on === id ? 'on' : ''} ${no ? 'no' : ''}`} aria-pressed={on === id} onClick={() => { sfx(no ? 'cancel' : 'tap'); setOn(id); }}><Mark k={k?.kind ?? w.needs[0]!.k} size={30} /><span><b>{w.name}</b><small>{no ?? `${nameOf(k!.who)}　${cost(id)}`}</small></span>{k ? <em>{k.rate}<small>%</small></em> : <em className="lock">不可</em>}</button>; })}</div>
-      {pick && <p className="way-desc">{pick.desc}。<small>いる技能：{R.needText(pick.id)}　かかるもの：{cost(pick.id)}</small></p>}
-      {split && crew.length > 1 && !R.lock(g, 'rope') && <Split g={g} team={team} flip={(id) => { sfx('tap'); setTeam(team.includes(id) ? team.filter((x) => x !== id) : [...team, id]); }} />}
-      <button className="btn main" disabled={!ck || st.busy} onClick={() => { sfx('confirm'); void crossBy(cell, on!, split ? team : undefined); }}><b>{!on ? '渡り方を選ぶ' : why ? why : `${pick!.name}${split ? `（先に${team.length}人）` : ''}`}</b>{ck && <small>成功の目 {ck.rate}%　{nameOf(ck.who)}の{KINDS[ck.kind].name}</small>}</button>
+    <Sheet title={<><small>木材 {g.bag.log}　縄 {g.bag.rope}　布 {g.bag.cloth}　鉄 {g.bag.iron}</small>{BLOCK[type].name}を越える</>} onClose={closeRiver} cls="river">
+      <p className="hint">難度 <Level n={c.lv} />　{type === 'water' ? '渡るには、手ごとに決まった技能がいります。' : '技能のある者がいるほど、選べる手が増えます。'}</p>
+      <div className="ways">{open.map(row)}{!open.length && <p className="hint">いまの隊に、使える手がありません。</p>}</div>
+      {pick && <p className="way-desc">{pick.desc}。<small>いる技能：{R.needText(pick)}　かかるもの：{R.costText(pick)}</small></p>}
+      {split && alive(g).length > 1 && !R.lock(g, pick!) && <Team g={g} title="先に行く者" note="多いほど、先で敵に会っても楽ですが、越えるのはむずかしくなります" go="先に行く" stay="残る" ids={alive(g).map((m) => m.id)} kinds={pick!.needs.map((n) => n.k)} team={team} set={setTeam} />}
+      <div className="go"><button className="btn main" disabled={!ck || st.busy} onClick={() => { sfx('confirm'); void crossBy(cell, pick!, split ? team : undefined); }}><b>{!pick ? '手を選ぶ' : why ? why : `${pick.name}${split ? `（先に${team.length}人）` : ''}`}</b>{ck && <small>成功の目 {ck.rate}%　{nameOf(ck.who)}の{KINDS[ck.kind].name}</small>}</button></div>
+      <form className="free" onSubmit={(e) => { e.preventDefault(); if (!s.trim() || st.busy) return; writeWay(cell, s); }}><input value={s} onChange={(e) => setS(e.target.value)} placeholder="ほかの越え方を書く" maxLength={60} aria-label="ほかの越え方" enterKeyHint="send" /><button type="submit" disabled={!s.trim()} aria-label="この手を試す"><Icon n="send" /></button></form>
+      {shut.length > 0 && <button className="link" onClick={() => { sfx('tap'); setAll(!all); }}>{all ? '使えない手をたたむ' : `いまは使えない手 ${shut.length}つと、その理由`}</button>}{all && <div className="ways">{shut.map(row)}</div>}
       <button className="btn ghost" onClick={closeRiver}>別の道を行く</button>
     </Sheet>
   );
 }
-/** だれを先に渡らせるか */
-const Split = ({ g, team, flip }: { g: Game; team: string[]; flip: (id: string) => void }) => <div className="split"><p><b>先に渡る者</b><small>多いほど岸の戦いは楽ですが、渡るのはむずかしくなります</small></p><div>{alive(g).map((m) => { const lv = sheetOf(m).skills.climb ?? 0; return <button key={m.id} className={team.includes(m.id) ? 'on' : ''} aria-pressed={team.includes(m.id)} onClick={() => flip(m.id)}><Face id={m.id} size={44} /><b>{nameOf(m.id)}</b><small>{lv ? `登攀${lv}` : '登攀なし'}</small><i>{team.includes(m.id) ? '先に渡る' : '岸に残る'}</i></button>; })}</div></div>;
 
 /** 経験がたまると開く。3枚から1枚 */
 export function Draft() {

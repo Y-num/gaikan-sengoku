@@ -118,8 +118,10 @@ export type BlockType = 'water' | 'cliff' | 'thorn' | 'ward' | 'gate';
 export interface Trap { type: 'spike' | 'gas' | 'alarm' | 'pit'; diff: number; known: boolean; live: boolean }
 export interface Chest { diff: number; locked: boolean; trap: Trap['type'] | null; read: boolean; open: boolean; loot: Loot }
 export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: 'weapon'; it: Weapon } | { t: 'book'; k: Kind } | { t: 'quest' };
-/** 川の渡り方 */
-export type WayId = 'bridge' | 'boat' | 'rope' | 'swim' | 'ice' | 'vine';
+/** 障害の越え方。ways.ts に並ぶ */
+export type WayId = string;
+/** 別働隊の用事 */
+export type JobId = 'scout' | 'gather' | 'fetch' | 'lure' | 'lay' | 'pincer' | 'decoy';
 export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block'
   | 'herb' | 'beast' | 'camp' | 'shop' | 'shrine' | 'pool' | 'ore'
   | 'mire' | 'burn' | 'fog' | 'miasma' | 'warp' | 'nest' | 'ice';
@@ -147,6 +149,8 @@ export interface Trip {
   xp: number; lv: number; draft: Draft | null;
   /** 隊を分けている間、先に渡った者 */
   split: string[] | null;
+  /** 用事で離れている別働隊。left ターンでもどる */
+  away?: { who: string[]; job: JobId; left: number; grade: Grade; to?: number };
   /** この旅で迎えた仲間の数 */
   hired?: number;
   /** この旅で、自由な行動から得た秘伝の数 */

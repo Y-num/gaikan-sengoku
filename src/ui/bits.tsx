@@ -52,9 +52,9 @@ export const bonusText = (board: (Panel | null)[]) => { const b = bonusOf(board)
 /** 札の難度 */
 export const Level = ({ n }: { n: number }) => <span className="lv-pips" aria-label={`難度${n}`}>{Array.from({ length: n }, (_, i) => <i key={i} style={{ background: LV_COLOR[n] }} />)}</span>;
 /** 仲間の小さな札 */
-export function Who({ m, on, onClick, tag }: { m: Member; on?: boolean; onClick?: () => void; tag?: ReactNode }) {
-  const s = sheetOf(m); const low = m.hp < s.max * 0.3; const body = <><Face id={m.id} size={42} />{tag}<Bar v={m.hp} max={s.max} cls={low ? 'low' : ''} /><small><b>{Math.round(m.hp)}</b><em className={m.lp <= 2 ? 'low' : ''}>LP{m.lp}</em></small></>;
-  return onClick ? <button className={`who ${on ? 'on' : ''} ${m.lp <= 0 ? 'dead' : ''}`} onClick={onClick}>{body}</button> : <span className={`who ${on ? 'on' : ''} ${m.lp <= 0 ? 'dead' : ''}`}>{body}</span>;
+export function Who({ m, on, away, onClick, tag }: { m: Member; on?: boolean; /** 隊を離れている */ away?: boolean; onClick?: () => void; tag?: ReactNode }) {
+  const s = sheetOf(m); const low = m.hp < s.max * 0.3; const cls = `who ${on ? 'on' : ''} ${m.lp <= 0 ? 'dead' : ''} ${away ? 'away' : ''}`; const body = <><Face id={m.id} size={42} />{tag}<Bar v={m.hp} max={s.max} cls={low ? 'low' : ''} />{away ? <small>別行動</small> : <small><b>{Math.round(m.hp)}</b><em className={m.lp <= 2 ? 'low' : ''}>LP{m.lp}</em></small>}</>;
+  return onClick ? <button className={cls} onClick={onClick}>{body}</button> : <span className={cls}>{body}</span>;
 }
 
 /** 下から出る紙。どこから開いても画面全体に重ねる */

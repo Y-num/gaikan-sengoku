@@ -1,6 +1,6 @@
 /** 冒険の行動。1つ行動するたびにターンが進み、敵のコマも動く */
 import type { Mat, Work, Boon, BoonId, Cell, CellKind, Choice, Effect, Eye, Game, Grade, ItemId, Kind, Member, Token, Trap, Trip, Weapon } from './types';
-import { BLOCK, ELEM, KINDS, TRAP_NAME, isArms, isElem } from './kinds';
+import { ELEM, KINDS, TRAP_NAME, isArms, isElem } from './kinds';
 import { bestSkill, sheetOf } from './grow';
 import { RARITY, WEAR, craft, isWear, own, topOf, weaponName } from './gear';
 import { bestMod, gain } from './gifts';
@@ -11,6 +11,8 @@ import { WORKS, WORK_LV, WORK_MAX, pace, workAt } from './works';
 import { fieldEyes, isOk, okRate } from './reel';
 import { arrive, hasBoon, lootFor, near, neighbors, pack, revealNear, steps } from './board';
 import { BEASTS, BOON, CELL, flies, hardOf } from './cells';
+import { present } from './crew';
+import { comeBack, luring } from './squad';
 import { nameOf } from './people';
 import { meetMade, originOf } from './make';
 import { chance, clamp, pick } from './rng';
@@ -19,8 +21,8 @@ export interface Note { text: string; tone: 'good' | 'bad' | 'info' }
 export interface Check { kind: Kind; diff: number; who: string; eyes: Eye[]; title: string; rate: number }
 export type ChestHow = 'look' | 'trap' | 'lock' | 'smash' | 'open';
 
-/** 動ける者。隊を分けている間は、先に渡った者だけ */
-export const alive = (g: Game) => g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0 && (!g.trip?.split || g.trip.split.includes(m.id)));
+/** その場で動ける者。隊を分けている間は、離れた者を数えない */
+export const alive = (g: Game) => g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0 && present(g.trip, m.id));
 export const left = (t: Trip) => Math.max(0, t.tale.turns - t.turn);
 export const here = (t: Trip) => t.cells[t.at]!;
 export const tokenAt = (t: Trip, id: number) => t.tokens.find((k) => k.at === id && shown(t, k));
@@ -59,8 +61,9 @@ export function tick(g: Game, n = 1): Tick {
   const t = g.trip!; const from = new Map(t.tokens.map((k) => [k.id, k.at])); const news: Tick['news'] = [];
   for (let i = 0; i < n && !t.meet; i++) {
     t.turn += 1; for (const b of t.boons) if (BOON[b.id].unit === 'ターン') b.left -= 1; t.boons = t.boons.filter((b) => b.left > 0); const d = steps(t.cells, t.at); for (const w of [...(t.works ?? [])]) { w.wait -= 1; if (w.wait <= 0) news.push(yieldOf(g, w)); }
+    if (t.away) { t.away.left -= 1; if (t.away.left <= 0) news.push(comeBack(g)); }
     for (const k of t.tokens) {
-      if (k.boss || k.mode === 'guard' || t.meet) continue; const c = t.cells[k.at]!; const far = d.get(k.at) ?? 99; const hidden = here(t).kind === 'cover' || !!hasBoon(t, 'hide');
+      if (k.boss || k.mode === 'guard' || t.meet) continue; const c = t.cells[k.at]!; const far = d.get(k.at) ?? 99; const hidden = here(t).kind === 'cover' || !!hasBoon(t, 'hide') || luring(t);
       let to: Cell | undefined; const free = neighbors(t.cells, c).filter((x) => (!x.block || x.block.open) && x.id !== 0 && x.kind !== 'goal' && !t.tokens.some((o) => o !== k && o.at === x.id));
       if (!hidden && (k.mode === 'hunt' ? far <= 4 : far <= 1) && chance(k.mode === 'hunt' ? 0.7 : 0.45)) to = free.find((x) => (d.get(x.id) ?? 99) < far); else if (chance(0.55)) { const o = hidden ? free.filter((x) => x.id !== t.at) : free; if (o.length) to = pick(o); }
       if (to) { k.at = to.id; if (k.at === t.at) engage(t, k); }
@@ -105,16 +108,17 @@ export function spawn(t: Trip, c = here(t)) { t.seq += 1; const k: Token = { id:
 /** 先に渡った者だけが、岸で敵に会う */
 export function ambush(t: Trip, team: string[]) { t.split = [...team]; spawn(t); const k = meeting(t)!; k.foes = k.foes.slice(0, Math.max(1, team.length)); }
 export const trapCheck = (g: Game, trap: Trap) => check(g, 'swift', trap.diff, `${TRAP_NAME[trap.type]}だ！ よけろ`);
-export function trapHit(g: Game, trap: Trap, grade: Grade, who: string): Note {
-  const t = g.trip!; trap.live = false; trap.known = true; const m = g.members[who]!; mark(m, 'swift', grade);
-  if (isOk(grade)) return note(grade === 'great' ? `${nm(m)}は笑ってよけた。` : `${nm(m)}は${TRAP_NAME[trap.type]}をよけた。`, 'good'); const big = grade === 'bomb' ? 1.8 : 1; const base = (8 + trap.diff * 5) * big;
+/** how は、よける以外の手で挑んだとき */
+export function trapHit(g: Game, trap: Trap, grade: Grade, who: string, how: { kind: Kind; half?: boolean } = { kind: 'swift' }): Note {
+  const t = g.trip!; trap.live = false; trap.known = true; const m = g.members[who]!; mark(m, how.kind, grade);
+  if (isOk(grade)) return note(grade === 'great' ? `${nm(m)}は笑ってよけた。` : `${nm(m)}は${TRAP_NAME[trap.type]}をよけた。`, 'good'); const big = (grade === 'bomb' ? 1.8 : 1) * (how.half ? 0.5 : 1); const base = (8 + trap.diff * 5) * big;
   if (trap.type === 'gas') return note(`毒の霧を吸った。${alive(g).map((x) => hurt(x, base * 0.6)).join('、')}`, 'bad');
   if (trap.type === 'alarm') { call(t, grade === 'bomb' ? 9 : 5); return note('鳴り板が大きな音を立てた。敵がこちらへ向かってくる。', 'bad'); }
   if (trap.type === 'pit') { t.turn += grade === 'bomb' ? 3 : 2; return note(`落とし穴だ。はい上がるのに時間がかかった。${hurt(m, base * 0.5)}`, 'bad'); }
   return note(`${TRAP_NAME[trap.type]}が刺さった。${hurt(m, base)}`, 'bad');
 }
 /** 近くの敵がこちらを追い始める */
-function call(t: Trip, reach: number) { const d = steps(t.cells, t.at, true); const o = t.tokens.filter((k) => !k.boss && (d.get(k.at) ?? 99) <= reach); o.forEach((k) => { k.mode = 'hunt'; }); return o.length; }
+export function call(t: Trip, reach: number) { const d = steps(t.cells, t.at, true); const o = t.tokens.filter((k) => !k.boss && (d.get(k.at) ?? 99) <= reach); o.forEach((k) => { k.mode = 'hunt'; }); return o.length; }
 
 /* ───── その場の行動 ───── */
 export function rest(g: Game): Note {
@@ -149,16 +153,12 @@ export function chest(g: Game, how: ChestHow, grade: Grade, who: string): Note {
   const boom = b.trap ? spring() : null; b.open = true; return note(`${boom ? `${boom.text} ` : ''}${take(g, t)}`, boom ? 'bad' : 'good');
 }
 const lootName = (l: NonNullable<Cell['chest']>['loot']) => (l.t === 'gold' ? 'お金' : l.t === 'item' ? ITEMS[l.id].name : l.t === 'book' ? '技能の秘伝' : l.t === 'weapon' ? `${RARITY[l.it.rar]!.name}の${isWear(l.it) ? '防具か飾り' : '武器'}` : '探している品物');
-function take(g: Game, t: Trip): string {
-  const l = here(t).chest!.loot; gain(g, 2); if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { const n = l.id === 'log' || l.id === 'food' ? 2 : 1; g.bag[l.id] += n; return `${ITEMS[l.id].name}を${n > 1 ? `${n}つ` : ''}手に入れた。`; } if (l.t === 'book') { addBook(g, l.k); return `「${KINDS[l.k].name}」の秘伝を手に入れた。`; } if (l.t === 'weapon') return `${got(g, l.it)}を手に入れた。`; t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
+export function take(g: Game, t: Trip, c = here(t)): string {
+  const l = c.chest!.loot; gain(g, 2); if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { const n = l.id === 'log' || l.id === 'food' ? 2 : 1; g.bag[l.id] += n; return `${ITEMS[l.id].name}を${n > 1 ? `${n}つ` : ''}手に入れた。`; } if (l.t === 'book') { addBook(g, l.k); return `「${KINDS[l.k].name}」の秘伝を手に入れた。`; } if (l.t === 'weapon') return `${got(g, l.it)}を手に入れた。`; t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
 }
 /** 品を手に入れ、希少度つきの名を返す。手に入れた品は画面でくわしく見せる */
 export const found: Weapon[] = [];
 export function got(g: Game, w: Weapon): string { const it = own(g, w); found.push(it); return `【${RARITY[it.rar]!.name}】${weaponName(it)}`; }
-
-/* ───── 障害 ───── */
-export function blockCheck(g: Game, c: Cell): Check { const b = c.block!; const def = BLOCK[b.type]; if (b.type === 'thorn') { const arms = (['sword', 'heavy', 'spear', 'dagger', 'fire'] as Kind[]).map((k) => check(g, k, b.diff, def.name)); return { ...arms.sort((x, y) => y.rate - x.rate)[0]!, title: `${def.name}を${def.verb}` }; } return check(g, def.kind, b.diff, `${def.name}を${def.verb}`); }
-export function clear(g: Game, c: Cell, grade: Grade, ck: Check): Note { const b = c.block!; const m = g.members[ck.who]!; mark(m, ck.kind, grade); if (isOk(grade)) { b.open = true; gain(g, 2); return note('道がひらけた。', 'good'); } if (grade === 'bomb') return note(`${BLOCK[b.type].hurt}。${hurt(m, 14 + b.diff * 6)}`, 'bad'); return note('うまくいかなかった。もう一度やってみよう。'); }
 
 /* ───── 出会い ───── */
 export const talkative = (k: Token) => k.foes.some((f) => FOES[f]!.sort === 'man' || FOES[f]!.sort === 'beast');

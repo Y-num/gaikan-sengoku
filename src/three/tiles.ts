@@ -50,7 +50,9 @@ function river(b: B, seed: number) {
   for (const [x, z] of [[-0.42, 0.6], [0.46, -0.58]] as const) for (let j = 0; j < 4; j++) b.add(horn([[x + j * 0.04, 0, z], [x + j * 0.05, 0.16, z], [x + j * 0.07 - 0.05, 0.27, z]], 0.011, { tip: 0.2 }), '#8fa860');
 }
 /** 川の上に残る、渡った跡 */
-function passage(b: B, way: WayId, seed: number) {
+const LIKE: Record<string, WayId> = { trunk: 'bridge', twin: 'bridge', ferry: 'boat', arrow: 'rope' };
+function passage(b: B, by: WayId, seed: number) {
+  const way = LIKE[by] ?? by;
   const wood = '#9a6b42'; const dark = '#6d4a30';
   if (way === 'bridge') { b.pair(box(0.06, 0.06, 1.3, 0.01), dark, { at: [0.2, 0.09, 0] }); for (let i = 0; i < 11; i++) b.add(box(0.56, 0.035, 0.095, 0.008), i % 3 ? wood : '#b58458', { at: [(rnd(i, seed) - 0.5) * 0.03, 0.135, -0.6 + i * 0.12], rot: [0, (rnd(i, 5) - 0.5) * 0.06, 0] }); for (const z of [-0.56, 0, 0.56]) b.pair(rod(0.024, 0.02, 0.3, 7), dark, { at: [0.29, 0.06, z] }); b.pair(horn([[0.29, 0.34, -0.56], [0.29, 0.27, 0], [0.29, 0.34, 0.56]], 0.012, { tip: 1 }), '#d9c49a'); }
   else if (way === 'boat') { const keel = [[-0.46, 0.17, 0], [-0.3, 0.05, 0], [0.3, 0.05, 0], [0.46, 0.17, 0]] as const; b.pair(horn([[-0.46, 0.17, 0], [-0.2, 0.12, 0.2], [0.2, 0.12, 0.2], [0.46, 0.17, 0]], 0.045, { tip: 0.7, flat: 1.6 }), wood); b.add(horn(keel.map((p) => [...p] as V3), 0.1, { tip: 0.4, flat: 0.5 }), dark); for (const x of [-0.16, 0.14]) b.add(box(0.09, 0.025, 0.36, 0.006), '#b58458', { at: [x, 0.13, 0] }); b.add(rod(0.012, 0.012, 0.62, 6), dark, { at: [0.05, 0.13, 0.28], rot: [0.5, 0, 1.15] }); }

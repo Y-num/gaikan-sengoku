@@ -5,6 +5,7 @@ import { ALL_KINDS, ARMS, ELEMS, KINDS, isArms, isElem } from './kinds';
 import { sheetOf, weaponOf, worth } from './grow';
 import { WEAPON } from './goods';
 import { FOES } from './foes';
+import { present } from './crew';
 import { PERSON, nameOf } from './people';
 import { clamp, pick } from './rng';
 
@@ -45,7 +46,7 @@ export function harvest(g: Game): { got: Gain[]; near: Near[] } {
 export const progress = (m: Member): Near[] => ALL_KINDS.flatMap((k) => { const have = m.prac[k] ?? 0; return have && knows(m, k) < KNOW_MAX ? [{ who: m.id, k, have, need: needFor(k, knows(m, k)) }] : []; }).sort((a, b) => b.have / b.need - a.have / a.need);
 
 /* ───── 稽古と教え ───── */
-const up = (g: Game) => g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0 && (!g.trip?.split || g.trip.split.includes(m.id)));
+const up = (g: Game) => g.party.map((id) => g.members[id]!).filter((m) => m.lp > 0 && present(g.trip, m.id));
 /** その人らしい技能。この旅でいちばん使ったもの。なければ、手にした武器 */
 export function ownKind(g: Game, m: Member): Kind { const u = (Object.entries(m.used) as [Kind, number][]).filter(([k]) => knows(m, k) < KNOW_MAX).sort((a, b) => b[1] - a[1])[0]; if (u) return u[0]; const w = weaponOf(g, m.arms[0]); return w ? WEAPON[w.def]!.kind : 'fist'; }
 /** 熟練をためる効き目。who がなければ、いちばん得意な者。own は全員がそれぞれの得手を */

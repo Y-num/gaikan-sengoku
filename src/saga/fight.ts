@@ -8,6 +8,7 @@ import { artsFor, sheetOf, sparkArt, sparkRate, weaponName, weaponOf, weaponPowe
 import { AIL_MODS, addUp, find as findGear, localMods, own } from './gear';
 import { bestMod, gain } from './gifts';
 import { addBook, anyKind, foeKind } from './learn';
+import { present } from './crew';
 import { hardOf } from './cells';
 import { elemRate } from './places';
 import { LV_RATE } from './reel';
@@ -23,7 +24,7 @@ const NO: Record<Stat, number> = { str: 0, skl: 0, spd: 0, mnd: 0, mag: 0, vit: 
 
 export function startBattle(g: Game, k: Token): Battle {
   const t = g.trip!; const fighters: Fighter[] = [];
-  for (const id of g.party) { const m = g.members[id]!; if (m.lp <= 0 || (t.split && !t.split.includes(id))) continue; const s = sheetOf(m); fighters.push({ uid: `a:${id}`, ref: id, name: nameOf(id), side: 'ally', hp: m.hp, max: s.max, lp: m.lp, maxLp: s.maxLp, stats: { ...s.stats }, atk: 0, def: s.stats.vit, rank: 0, ail: {}, out: false, boss: false, mod: s.mod }); }
+  for (const id of g.party) { const m = g.members[id]!; if (m.lp <= 0 || !present(t, id)) continue; const s = sheetOf(m); fighters.push({ uid: `a:${id}`, ref: id, name: nameOf(id), side: 'ally', hp: m.hp, max: s.max, lp: m.lp, maxLp: s.maxLp, stats: { ...s.stats }, atk: 0, def: s.stats.vit, rank: 0, ail: {}, out: false, boss: false, mod: s.mod }); }
   const power = t.tale.power ?? 1; const pet = spendBoon(t, 'beast'); if (spendBoon(t, 'feast')) for (const f of fighters) f.ail.might = 3; const same = new Map<string, number>(); k.foes.forEach((f) => same.set(f, (same.get(f) ?? 0) + 1)); const seen = new Map<string, number>();
   k.foes.forEach((id, i) => { const f = FOES[id]!; const n = seen.get(id) ?? 0; seen.set(id, n + 1); const cut = (k.weak ? 0.72 : 1) * (pet ? 0.8 : 1); const top = Math.round(f.hp * power * (id.startsWith('B:') ? TOUGH.bossHp : TOUGH.hp) * (1 + f.rank * TOUGH.rise)); const lp = f.lp + (id.startsWith('B:') ? TOUGH.bossLp + Math.floor(f.rank * 0.8) : Math.floor(f.rank / 3)); const hp = Math.round(top * cut); fighters.push({ uid: `f:${i}`, ref: id, name: f.name + (same.get(id)! > 1 ? 'ABCDE'[n] : ''), side: 'foe', hp, max: top, lp, maxLp: lp, stats: { ...NO, spd: f.spd }, atk: Math.round(f.atk * power ** 0.86 * TOUGH.atk * (1 + f.rank * TOUGH.rise)), def: Math.round(f.def * power ** 0.35), rank: f.rank, ail: k.ail ? { [k.ail]: k.ail === 'stun' ? 1 : 3 } : {}, out: false, boss: id.startsWith('B:') }); });
   return { id: `${t.tale.id}-${t.turn}-${k.id}`, place: t.tale.place, fighters, round: 1, elems: { ...t.elems }, cuts: [], result: null, boss: k.boss, token: k.id, best: 0 };

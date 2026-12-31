@@ -1,7 +1,9 @@
 /** 画面の状態。Game はその場で書きかえ、bump() で描き直す */
 import { useSyncExternalStore } from 'react';
-import type { Battle, Choice, Eye, Game, Happening, Kind, Line, Plan, WayId, Weapon } from '../saga/types';
+import type { Battle, Choice, Eye, Game, Happening, Kind, JobId, Line, Plan, Trap, WayId, Weapon } from '../saga/types';
 import type { Check, Note } from '../saga/trip';
+import type { Way } from '../saga/ways';
+import type { Guard } from '../saga/hands';
 import { crown, load, newGame, revive, save, wipe } from '../saga/game';
 import { register } from '../saga/make';
 import { defaultLLMSettings, type LLMSettings, type ProviderId } from '../gm/providers';
@@ -15,14 +17,19 @@ export interface ReelAsk { key: number; mode: 'field' | 'battle'; eyes: Eye[]; t
 export interface EventUI { cell: number | null; it: Happening; result: (Note & { next?: string | null }) | null }
 export type ReelSpeed = 'slow' | 'normal' | 'fast';
 export interface Opt { reel: ReelSpeed; quick: boolean }
+export interface Guarding { d: Guard; check: Check }
 export interface UI {
   screen: Screen; game: Game | null; saved: Game | null; busy: boolean; opt: Opt; llm: LLMSettings;
   talk: { lines: Line[]; title: string } | null; reel: ReelAsk | null; note: (Note & { key: number }) | null; event: EventUI | null;
   /** 自由な行動の見立て。やってみるか、書き直すかを選ぶ */
   propose: { text: string; choice: Choice; check: Check; ai: boolean; read: string; sure: boolean; options: { id: string; name: string }[] } | null; thinking: boolean;
   battle: Battle | null; plan: Plan[]; phase: 'plan' | 'run'; at: number; focus: string | null; ticker: string;
-  /** 川の渡り方を選ぶ画面 */
-  river: { cell: number; way: WayId | null } | null;
+  /** 障害の越え方を選ぶ画面。own は、書いた人が考えた手 */
+  river: { cell: number; way: WayId | null; own?: Way } | null;
+  /** 隊を分ける画面 */
+  squad: { job: JobId | null; team: string[] } | null;
+  /** 罠が働いた瞬間 */
+  brace: { trap: Trap; end: (r: Guarding) => void } | null;
   /** 秘伝を、誰が身につけるかを選ぶ画面 */
   lesson: Kind | null;
   /** 手に入れた品のお披露目 */
@@ -35,7 +42,7 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 function readLLM(): LLMSettings { const d = defaultLLMSettings(); const x = read(LLM) as Partial<LLMSettings> | null; if (!x || typeof x !== 'object') return d; const c = (x.configs ?? {}) as Partial<LLMSettings['configs']>; for (const k of ['gemini', 'openai', 'claude'] as const) d.configs[k] = { ...d.configs[k], ...c[k] }; if ((['local', 'gemini', 'openai', 'claude'] as unknown[]).includes(x.provider)) d.provider = x.provider as ProviderId; return d; }
 const o = read(OPT) as Partial<Opt> | null;
 
-export let ui: UI = { screen: 'title', game: null, saved: load(), busy: false, opt: { reel: (['slow', 'normal', 'fast'] as unknown[]).includes(o?.reel) ? o!.reel! : 'normal', quick: !!o?.quick }, llm: readLLM(), talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan', at: 0, focus: null, ticker: '', river: null, loot: [], lesson: null, spoils: null, over: null, toast: null, joined: [] };
+export let ui: UI = { screen: 'title', game: null, saved: load(), busy: false, opt: { reel: (['slow', 'normal', 'fast'] as unknown[]).includes(o?.reel) ? o!.reel! : 'normal', quick: !!o?.quick }, llm: readLLM(), talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan', at: 0, focus: null, ticker: '', river: null, squad: null, brace: null, loot: [], lesson: null, spoils: null, over: null, toast: null, joined: [] };
 const subs = new Set<() => void>();
 export function set(p: Partial<UI>) { ui = { ...ui, ...p }; subs.forEach((f) => f()); }
 export const bump = () => set({});
@@ -61,10 +68,11 @@ export const talk = (lines: Line[], title = '') => (lines.length ? new Promise<v
 export function closeTalk() { const f = endTalk; endTalk = null; set({ talk: null }); f?.(); }
 export const askReel = (a: Omit<ReelAsk, 'key' | 'next' | 'danger' | 'held'> & Partial<ReelAsk>) => new Promise<{ eye: Eye; link: boolean }>((r) => { endReel = r; set({ reel: { next: null, danger: 0, held: 0, ...a, key: ++seq } }); });
 export function closeReel(eye: Eye, link: boolean) { const f = endReel; endReel = null; set({ reel: null }); f?.({ eye, link }); }
+export const askBrace = (trap: Trap) => new Promise<Guarding>((r) => { set({ brace: { trap, end: (x) => { set({ brace: null }); r(x); } } }); });
 const drop = () => { endTalk = endReel = null; };
 
 /* ───── 画面の行き来 ───── */
-const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, loot: [], lesson: null };
+const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, squad: null, brace: null, loot: [], lesson: null };
 export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended && !g.after ? 'ending' : g.trip ? 'field' : 'town');
 export function open(g: Game) { drop(); register(g); set({ ...clean, game: g, screen: screenOf(g) }); }
 export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }

@@ -8,7 +8,7 @@ import { sheetOf } from '../src/saga/grow';
 import { makeTrip } from '../src/saga/board';
 import { MOD, RAR_MAX, craft, find, isWear, modText, own } from '../src/saga/gear';
 import { GIFT_MAX, keepGift, needXp, openDraft, redeal, ripe, takeCard } from '../src/saga/gifts';
-import * as R from '../src/saga/river';
+import * as R from '../src/saga/ways';
 import * as T from '../src/saga/trip';
 import * as F from '../src/saga/fight';
 
