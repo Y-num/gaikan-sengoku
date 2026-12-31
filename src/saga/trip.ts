@@ -12,6 +12,7 @@ import { fieldEyes, isOk, okRate } from './reel';
 import { arrive, hasBoon, lootFor, near, neighbors, pack, revealNear, steps } from './board';
 import { BEASTS, BOON, CELL, flies, hardOf } from './cells';
 import { present } from './crew';
+import { mightBe } from './elites';
 import { comeBack, luring } from './squad';
 import { nameOf } from './people';
 import { meetMade, originOf } from './make';
@@ -104,7 +105,7 @@ export function step(g: Game, id: number): Step {
   return out;
 }
 /** 立っている札に敵が現れる */
-export function spawn(t: Trip, c = here(t)) { t.seq += 1; const k: Token = { id: t.seq, at: c.id, foes: pack(t.tale), mode: 'hunt', boss: false, weak: false }; t.tokens.push(k); if (c.id === t.at) engage(t, k); }
+export function spawn(t: Trip, c = here(t)) { t.seq += 1; const k: Token = { id: t.seq, at: c.id, foes: pack(t.tale), mode: 'hunt', boss: false, weak: false, ...mightBe(t.tale) }; t.tokens.push(k); if (c.id === t.at) engage(t, k); }
 /** 先に渡った者だけが、岸で敵に会う */
 export function ambush(t: Trip, team: string[]) { t.split = [...team]; spawn(t); const k = meeting(t)!; k.foes = k.foes.slice(0, Math.max(1, team.length)); }
 export const trapCheck = (g: Game, trap: Trap) => check(g, 'swift', trap.diff, `${TRAP_NAME[trap.type]}だ！ よけろ`);

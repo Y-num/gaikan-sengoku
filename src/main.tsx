@@ -6,6 +6,7 @@ import '@fontsource/zen-kaku-gothic-new/700.css';
 import './styles.css';
 import { App } from './App';
 import { unlockAudio } from './audio/sfx';
+import { firstLook } from './play/fame';
 
 for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, unlockAudio, { passive: true });
 
@@ -31,4 +32,5 @@ function trackViewport() {
   apply();
 }
 trackViewport();
+firstLook();
 createRoot(document.getElementById('root')!).render(<App />);

@@ -4,14 +4,17 @@ import type { Battle, Choice, Eye, Game, Happening, Kind, JobId, Line, Plan, Tra
 import type { Check, Note } from '../saga/trip';
 import type { Way } from '../saga/ways';
 import type { Guard } from '../saga/hands';
-import { crown, load, newGame, revive, save, wipe } from '../saga/game';
+import { bless, crown, load, newGame, revive, save, wipe } from '../saga/game';
+import { loadMeta, perksOf, readMeta, saveMeta, type Meta } from '../saga/meta';
 import { register } from '../saga/make';
 import { defaultLLMSettings, type LLMSettings, type ProviderId } from '../gm/providers';
 import type { BoardView } from '../three/boardView';
 import type { BattleView } from '../three/battleView';
 import { sfx } from '../audio/sfx';
 
-export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending';
+export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending' | 'dive';
+/** 冒険を果たした、または引き返したときの報せ */
+export interface Fin { title: string; sub: string; stars?: { on: boolean; text: string }[]; rows: [string, string][]; relic?: { id: string; stars: number; fresh: boolean; up: number }; honors: { name: string; text: string; fame: number }[] }
 export interface ReelAsk { key: number; mode: 'field' | 'battle'; eyes: Eye[]; title: string; who: string; kind: Kind; rate: number; next: string | null; danger: number; held: number }
 /** cell が null のものは、自由な行動から続いた出来事 */
 export interface EventUI { cell: number | null; it: Happening; result: (Note & { next?: string | null }) | null }
@@ -34,7 +37,7 @@ export interface UI {
   lesson: Kind | null;
   /** 手に入れた品のお披露目 */
   loot: Weapon[];
-  spoils: { gold: number; item: string | null; gear: Weapon | null; grew: string[]; book: Kind | null; best: number } | null; over: 'lose' | 'time' | null; toast: { id: number; text: string } | null; joined: string[];
+  spoils: { gold: number; item: string | null; gear: Weapon | null; grew: string[]; book: Kind | null; best: number; stars: { on: boolean; text: string }[]; kata: string[] } | null; over: 'lose' | 'time' | null; /** 主人公をまたいで残る記録 */ meta: Meta; fin: Fin | null; toast: { id: number; text: string } | null; joined: string[];
 }
 const OPT = 'gaikan.saga.opt'; const LLM = 'gaikan.llm';
 const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
@@ -42,7 +45,7 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 function readLLM(): LLMSettings { const d = defaultLLMSettings(); const x = read(LLM) as Partial<LLMSettings> | null; if (!x || typeof x !== 'object') return d; const c = (x.configs ?? {}) as Partial<LLMSettings['configs']>; for (const k of ['gemini', 'openai', 'claude'] as const) d.configs[k] = { ...d.configs[k], ...c[k] }; if ((['local', 'gemini', 'openai', 'claude'] as unknown[]).includes(x.provider)) d.provider = x.provider as ProviderId; return d; }
 const o = read(OPT) as Partial<Opt> | null;
 
-export let ui: UI = { screen: 'title', game: null, saved: load(), busy: false, opt: { reel: (['slow', 'normal', 'fast'] as unknown[]).includes(o?.reel) ? o!.reel! : 'normal', quick: !!o?.quick }, llm: readLLM(), talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan', at: 0, focus: null, ticker: '', river: null, squad: null, brace: null, loot: [], lesson: null, spoils: null, over: null, toast: null, joined: [] };
+export let ui: UI = { screen: 'title', game: null, saved: load(), busy: false, opt: { reel: (['slow', 'normal', 'fast'] as unknown[]).includes(o?.reel) ? o!.reel! : 'normal', quick: !!o?.quick }, llm: readLLM(), talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan', at: 0, focus: null, ticker: '', river: null, squad: null, brace: null, loot: [], lesson: null, spoils: null, over: null, meta: loadMeta(), fin: null, toast: null, joined: [] };
 const subs = new Set<() => void>();
 export function set(p: Partial<UI>) { ui = { ...ui, ...p }; subs.forEach((f) => f()); }
 export const bump = () => set({});
@@ -72,13 +75,13 @@ export const askBrace = (trap: Trap) => new Promise<Guarding>((r) => { set({ bra
 const drop = () => { endTalk = endReel = null; };
 
 /* ───── 画面の行き来 ───── */
-const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, squad: null, brace: null, loot: [], lesson: null };
-export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended && !g.after ? 'ending' : g.trip ? 'field' : 'town');
-export function open(g: Game) { drop(); register(g); set({ ...clean, game: g, screen: screenOf(g) }); }
+const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, squad: null, brace: null, loot: [], lesson: null, fin: null };
+export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended && !g.after ? 'ending' : g.trip ? 'field' : g.dive ? 'dive' : 'town');
+export function open(g: Game) { drop(); register(g); bless(g, perksOf(ui.meta)); set({ ...clean, game: g, screen: screenOf(g) }); }
 export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }
 export function toTitle() { drop(); if (ui.game) keep(); set({ ...clean, game: null, saved: load(), screen: 'title' }); }
 export function erase() { drop(); wipe(); set({ ...clean, game: null, saved: null, screen: 'title' }); }
 export const told = (id: string) => { const g = ui.game; if (g && !g.told[id]) { g.told[id] = true; keep(); bump(); sfx('tap'); } };
-export const exportText = () => (ui.game ? JSON.stringify(ui.game) : '');
-export function importText(t: string): boolean { try { const g = revive(JSON.parse(t)); if (!g) return false; save(g); open(g); return true; } catch { return false; } }
+export const exportText = () => (ui.game ? JSON.stringify({ ...ui.game, meta: ui.meta }) : '');
+export function importText(t: string): boolean { try { const x = JSON.parse(t) as { meta?: unknown } | null; const m = readMeta(x?.meta); if (x) delete x.meta; const g = revive(x); if (!g) return false; if (m.total > ui.meta.total) { saveMeta(m); set({ meta: m }); } save(g); open(g); return true; } catch { return false; } }
 export const markWon = (id: string) => crown(id);

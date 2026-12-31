@@ -90,6 +90,8 @@ export class BattleView implements View {
         case 'ail': if (!p) break; if (e.on) { p.ail.add(e.ail); this.pop(p, AIL[e.ail].name, `st ${AIL[e.ail].good ? 'good' : 'bad'}`, 0.3); } else p.ail.delete(e.ail); this.paint(p); if (e.on) await this.wait(170); break;
         case 'out': if (!p) break; p.gone = true; p.lp = 0; this.paint(p); this.burst(p, 'smash', 22, 1); this.pop(p, p.f.side === 'foe' ? '撃破' : '倒れた', 'skill'); say(p.f.side === 'foe' ? `${p.f.name}をたおした` : `${p.f.name}が倒れた`); sfx('down'); await this.wait(420); break;
         case 'break': if (!p) break; this.pop(p, `${e.name}が折れた`, 'st bad', 0.5); say(`${e.name}が折れた。町の鍛冶でなおせる`); sfx('fail'); await this.wait(520); break;
+        case 'crack': if (!p) break; this.pop(p, '大技をくずした', 'skill', 0.6); this.ring(p.pos, '#9fd4ff', 1.7); this.burst(p, 'smash', 26, 1.2); this.quake = 1; sfx('shatter'); say(`${p.f.name}の溜めがくずれ、守りが下がった`); await this.wait(620); break;
+        case 'kata': { const n = el(''); const b = document.createElement('b'); b.textContent = e.names.join('・'); n.append(b); this.float('chain-call kata', n, 1200); sfx('spark'); say(`型「${e.names.join('」「')}」が決まった`); await this.wait(720); break; }
         case 'miss': if (!p) break; this.pop(p, 'はずれ', 'st'); await this.wait(200); break;
         case 'say': if (!p) break; this.cut(p, e.text, 'say', 1400); await this.wait(1000); break;
       }

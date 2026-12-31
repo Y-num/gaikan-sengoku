@@ -1,5 +1,5 @@
 /** 町と物語の進み。冒険への出発、成功と失敗、買い物、保存 */
-import type { Game, Gift, ItemId, Kind, Look, Made, Member, Mod, Panel, Tale, Trip, Weapon } from './types';
+import type { DoorId, Thanks, Game, Gift, ItemId, Kind, Look, Made, Member, Mod, Panel, Tale, Trip, Weapon } from './types';
 import { HERO, SUBS } from './tales';
 import { HAPPENINGS } from './happenings';
 import { PLACES } from './places';
@@ -9,7 +9,8 @@ import { MADE, PERSON } from './people';
 import { MADE_MAX, PARTY, madeCost, readMade, register, welcome } from './make';
 import { WORKS, WORK_LV, WORK_MAX } from './works';
 import { BOON, CELL } from './cells';
-import { FLOORS, bestDepth, rewardRank } from './depths';
+import { FLOORS, bestDepth, isLord, rewardRank } from './depths';
+import { DOORS, dealDoors, fameOf, paceOf, salvageRate } from './dive';
 import { ITEMS, ITEM_IDS, WEAPON, WEAPONS } from './goods';
 import { RAR_MAX, WEAR, craft, defOf, engrave, find, isWear, own, readMods, refit, retune, topOf, valueOf, weaponName } from './gear';
 import { GIFT_MAX, bestMod, readGifts } from './gifts';
@@ -62,19 +63,40 @@ export const goodsRank = (g: Game) => Math.max(rankNow(g), Math.min(8, 1 + Math.
 export const goodsHard = (g: Game) => Math.max(rankNow(g), 1 + g.deep / 11);
 
 export function restore(g: Game) { for (const m of Object.values(g.members)) { m.boost = []; refit(g, m); const s = sheetOf(m); m.hp = s.max; m.lp = s.maxLp; } }
-export function depart(g: Game, tale: Tale) { restore(g); g.party.unshift(...g.party.splice(g.party.indexOf(g.hero), 1)); for (const m of Object.values(g.members)) m.used = {}; g.camp = JSON.stringify({ ...g, camp: null }); g.trip = makeTrip(tale, bestMod(g, 'luck')); }
-/** 冒険を終えて町へ帰る。仲間ごとに4枚の札が示される */
-/** 冒険を終えたとき、たまった熟練が技能になる */
-export function finish(g: Game): { tale: Tale; joined: string[]; last: boolean; prize: string | null } {
-  const mastery = harvest(g); const tale = g.trip!.tale; const luck = bestMod(g, 'luck'); const keep: { who: string; gift: Gift }[] = []; for (const id of g.party) for (const x of g.members[id]!.boost) if (!keep.some((k) => k.gift.id === x.id && k.gift.name === x.name)) keep.push({ who: id, gift: x }); g.trip = null; g.camp = null; g.gold += tale.gold; g.record.tales += 1; if (!tale.floor) g.done.push(tale.title); let prize: string | null = null;
-  // 10層ごとの主をはじめて倒すと、名のある武器が手に入る
-  if (tale.floor && tale.floor > g.deep) { g.deep = tale.floor; if (tale.floor % 10 === 0) { const top = Math.min(8, 3 + Math.floor(tale.floor / 18)); const o = WEAPONS.filter((w) => w.rank <= top && w.id !== 'crownblade' && w.id !== 'wolfblade').sort((a, b) => b.rank - a.rank); const d = pick(o.filter((w) => w.rank === o[0]!.rank)); const w = own(g, { ...craft(d.id, 1 + tale.floor / 11, { luck, min: 2 }), plus: 1 }); prize = weaponName(w); } } const last = tale.main && g.chapter === heroOf(g).tales.length - 1;
-  for (const [id, m] of Object.entries(g.members)) m.grown += g.party.includes(id) ? 6 : 9; if (tale.main) g.chapter += 1; if (last) g.ended = true;
-  const rank = tale.floor ? rewardRank(tale.floor) : tale.main ? tale.rank : Math.max(1, tale.rank - 0.4); g.reward = { queue: [...g.party], offers: Object.fromEntries(g.party.map((id) => [id, offersFor(g.members[id]!, rank)])), re: 0, keep, rank, ...(mastery.got.length || mastery.near.length ? { mastery } : {}) };
-  const joined = (tale.join ?? []).filter((id) => join(g, id)); restore(g); restock(g); return { tale, joined, last, prize };
+export function depart(g: Game, tale: Tale) { restore(g); g.party.unshift(...g.party.splice(g.party.indexOf(g.hero), 1)); for (const m of Object.values(g.members)) m.used = {}; delete g.dive; g.camp = JSON.stringify({ ...g, camp: null }); g.trip = makeTrip(tale, bestMod(g, 'luck')); }
+export interface Fin { tale: Tale; joined: string[]; last: boolean; prize: string | null; /** 物語の星 */ stars: number; /** 百層で得た名声 */ fame: number }
+/** 物語の星。果たす、期限を3割残す、だれも倒れない */
+export const taleStars = (g: Game) => { const t = g.trip!; return { done: true, early: t.turn <= t.tale.turns * 0.7, whole: g.party.every((id) => g.members[id]!.lp > 0) }; };
+export const starCount = (s: { early: boolean; whole: boolean }) => 1 + Number(s.early) + Number(s.whole);
+/** 旅で得た天賦のうち、身に刻めるもの */
+const keeps = (g: Game) => { const keep: { who: string; gift: Gift }[] = []; for (const id of g.party) for (const x of g.members[id]!.boost) if (!keep.some((k) => k.gift.id === x.id && k.gift.name === x.name)) keep.push({ who: id, gift: x }); return keep; };
+const grow = (g: Game) => { for (const [id, m] of Object.entries(g.members)) m.grown += g.party.includes(id) ? 6 : 9; };
+/** 層を果たした。分け前は、地上へ帰るまで預かっておく。10層ごとの主をはじめて倒すと、名のある武器が手に入る */
+export function conquer(g: Game): string | null {
+  const t = g.trip!; const tale = t.tale; const n = tale.floor!; const fresh = n > g.deep; const c = (g.dive ??= { n: 0, floor: n, trial: tale.trial ?? 0, gold: 0, fame: 0, xp: 0, lv: 0, prizes: [] }); c.n += 1; c.floor = n; const pace = paceOf(c.n, c.cut); c.gold += Math.round(tale.gold * pace); c.fame += Math.round(fameOf(n, fresh, c.trial) * pace * (tale.fierce ? 2 : 1)); c.xp = t.xp; c.lv = t.lv; g.trip = null; g.record.tales += 1; grow(g); let prize: string | null = null;
+  if (fresh) g.deep = n; if (fresh && isLord(n)) { const top = Math.min(8, 3 + Math.floor(n / 18)); const o = WEAPONS.filter((w) => w.rank <= top && w.id !== 'crownblade' && w.id !== 'wolfblade').sort((a, b) => b.rank - a.rank); const d = pick(o.filter((w) => w.rank === o[0]!.rank)); prize = weaponName(own(g, { ...craft(d.id, 1 + n / 11, { luck: bestMod(g, 'luck'), min: 2 }), plus: 1 })); c.prizes.push(prize); }
+  c.doors = n < FLOORS ? dealDoors(g) : []; return prize;
 }
-/** 失敗。拾った物と覚えた技は残り、町へ帰る */
-export function retreat(g: Game) { g.trip = null; g.camp = null; restore(g); }
+/** お礼の候補。品・秘伝・荷から1つを選ぶ。星が多いほど、品が良くなる */
+const thanksFor = (g: Game, rank: number, hard: number, stars: number): Thanks[] => { const poor = ALL_KINDS.filter((k) => g.party.some((id) => (sheetOf(g.members[id]!).skills[k] ?? 0) < 3)); return [{ t: 'gear', w: find(rank + 1, hard + stars * 0.6, { luck: bestMod(g, 'luck') + stars * 8, min: stars >= 3 ? 2 : 1 }) }, { t: 'book', k: pick(poor.length ? poor : ALL_KINDS) }, { t: 'goods', gold: Math.round((70 + hard * 45) * (1 + stars * 0.2)), salve: 1 + stars, whet: 1 }]; };
+export function takeThanks(g: Game, i: number): Weapon | null { const r = g.reward; const x = r?.thanks?.[i]; if (!r || !x) return null; delete r.thanks; if (x.t === 'gear') return own(g, x.w); if (x.t === 'book') addBook(g, x.k); else { g.gold += x.gold; g.bag.salve += x.salve; g.bag.whet += x.whet; } return null; }
+/** 成長の札を配って、町へ帰る */
+function reap(g: Game, rank: number, keepN = 1) { const mastery = harvest(g); const keep = keeps(g); g.camp = null; g.reward = { queue: [...g.party], offers: Object.fromEntries(g.party.map((id) => [id, offersFor(g.members[id]!, rank)])), re: 0, keep, ...(keepN > 1 ? { keepN } : {}), rank, ...(mastery.got.length || mastery.near.length ? { mastery } : {}) }; restore(g); restock(g); }
+/** 分け前を持って地上へ。続けて下りたほど、良い札が出て、刻める天賦も増える */
+export function surface(g: Game): { fame: number; gold: number; n: number } { const c = g.dive!; delete g.dive; g.gold += c.gold; reap(g, rewardRank(c.floor) + (c.n - 1) * 0.35, 1 + Math.floor(c.n / 3)); if (c.n >= 2) g.reward!.thanks = thanksFor(g, rewardRank(c.floor), 1 + c.floor / 11, Math.min(3, Math.floor(c.n / 2))); return { fame: c.fame, gold: c.gold, n: c.n }; }
+/** 冒険を終えて町へ帰る。仲間ごとに4枚の札が示され、たまった熟練が技能になる */
+export function finish(g: Game): Fin {
+  const t = g.trip!; const tale = t.tale; const stars = starCount(taleStars(g)); if (tale.floor) { const prize = conquer(g); return { tale, joined: [], last: false, prize, stars, fame: surface(g).fame }; }
+  g.trip = null; g.gold += tale.gold; g.record.tales += 1; if (!tale.echo) g.done.push(tale.title); const last = tale.main && g.chapter === heroOf(g).tales.length - 1; grow(g); if (tale.main) g.chapter += 1; if (last) g.ended = true; reap(g, tale.main ? tale.rank : Math.max(1, tale.rank - 0.4) + (tale.echo ? Math.max(0, (tale.power ?? 1) - 1) : 0));
+  if (tale.main || tale.echo) g.reward!.thanks = thanksFor(g, tale.rank, tale.rank, stars);
+  const joined = (tale.join ?? []).filter((id) => join(g, id)); restore(g); restock(g); return { tale, joined, last, prize: null, stars, fame: 0 };
+}
+/** 終えた物語を語り直す。いまの話数との差だけ、敵が強くなる */
+export const echoOf = (g: Game, i: number): Tale => { const { join: _, ...t } = heroOf(g).tales[i]!; return { ...t, main: false, echo: true, gold: Math.round(t.gold * 0.6), power: 1 + 0.3 * (g.chapter - i) }; };
+/** 失敗。拾った物と覚えた技は残り、町へ帰る。連続踏破の分け前は、一部だけ持ち帰れる */
+export function retreat(g: Game): { fame: number; gold: number } | null { const c = g.dive; const r = salvageRate(g); g.trip = null; g.camp = null; delete g.dive; restore(g); if (!c?.n) return null; const gold = Math.round(c.gold * r); g.gold += gold; return { fame: Math.floor(c.fame * r), gold }; }
+/** 碑や形見の力を、隊に写す */
+export function bless(g: Game, perks: Mod[]) { g.perks = perks; for (const m of Object.values(g.members)) { refit(g, m); const s = sheetOf(m); if (!g.trip && !g.dive) { m.hp = s.max; m.lp = s.maxLp; } else { m.hp = Math.min(m.hp, s.max); m.lp = Math.min(m.lp, s.maxLp); } } }
 /** 旅立つ前へ戻す */
 export function rewind(g: Game): Game { return g.camp ? revive(JSON.parse(g.camp)) ?? g : g; }
 export function setPanel(g: Game, id: string, p: Panel, slot: number) { const m = g.members[id]!; m.board[slot] = { ...p }; const s = sheetOf(m); m.hp = s.max; if (g.reward) { g.reward.queue = g.reward.queue.filter((x) => x !== id); delete g.reward.offers[id]; if (!g.reward.queue.length && !g.reward.keep.length) g.reward = null; } }
@@ -130,10 +152,10 @@ export function revive(x: unknown): Game | null {
   if (!obj(x) || x.v !== VERSION || typeof x.hero !== 'string' || !HERO[x.hero] || !obj(x.members) || !Array.isArray(x.party) || !Array.isArray(x.weapons)) return null; const before = Object.values(MADE); const base = fresh(x.hero); const g = { ...base, ...x } as Game;
   g.weapons = gears(x.weapons).filter((w) => !isWear(w)); g.wears = gears(x.wears).filter(isWear); g.seq = Math.max(num(x.seq, 0), ...[...g.weapons, ...g.wears].map((w) => w.id)); g.stock = gears(x.stock); g.books = readBooks(x.books); g.shelf = Array.isArray(x.shelf) ? readBooks(x.shelf) : base.shelf; g.gold = Math.max(0, num(x.gold, 0)); g.chapter = clamp(Math.floor(num(x.chapter, 0)), 0, 5);
   g.made = (Array.isArray(x.made) ? x.made : []).map(readMade).filter((m, i, a): m is Made => !!m && a.findIndex((q) => q?.id === m.id) === i).slice(0, MADE_MAX); register(g);
-  g.deep = clamp(Math.floor(num(x.deep, 0)), 0, FLOORS); g.feats = (Array.isArray(x.feats) ? x.feats : []).filter((f, i, a): f is string => typeof f === 'string' && a.indexOf(f) === i); g.after = x.after === true;
+  g.deep = clamp(Math.floor(num(x.deep, 0)), 0, FLOORS); g.feats = (Array.isArray(x.feats) ? x.feats : []).filter((f, i, a): f is string => typeof f === 'string' && a.indexOf(f) === i); g.after = x.after === true; delete g.perks; const dv = x.dive; if (!(obj(dv) && num(dv.n, -1) >= 0 && num(dv.floor, 0) >= 1)) delete g.dive; else g.dive = { n: Math.floor(num(dv.n, 1)), floor: clamp(Math.floor(num(dv.floor, 1)), 1, FLOORS), trial: clamp(Math.floor(num(dv.trial, 0)), 0, 10), gold: Math.max(0, num(dv.gold, 0)), fame: Math.max(0, num(dv.fame, 0)), xp: Math.max(0, num(dv.xp, 0)), lv: Math.max(0, Math.floor(num(dv.lv, 0))), prizes: (Array.isArray(dv.prizes) ? dv.prizes : []).filter((p): p is string => typeof p === 'string'), ...(dv.cut === true ? { cut: true } : {}), ...(Array.isArray(dv.doors) ? { doors: dv.doors.filter((q): q is DoorId => typeof q === 'string' && Object.hasOwn(DOORS, q)) } : {}) };
   const ms: Record<string, Member> = {}; for (const [id, m] of Object.entries(x.members)) { if (!PERSON[id] || !obj(m) || !Array.isArray(m.board) || !Array.isArray(m.arts) || !Array.isArray(m.arms)) continue; ms[id] = { id, hp: num(m.hp, 1), lp: num(m.lp, 1), board: Array.from({ length: 7 }, (_, i) => { const p = (m.board as unknown[])[i]; return obj(p) && typeof p.kind === 'string' && Object.hasOwn(KINDS, p.kind) ? { kind: p.kind as Panel['kind'], lv: clamp(num(p.lv, 1), 1, 5), ...(readMods([p.mod])[0] ? { mod: readMods([p.mod])[0]! } : {}) } : null; }), arts: (m.arts as unknown[]).filter((a): a is string => typeof a === 'string' && Object.hasOwn(ARTS, a)), arms: [0, 1].map((i) => { const w = (m.arms as unknown[])[i]; return typeof w === 'number' && g.weapons.some((q) => q.id === w) ? w : null; }) as Member['arms'], grown: num(m.grown, 0), used: obj(m.used) ? (m.used as Member['used']) : {}, know: readKinds(m.know, KNOW_MAX), prac: readKinds(m.prac, 9999), wear: [0, 1].map((i) => { const w = Array.isArray(m.wear) ? m.wear[i] : null; return typeof w === 'number' && g.wears.some((q) => q.id === w && WEAR[q.def]!.slot === i) ? w : null; }) as Member['wear'], gear: [], gifts: readGifts(m.gifts, readMods).slice(0, GIFT_MAX), boost: readGifts(m.boost, readMods) }; refit(g, ms[id]!); }
   if (!ms[g.hero]) { register({ made: before }); return null; } g.made = g.made.filter((m) => ms[m.id]); g.members = ms; g.party = (x.party as unknown[]).filter((id, i, a): id is string => typeof id === 'string' && !!ms[id] && a.indexOf(id) === i).slice(0, PARTY); if (!g.party.includes(g.hero)) g.party.unshift(g.hero); g.bag = Object.fromEntries(ITEM_IDS.map((i) => [i, Math.max(0, num(obj(x.bag) ? x.bag[i] : 0, 0))])) as Game['bag']; g.record = { ...base.record, ...(obj(x.record) ? x.record : {}) } as Game['record'];
-  if (!obj(x.trip) || !Array.isArray(x.trip.cells) || !Array.isArray(x.trip.tokens) || !obj(x.trip.tale)) g.trip = null; else mendTrip(g.trip!); if (!obj(x.reward) || !Array.isArray(x.reward.queue) || !obj(x.reward.offers)) g.reward = null; else { const r = g.reward!; r.re = num(r.re, 0); r.rank = num(r.rank, 1); if (r.mastery) { const ok = (v: unknown) => (Array.isArray(v) ? v : []).filter((q) => obj(q) && typeof q.who === 'string' && !!ms[q.who] && Object.hasOwn(KINDS, String(q.k))); r.mastery = { got: ok(r.mastery.got), near: ok(r.mastery.near) }; } r.keep = (Array.isArray(r.keep) ? r.keep : []).filter((k) => obj(k) && !!ms[k.who] && obj(k.gift)); } if (!Array.isArray(x.subs)) g.subs = base.subs; if (!Array.isArray(x.stock) || g.stock.length !== x.stock.length) g.stock = base.stock; if (!Array.isArray(x.done)) g.done = []; return g;
+  if (!obj(x.trip) || !Array.isArray(x.trip.cells) || !Array.isArray(x.trip.tokens) || !obj(x.trip.tale)) g.trip = null; else mendTrip(g.trip!); if (g.dive && !g.trip) { if (!g.dive.n) delete g.dive; else if (!g.dive.doors?.length) g.dive.doors = g.dive.floor < FLOORS ? dealDoors(g) : []; } if (!obj(x.reward) || !Array.isArray(x.reward.queue) || !obj(x.reward.offers)) g.reward = null; else { const r = g.reward!; r.re = num(r.re, 0); r.rank = num(r.rank, 1); if (r.mastery) { const ok = (v: unknown) => (Array.isArray(v) ? v : []).filter((q) => obj(q) && typeof q.who === 'string' && !!ms[q.who] && Object.hasOwn(KINDS, String(q.k))); r.mastery = { got: ok(r.mastery.got), near: ok(r.mastery.near) }; } if (r.thanks) { const l = (Array.isArray(r.thanks) ? (r.thanks as unknown[]) : []).flatMap((q): Thanks[] => { if (!obj(q)) return []; if (q.t === 'gear') { const w = readGear(q.w); return w ? [{ t: 'gear', w }] : []; } if (q.t === 'book') return typeof q.k === 'string' && Object.hasOwn(KINDS, q.k) ? [{ t: 'book', k: q.k as Kind }] : []; return q.t === 'goods' ? [{ t: 'goods', gold: Math.max(0, num(q.gold, 0)), salve: Math.max(0, num(q.salve, 0)), whet: Math.max(0, num(q.whet, 0)) }] : []; }); if (l.length) r.thanks = l; else delete r.thanks; } if (r.keepN !== undefined) r.keepN = clamp(Math.floor(num(r.keepN, 1)), 1, 9); r.keep = (Array.isArray(r.keep) ? r.keep : []).filter((k) => obj(k) && !!ms[k.who] && obj(k.gift)); } if (!Array.isArray(x.subs)) g.subs = base.subs; if (!Array.isArray(x.stock) || g.stock.length !== x.stock.length) g.stock = base.stock; if (!Array.isArray(x.done)) g.done = []; return g;
 }
 export const save = (g: Game) => { try { localStorage.setItem(KEY, JSON.stringify(g)); return true; } catch { return false; } };
 export function load(): Game | null { try { const t = localStorage.getItem(KEY); return t ? revive(JSON.parse(t)) : null; } catch { return null; } }

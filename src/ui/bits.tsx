@@ -71,3 +71,5 @@ export function useInset(top: RefObject<HTMLElement | null>, bottom: RefObject<H
   const f = useRef(tell); f.current = tell;
   useEffect(() => { const run = () => f.current(top.current?.offsetHeight ?? 0, bottom.current?.offsetHeight ?? 0); const o = new ResizeObserver(run); if (top.current) o.observe(top.current); if (bottom.current) o.observe(bottom.current); run(); return () => o.disconnect(); }, [top, bottom]);
 }
+/** 星と、その条件 */
+export const StarRow = ({ list }: { list: { on: boolean; text: string }[] }) => <ul className="star-row">{list.map((x) => <li key={x.text} className={x.on ? 'on' : ''}><b aria-label={x.on ? '達成' : '未達成'}>★</b><small>{x.text}</small></li>)}</ul>;

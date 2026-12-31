@@ -1,3 +1,4 @@
+import { ELITES } from '../saga/elites';
 import { useEffect, useRef, useState } from 'react';
 import type { Game, ItemId, Mat } from '../saga/types';
 import * as T from '../saga/trip';
@@ -83,9 +84,9 @@ export function Field({ onSettings, onHelp }: { onSettings: () => void; onHelp: 
   );
 }
 function Meet({ g, off }: { g: Game; off: boolean }) {
-  const t = g.trip!; const k = T.meeting(t)!; const d = T.meetDiff(g, k); const ahead = t.split; const names = [...new Set(k.foes)].map((f) => { const n = k.foes.filter((x) => x === f).length; return FOES[f]!.name + (n > 1 ? `×${n}` : ''); }).join('、'); const more = tricks(g); const part = !ahead && T.alive(g).length > 1; const [all, setAll] = useState(false); const show = all ? more : more.slice(0, part ? 3 : 4); const sneak = T.check(g, 'sneak', d, ''); const talk = T.check(g, 'talk', d, '');
+  const t = g.trip!; const k = T.meeting(t)!; const d = T.meetDiff(g, k); const ahead = t.split; const names = [...new Set(k.foes)].map((f) => { const n = k.foes.filter((x) => x === f).length; return FOES[f]!.name + (n > 1 ? `×${n}` : ''); }).join('、'); const more = tricks(g); const part = !ahead && T.alive(g).length > 1; const [all, setAll] = useState(false); const elite = k.elite ? ELITES[k.elite] : null; const show = all ? more : more.slice(0, part ? 3 : 4); const sneak = T.check(g, 'sneak', d, ''); const talk = T.check(g, 'talk', d, '');
   return (
-    <div className="meet"><header>{[...new Set(k.foes)].slice(0, 3).map((f) => <Face key={f} id={f} size={44} />)}<div><small>{k.boss ? '目的の相手' : '敵と出会った'}{k.weak ? '（弱っている）' : ''}</small><h2>{names}</h2></div></header>
+    <div className="meet"><header>{[...new Set(k.foes)].slice(0, 3).map((f) => <Face key={f} id={f} size={44} />)}<div><small>{k.boss ? '目的の相手' : elite ? '名うての敵と出会った' : '敵と出会った'}{k.weak ? '（弱っている）' : ''}</small><h2>{names}</h2>{elite && <small className="elite">{elite.name}の者が率いている：{elite.desc}。倒せば必ず良い品が手に入る</small>}</div></header>
       {ahead && <p className="ahead">ここにいるのは<b>{ahead.map(nameOf).join('と')}</b>だけ。ほかの者は、まだ追いついていない。</p>}{t.away && <p className="ahead"><b>{t.away.who.map(nameOf).join('と')}</b>は別働隊に出ていて、戦えない。</p>}
       {!k.boss && <Tip id="meet">戦わずに済ませることもできます。しくじると、そのまま戦いになります。</Tip>}
       <div className="deeds"><button className="deed fight" disabled={off} onClick={() => void P.fight()}><span><b>戦う</b><small>{k.boss ? '準備はいいですか' : `手ごわさ ${Math.max(...k.foes.map((f) => FOES[f]!.rank))}`}</small></span></button>

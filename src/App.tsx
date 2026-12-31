@@ -1,6 +1,7 @@
 import { Lesson } from './ui/Learn';
 import { useState } from 'react';
 import { useUI } from './play/store';
+import { salvageRate } from './saga/dive';
 import { canRetry, retry } from './play/battle';
 import { goHome, restart } from './play/field';
 import { sfx } from './audio/sfx';
@@ -16,6 +17,8 @@ import { Found } from './ui/Gear';
 import { Talk } from './ui/Talk';
 import { Help } from './ui/Help';
 import { Settings } from './ui/Settings';
+import { Dive } from './ui/Dive';
+import { Fin } from './ui/Fin';
 import { Sheet } from './ui/bits';
 
 export function App() {
@@ -25,17 +28,18 @@ export function App() {
     <div className="stage-bg"><div className="phone">
       {s === 'title' && <Title onSettings={settings} onHelp={() => help()} />}
       {s === 'pick' && <Pick />}
-      {st.game && s === 'town' && <Town onSettings={settings} onHelp={() => help()} />}
+      {st.game && s === 'town' && !st.fin && <Town onSettings={settings} onHelp={() => help()} />}
       {st.game?.trip && s === 'field' && <Field key={st.game.trip.tale.id} onSettings={settings} onHelp={() => help(2)} />}
       {st.battle && s === 'battle' && <Battle key={st.battle.id} onHelp={() => help(4)} />}
-      {st.game && s === 'growth' && <Growth />}
+      {st.game?.dive && s === 'dive' && <Dive key={st.game.dive.floor} />}
+      {st.game && s === 'growth' && !st.fin && <Growth />}{st.fin && !st.talk && !st.lesson && !st.loot.length && <Fin />}
       {st.game && s === 'ending' && <Ending />}
       {st.event && <EventCard />}{st.propose && <Propose />}{st.river && s === 'field' && <River key={`${st.river.cell}${st.river.way}`} />}{st.squad && s === 'field' && <Squad key={`${st.squad.job}`} />}{st.brace && <Brace key={st.brace.trap.type} />}
       {s === 'field' && st.game?.trip?.draft && !st.event && !st.loot.length && !st.lesson && !st.over && !st.talk && !st.reel && <Draft key={`${st.game.trip.lv}`} />}{st.lesson && !st.loot.length && !st.talk && !st.reel && !st.event && <Lesson key={st.lesson} />}{st.loot.length > 0 && !st.talk && !st.reel && !st.event && <Found key={st.loot[0]!.id} />}
       {st.reel && <Reel key={st.reel.key} ask={st.reel} />}
       {st.talk && <Talk key={st.talk.lines[0]![1]} lines={st.talk.lines} title={st.talk.title} />}
-      {st.over && <Sheet title={st.over === 'lose' ? (st.game?.trip?.split ? '分かれた隊が倒れた' : '主人公が倒れた') : '期限が尽きた'} cls="over"><p>{st.over === 'lose' ? '物語はここで途切れます。もう一度、立ち上がりますか。' : '日が落ち、引き返すしかなくなりました。拾った物とお金は残りますが、成長はできません。'}</p>
-        {st.over === 'lose' ? <>{canRetry() && <button className="btn main" onClick={() => { sfx('confirm'); retry(); }}><b>この戦いをやり直す</b><small>出会ったところから</small></button>}<button className="btn" onClick={() => { sfx('confirm'); restart(); }}><b>旅立つ前にもどる</b><small>寄り道をして強くなる</small></button></> : <button className="btn main" onClick={() => { sfx('confirm'); goHome(); }}><b>町へもどる</b></button>}</Sheet>}
+      {st.over && <Sheet title={st.over === 'lose' ? (st.game?.trip?.split ? '分かれた隊が倒れた' : '主人公が倒れた') : '期限が尽きた'} cls="over"><p>{st.over === 'lose' ? '物語はここで途切れます。もう一度、立ち上がりますか。' : '日が落ち、引き返すしかなくなりました。拾った物とお金は残りますが、成長はできません。'}{st.game?.dive && st.over === 'time' ? '預けていた分け前は、一部だけ持ち帰れます。' : ''}</p>
+        {st.over === 'lose' ? <>{canRetry() && <button className="btn main" onClick={() => { sfx('confirm'); retry(); }}><b>この戦いをやり直す</b><small>{st.game?.dive ? '続けて下りる倍率は、1倍にもどる' : '出会ったところから'}</small></button>}{st.game?.dive ? <button className="btn" onClick={() => { sfx('confirm'); goHome(); }}><b>地上へ運ばれる</b><small>分け前の{Math.round(salvageRate(st.game) * 100)}%を持ち帰る</small></button> : <button className="btn" onClick={() => { sfx('confirm'); restart(); }}><b>旅立つ前にもどる</b><small>寄り道をして強くなる</small></button>}</> : <button className="btn main" onClick={() => { sfx('confirm'); goHome(); }}><b>町へもどる</b></button>}</Sheet>}
       {panel === 'help' && <Help first={page} onClose={() => setPanel(null)} />}{panel === 'settings' && <Settings onClose={() => setPanel(null)} />}
       <div className="toast-wrap" role="status" aria-live="polite">{st.toast && <div className="toast" key={st.toast.id}>{st.toast.text}</div>}</div>
     </div></div>

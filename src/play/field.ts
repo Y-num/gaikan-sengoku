@@ -16,17 +16,23 @@ import { interpret, ruleLocal, type Ruling } from '../gm/gm';
 import { BEAST, CELL } from '../saga/cells';
 import { SEQUELS } from '../saga/happenings';
 import { sfx } from '../audio/sfx';
-import { act, askBrace, askReel, bump, keep, markWon, open, say, screenOf, set, sleep, talk, toast, ui, views } from './store';
+import { act, askBrace, askReel, bump, keep, markWon, open, say, screenOf, set, sleep, talk, toast, ui, views, type Fin } from './store';
 import { beginBattle } from './battle';
+import { empower, honors, jot, tally } from './fame';
+import { count, earn, keepRelic, peak } from '../saga/meta';
+import { conquer, starCount, surface, taleStars, winners } from '../saga/game';
+import { descend } from '../saga/dive';
+import { isLord } from '../saga/depths';
+import type { DoorId } from '../saga/types';
 
 const G = () => ui.game!; const trip = () => ui.game!.trip!;
 export const refresh = () => { const g = ui.game; if (g?.trip) views.board?.sync(g.trip, g.trip.split?.[0] ?? g.hero); bump(); };
 /** 手に入れた品を、画面で見せる */
-const reveal = () => { const got = T.found.splice(0); if (got.length) { sfx('capture'); set({ loot: [...ui.loot, ...got] }); } const book = taught.splice(0)[0]; if (book) { sfx('scheme'); set({ lesson: book }); } const hint = grasped.splice(0); if (hint.length) toast([ui.toast?.text, ...hint].filter(Boolean).join('\n')); };
+const reveal = () => { const got = T.found.splice(0); if (got.length) { tally('legend', got.filter((w) => w.rar === 4).length); sfx('capture'); set({ loot: [...ui.loot, ...got] }); } const book = taught.splice(0)[0]; if (book) { sfx('scheme'); set({ lesson: book }); } const hint = grasped.splice(0); if (hint.length) toast([ui.toast?.text, ...hint].filter(Boolean).join('\n')); };
 export const closeLoot = () => set({ loot: ui.loot.slice(1) });
 
 async function roll(c: T.Check): Promise<Grade> {
-  const r = await askReel({ mode: 'field', eyes: c.eyes, title: c.title, who: c.who, kind: c.kind, rate: c.rate }); const g = gradeOf(r.eye);
+  const r = await askReel({ mode: 'field', eyes: c.eyes, title: c.title, who: c.who, kind: c.kind, rate: c.rate }); const g = gradeOf(r.eye); if (g === 'great') tally('great');
   sfx(g === 'great' ? 'critical' : g === 'good' ? 'success' : g === 'miss' ? 'fail' : 'fumble'); if (g === 'bomb') views.board?.shake(0.5); if (g === 'great') views.board?.burst(['#ffe08a', '#fff6d0', '#c9a45c']); return g;
 }
 /** ターンを進めて、敵のコマを動かす */
@@ -34,7 +40,7 @@ async function pass(n = 1) { const t = trip(); if (t.meet !== null || n <= 0) re
 
 /** いま立っている所で起きることを確かめる */
 export async function look() {
-  const g = G(); const t = g.trip; if (!t) return; refresh(); reveal(); keep();
+  const g = G(); const t = g.trip; if (!t) return; refresh(); reveal(); keep(); honors();
   if (t.meet !== null) { const k = T.meeting(t)!; sfx('scheme'); if (k.boss && t.tale.goal.lines && !g.told[`goal:${t.tale.id}`]) { await talk(t.tale.goal.lines); g.told[`goal:${t.tale.id}`] = true; keep(); } bump(); return; }
   // 経験がたまったら、天賦を選ぶまで先へ進まない
   if (!t.draft && ripe(t)) { openDraft(g); keep(); sfx('scheme'); } if (t.draft) { bump(); return; }
@@ -68,7 +74,7 @@ async function tread(id: number, note: T.Note | null = null) {
   do {
     s = T.step(g, to); refresh(); await views.board?.hop(to); refresh(); await views.board?.flip(s.flips.length);
     if (s.notes.length) { words.push(...s.notes); const bad = s.notes.some((n) => n.tone === 'bad'); say({ text: words.map((n) => n.text).join('\n'), tone: bad ? 'bad' : s.notes[0]!.tone }); const kind = trip().cells[to]!.kind; const col = FLASH[kind]; if (col) views.board?.burst(col); if (bad) views.board?.shake(0.2); sfx(s.warped ? 'scheme' : bad ? 'crit' : 'success'); }
-    if (s.trap) { views.board?.shake(0.3); sfx('crit'); const base = H.guardsFor(g, s.trap); const x = base.length > 1 ? await askBrace(s.trap) : base[0]!; const r = await roll({ ...x.check, title: `${H.trapTitle(s.trap)}だ！ ${x.d.name}` }); say(H.brace(g, s.trap, x.d, r, x.check.who, x.check.kind)); refresh(); break; }
+    if (s.trap) { views.board?.shake(0.3); sfx('crit'); const base = H.guardsFor(g, s.trap); const x = base.length > 1 ? await askBrace(s.trap) : base[0]!; const r = await roll({ ...x.check, title: `${H.trapTitle(s.trap)}だ！ ${x.d.name}` }); if (r === 'good' || r === 'great') tally('guard'); say(H.brace(g, s.trap, x.d, r, x.check.who, x.check.kind)); refresh(); break; }
     to = s.met || s.warped ? null : s.slide; if (to !== null) { slid = true; words.push({ text: '氷ですべった。', tone: 'info' }); say(words[words.length - 1]!); sfx('slip'); }
   } while (to !== null);
   return { ...s, slid };
@@ -86,6 +92,7 @@ export const closeRiver = () => { sfx('cancel'); set({ river: null }); };
 export const crossBy = (id: number, way: R.WayRef, team?: string[]) => act(async () => {
   const g = G(); const t = trip(); const c = t.cells[id]!; const ck = R.lock(g, way, team) ? null : R.wayCheck(g, c, way, team); if (!ck) return; set({ river: null, note: null }); const r = R.cross(g, c, way, await roll(ck), ck, team); say(r); refresh();
   if (!r.over) { await pass(r.turns); await look(); return; }
+  tally('cross');
   views.board?.burst(c.block!.type === 'water' ? ['#a9d6e8', '#ffffff', '#5b98d8'] : ['#e8cd8f', '#fff6d0', '#8a7660'], id); await sleep(420); if (r.ambush) { t.split = [...team!]; refresh(); } const s = await tread(id, r); if (r.ambush) { T.ambush(t, team!); sfx('crit'); refresh(); say(r); await sleep(900); } else if (!s.met) await pass(r.turns); await look();
 });
 const walk = (path: number[]) => act(async () => {
@@ -101,8 +108,9 @@ const spend = (fn: () => Promise<number | void>) => act(async () => { set({ note
 export const doRest = () => spend(async () => { say(T.rest(G())); sfx('heal'); views.board?.burst(['#e6ffd8', '#8fdc8a']); });
 export const doScout = () => spend(async () => { const c = T.scoutCheck(G()); const n = T.scout(G(), await roll(c), c.who); say(n); refresh(); await views.board?.flip(n.flips.length); });
 export const doAid = () => spend(async () => { const c = T.aidCheck(G()); say(T.aid(G(), await roll(c), c)); });
-export const doChest = (how: T.ChestHow) => spend(async () => { const g = G(); if (how === 'open') { say(T.chest(g, 'open', 'good', g.hero)); sfx('capture'); return; } const c = T.chestCheck(g, how); say(T.chest(g, how, await roll(c), c.who)); });
-export const doChestHand = (h: H.Hand & { id: H.ChestHand }) => spend(async () => { say(H.chestBy(G(), h.id, await roll(h.check), h.check)); });
+const opened = () => { if (T.here(trip()).chest?.open) tally('chest'); };
+export const doChest = (how: T.ChestHow) => spend(async () => { const g = G(); if (how === 'open') { say(T.chest(g, 'open', 'good', g.hero)); opened(); sfx('capture'); return; } const c = T.chestCheck(g, how); say(T.chest(g, how, await roll(c), c.who)); opened(); });
+export const doChestHand = (h: H.Hand & { id: H.ChestHand }) => spend(async () => { say(H.chestBy(G(), h.id, await roll(h.check), h.check)); opened(); });
 /** とっさに書いた手で、罠に挑む */
 export const braceBy = (text: string) => { const b = ui.brace; const s = text.trim(); if (!b || !s) return; const x = H.guardOf(G(), b.trap, s, saidKind(s) ?? ruleLocal(G(), s, null).choice.kind); if (typeof x === 'string') { sfx('cancel'); toast(x); return; } sfx('confirm'); b.end(x); };
 
@@ -110,7 +118,7 @@ export const braceBy = (text: string) => { const b = ui.brace; const s = text.tr
 export const openSquad = (job: JobId | null = null, team: string[] = []) => { sfx('page'); set({ squad: { job, team }, note: null }); };
 export const closeSquad = () => { sfx('cancel'); set({ squad: null }); };
 export const sendSquad = (job: JobId, team: string[]) => act(async () => {
-  const g = G(); const t = trip(); if (Q.jobLock(g, job, team)) return; const ck = Q.jobCheck(g, job, team); set({ squad: null, note: null }); const grade = await roll(ck);
+  const g = G(); const t = trip(); if (Q.jobLock(g, job, team)) return; const ck = Q.jobCheck(g, job, team); set({ squad: null, note: null }); const grade = await roll(ck); tally('part');
   if (job !== 'pincer' && job !== 'decoy') { say(Q.send(g, job, team, grade, ck)); refresh(); await pass(); await look(); return; }
   const r = Q.strike(g, job, team, grade, ck); say(r); T.log(t, r.text.split('\n')[0]!); refresh(); if (r.gone) { await pass(); await look(); return; } keep(); await sleep(1400); beginBattle();
 });
@@ -179,9 +187,16 @@ export const tryIt = () => act(async () => { const p = ui.propose; if (!p) retur
 
 /* ───── 終わり方 ───── */
 async function win() {
-  const g = G(); const t = trip(); const hero = heroOf(g); sfx('victory'); views.board?.burst(['#ffe08a', '#c9a45c', '#ffffff']); await talk(t.tale.close, t.tale.title); reveal(); const r = finish(g); if (r.prize) { sfx('capture'); await talk([[null, `主の宝の中に、名のある武器があった。「${r.prize}」を手に入れた。`]], t.tale.title); } if (r.last) markWon(hero.id); keep(); set({ screen: 'growth', note: null, joined: r.joined });
+  const g = G(); const t = trip(); const tale = t.tale; const hero = heroOf(g); sfx('victory'); views.board?.burst(['#ffe08a', '#c9a45c', '#ffffff']); await talk(tale.close, tale.title); reveal();
+  // 百層では、帰るか下りるかを選ぶ踊り場へ
+  if (tale.floor) { const prize = conquer(g); const n = tale.floor; const lv = tale.trial ?? 0; jot((m) => { count(m, 'tales'); count(m, 'floors'); peak(m, 'deep', n); peak(m, 'dive', g.dive!.n); if (isLord(n)) { peak(m, 'trial', lv); if (lv >= m.trial && m.trial < 10) { m.trial = lv + 1; toast(`試練${lv + 1}段がひらいた`); } } }); if (prize) { sfx('capture'); await talk([[null, `主の宝の中に、名のある武器があった。「${prize}」を手に入れた。`]], tale.title); } keep(); honors(); set({ screen: 'dive', note: null }); return; }
+  const s = taleStars(g); const told = !!(tale.main || tale.echo); const r = finish(g); if (r.last) markWon(hero.id); let fame = told ? 1 : 1 + Math.floor(tale.rank / 2); let relic: Fin['relic']; jot((m) => { count(m, 'tales'); count(m, 'skills', g.reward?.mastery?.got.length ?? 0); peak(m, 'ends', winners().length); earn(m, fame); const k = told ? keepRelic(m, tale.id, starCount(s)) : null; if (k) { fame += k.fame; relic = { id: tale.id, stars: m.relics[tale.id]!, fresh: k.fresh, up: k.up }; } });
+  const got = honors(true); empower(); keep(); set({ screen: 'growth', note: null, joined: r.joined, fin: { title: '冒険を果たした', sub: tale.title, stars: told ? [{ on: s.done, text: '目的を果たす' }, { on: s.early, text: '期限を3割残す' }, { on: s.whole, text: 'だれも倒れない' }] : undefined, rows: [['お礼', `${tale.gold}`], ['名声', `+${fame}`]], relic, honors: got } });
 }
+/* ───── 連続踏破 ───── */
+export const descendBy = (door: DoorId) => act(() => { const g = G(); T.found.length = taught.length = grasped.length = 0; for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; if (!descend(g, door)) return; keep(); sfx('gong'); set({ screen: 'field', note: null }); });
+export const goUp = () => act(() => { const g = G(); const c = g.dive!; const at = c.floor; const r = surface(g); jot((m) => { earn(m, r.fame); count(m, 'skills', g.reward?.mastery?.got.length ?? 0); }); const got = honors(true); keep(); sfx('victory'); set({ screen: 'growth', note: null, fin: { title: '地上へ帰った', sub: `第${at}層まで、つづけて${r.n}層`, rows: [['お金', `+${r.gold}`], ['名声', `+${r.fame}`]], honors: got } }); });
 /** 成長をすべて選び終えたら、町か結びへ */
 export const afterGrowth = () => act(async () => { const j = ui.joined; const g = G(); set({ joined: [], screen: screenOf(g) }); if (j.length) await talk(j.map((id) => [id, PERSON[id]!.say.join] as const), '仲間が加わった'); });
-export const goHome = () => { const g = G(); retreat(g); keep(); open(g); };
+export const goHome = () => { const g = G(); const r = retreat(g); if (r) jot((m) => earn(m, r.fame)); keep(); open(g); if (r) set({ fin: { title: '引き返した', sub: '分け前の一部だけを持ち帰った', rows: [['お金', `+${r.gold}`], ['名声', `+${r.fame}`]], honors: honors(true) } }); };
 export const restart = () => { const g = rewind(G()); keep(); open(g); keep(); };

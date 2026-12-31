@@ -7,10 +7,11 @@ import { stage } from '../three/stage';
 import { Diorama } from '../three/diorama';
 import { open, set, start, ui, useUI } from '../play/store';
 import { sfx } from '../audio/sfx';
+import { Hall } from './Hall';
 import { Face, Sheet } from './bits';
 
 export function Title({ onSettings, onHelp }: { onSettings: () => void; onHelp: () => void }) {
-  const { saved } = useUI(); const box = useRef<HTMLDivElement>(null); const [flat, setFlat] = useState(false);
+  const { saved } = useUI(); const box = useRef<HTMLDivElement>(null); const [flat, setFlat] = useState(false); const [hall, setHall] = useState(false); const { meta } = useUI();
   useEffect(() => { const v = new Diorama({ cards: true, up: 0.4, spread: 2.1 }); v.inset(0.33, 0.27); v.show('fort', [{ id: 'noa', x: 0, z: 0.95, turn: 0.12, size: 0.94 }, { id: 'tsubame', x: -1.25, z: 0.35, turn: 0.42 }, { id: 'melchi', x: 1.25, z: 0.35, turn: -0.34 }], { site: true }); stage.show(box.current!, v); setFlat(stage.broken); return () => stage.hide(v); }, []);
   const h = saved ? heroOf(saved) : null; const t = saved ? h!.tales[saved.chapter] ?? null : null; const over = !!saved?.ended && !saved.after; const what = !saved ? '' : over ? h!.title : t ? `第${saved.chapter + 1}話「${t.title}」` : '旅のつづき';
   return (
@@ -20,8 +21,9 @@ export function Title({ onSettings, onHelp }: { onSettings: () => void; onHelp: 
         {flat && <p className="note bad">この端末では3Dの絵を表示できません。ブラウザの設定でWebGL（ハードウェアの描画）を有効にしてください。</p>}
         {saved && <button className={`btn ${over ? '' : 'main'}`} onClick={() => { sfx('confirm'); open(saved); }}><b>{over ? '結びから続ける' : 'つづきから'}</b><small>{PERSON[saved.hero]!.name}　{what}{saved.deep > 0 ? `　迷宮${saved.deep}層` : ''}</small></button>}
         <button className={`btn ${saved && !over ? '' : 'main'}`} onClick={() => { sfx('confirm'); set({ screen: 'pick' }); }}><b>はじめから</b></button>
-        <div className="row"><button className="btn ghost" onClick={onHelp}>あそびかた</button><button className="btn ghost" onClick={onSettings}>設定</button></div>
+        <div className="row">{meta.total > 0 && <button className="btn ghost" onClick={() => { sfx('page'); setHall(true); }}>記録</button>}<button className="btn ghost" onClick={onHelp}>あそびかた</button><button className="btn ghost" onClick={onSettings}>設定</button></div>
       </div>
+      {hall && <Sheet title="記録" onClose={() => setHall(false)}><Hall /></Sheet>}
     </div>
   );
 }
@@ -39,7 +41,7 @@ export function Pick() {
         <small className="level">{h.level}</small><h1>{h.title}</h1><p className="pick-name">{p.epithet} {p.name}　全5話</p><p>{h.intro}</p>
         <button className="btn main" onClick={() => { if (ui.saved && (!ui.saved.ended || ui.saved.after || ui.saved.deep > 0 || ui.saved.made.length > 0)) { sfx('tap'); setAsk(true); } else go(); }}><b>この物語をはじめる</b></button>
       </div>
-      {ask && <Sheet title="いまの記録があります" onClose={() => setAsk(false)}><p>{PERSON[ui.saved!.hero]!.name}の物語（第{Math.min(5, ui.saved!.chapter + 1)}話まで{ui.saved!.deep > 0 ? `、迷宮${ui.saved!.deep}層` : ''}{ui.saved!.made.length > 0 ? `、つくった仲間${ui.saved!.made.length}人` : ''}）は消えて、新しい物語が始まります。</p><div className="row"><button className="btn" onClick={() => setAsk(false)}>やめておく</button><button className="btn danger" onClick={go}>消してはじめる</button></div></Sheet>}
+      {ask && <Sheet title="いまの記録があります" onClose={() => setAsk(false)}><p>{PERSON[ui.saved!.hero]!.name}の物語（第{Math.min(5, ui.saved!.chapter + 1)}話まで{ui.saved!.deep > 0 ? `、迷宮${ui.saved!.deep}層` : ''}{ui.saved!.made.length > 0 ? `、つくった仲間${ui.saved!.made.length}人` : ''}）は消えて、新しい物語が始まります。名声、実績、碑、形見、図鑑は残ります。</p><div className="row"><button className="btn" onClick={() => setAsk(false)}>やめておく</button><button className="btn danger" onClick={go}>消してはじめる</button></div></Sheet>}
     </div>
   );
 }

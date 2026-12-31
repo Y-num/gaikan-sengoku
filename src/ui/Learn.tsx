@@ -6,6 +6,7 @@ import { sheetOf } from '../saga/grow';
 import { GROUP, KINDS } from '../saga/kinds';
 import { nameOf } from '../saga/people';
 import { bump, keep, set, toast, useUI } from '../play/store';
+import { tally } from '../play/fame';
 import { sfx } from '../audio/sfx';
 import { Bar, Face, Mark, Sheet } from './bits';
 
@@ -13,7 +14,7 @@ import { Bar, Face, Mark, Sheet } from './bits';
 const after = (g: Game, id: string, k: Kind) => { const m = g.members[id]!; return [sheetOf(m).skills[k] ?? 0, sheetOf({ ...m, know: { ...m.know, [k]: Math.min(KNOW_MAX, knows(m, k) + 1) } }).skills[k] ?? 0] as const; };
 export function Lesson() {
   const g = useUI().game!; const k = useUI().lesson!; const best = bestPupil(g, k).id; const list = g.trip ? g.party : [...g.party, ...Object.keys(g.members).filter((id) => !g.party.includes(id))]; const close = () => { sfx('cancel'); set({ lesson: null }); };
-  const take = (id: string) => { if (!readBook(g, k, id)) { sfx('cancel'); toast('もうきわめています'); return; } sfx('panel'); keep(); set({ lesson: null }); toast(`${nameOf(id)}は「${KINDS[k].name}」を身につけた`); };
+  const take = (id: string) => { if (!readBook(g, k, id)) { sfx('cancel'); toast('もうきわめています'); return; } sfx('panel'); tally('skills'); keep(); set({ lesson: null }); toast(`${nameOf(id)}は「${KINDS[k].name}」を身につけた`); };
   return <Sheet title={<><small>秘伝</small>{KINDS[k].name}</>} onClose={close}><div className="lesson-top"><Mark k={k} size={44} /><p>{KINDS[k].desc}<small>身につけた技能は、札を替えても残ります。</small></p></div><h3>だれが身につけますか</h3>
     {list.map((id) => { const [a, b] = after(g, id, k); const full = knows(g.members[id]!, k) >= KNOW_MAX; return <button key={id} className="row" disabled={full} onClick={() => take(id)}><Face id={id} size={38} /><span><b>{nameOf(id)}</b><small>{full ? 'もうきわめている' : id === best ? 'おすすめ' : a ? '心得がある' : 'まだ心得がない'}</small></span><em>{full ? a : b > a ? `${a} → ${b}` : `${a}（いまは変わらない）`}</em></button>; })}
     <button className="btn" onClick={close}>あとで決める</button></Sheet>;

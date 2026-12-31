@@ -109,8 +109,8 @@ export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35
 export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '会心の出来' : w.q >= 1.03 ? '良い出来' : w.q >= 0.95 ? 'ふつうの出来' : '粗い出来');
 
 /** 身につけている物の効果を、本人の控えに写す */
-export function refit(x: Pick<Game, 'weapons' | 'wears'>, m: Member) {
-  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...w.mods.filter((k) => !MOD[k.id]!.local)); } m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
+export function refit(x: Pick<Game, 'weapons' | 'wears'> & { perks?: Mod[] }, m: Member) {
+  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...w.mods.filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
 }
 /** 不調を与える効果 */
 export const AIL_MODS: [string, Ail, number][] = [['a:poison', 'poison', 3], ['a:soft', 'soft', 2], ['a:stun', 'stun', 1]];

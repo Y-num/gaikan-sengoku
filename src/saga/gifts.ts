@@ -21,7 +21,7 @@ const parse = (s: string, hard: number): Mod[] => s.split(' ').filter(Boolean).m
 /** 身に刻める天賦の数 */
 export const GIFT_MAX = 3;
 /** つぎの天賦までに要る経験 */
-export const needXp = (t: Trip) => 11 + t.lv * 7;
+export const needXp = (t: Pick<Trip, 'lv'>) => 11 + t.lv * 7;
 export const bestMod = (x: Game, id: string) => Math.max(0, ...x.party.map((p) => x.members[p]!).filter((m) => m.lp > 0).map((m) => sheetOf(m).mod[id] ?? 0));
 export function gain(x: Game, n: number) { const t = x.trip; if (t) t.xp += n * (1 + bestMod(x, 'learn') / 100); }
 export const ripe = (t: Trip) => !t.draft && t.xp >= needXp(t);
@@ -30,8 +30,9 @@ const names = (x: Game) => x.party.map((id) => x.members[id]!).filter((m) => m.l
 /** 隊の誰も持っていない技能 */
 const lacking = (x: Game) => CRAFTS.filter((k) => !names(x).some((m) => sheetOf(m).skills[k]));
 function deal(x: Game): Draft['cards'] {
+  const cards = 3 + Math.min(1, bestMod(x, 'p:card'));
   const hard = hardOf(x.trip!.tale); const luck = bestMod(x, 'luck'); const crew = names(x); const out: Draft['cards'] = []; const lv = x.trip!.lv;
-  for (let guard = 0; out.length < 3 && guard < 60; guard++) {
+  for (let guard = 0; out.length < cards && guard < 60; guard++) {
     const w = [44, 34, 13 + hard * 0.9 + lv * 1.5, 3 + hard * 0.5 + lv * 0.7, 0.6 + hard * 0.12 + lv * 0.25].map((n, i) => (i >= 2 ? n * (1 + luck / 40) : n)); let r = rnd() * w.reduce((s, n) => s + n, 0); const rar = Math.max(0, w.findIndex((n) => (r -= n) <= 0)); const def = pick(GIFTS.filter((q) => q.rar === rar)); if (out.some((c) => c.gift.id === def.id)) continue;
     if (def.all) { out.push({ who: null, gift: { id: def.id, name: def.name, rar, mods: parse(def.mods, hard) } }); continue; }
     const able = crew.filter((m) => !def.fit || def.fit(m, sheetOf(m).skills)); if (!able.length) continue; const free = able.filter((m) => !out.some((c) => c.who === m.id)); const m = pick(free.length ? free : able); let mods = parse(def.mods, hard); let name = def.name;
@@ -40,14 +41,14 @@ function deal(x: Game): Draft['cards'] {
   }
   return out;
 }
-export function openDraft(x: Game) { const t = x.trip!; t.xp -= needXp(t); t.lv += 1; t.draft = { cards: deal(x), again: 1 }; }
+export function openDraft(x: Game) { const t = x.trip!; t.xp -= needXp(t); t.lv += 1; t.draft = { cards: deal(x), again: 1 + bestMod(x, 'p:again') }; }
 /** 引き直す。1回だけ */
 export function redeal(x: Game): boolean { const d = x.trip!.draft; if (!d || d.again <= 0) return false; d.again -= 1; d.cards = deal(x); return true; }
 /** 得た天賦を身につける。最大HPが伸びた分は、いまのHPにも足す */
 export function bestow(m: Member, list: 'boost' | 'gifts', gift: Gift) { const was = sheetOf(m).max; m[list].push(gift); const now = sheetOf(m).max; m.hp = clamp(m.hp + Math.max(0, now - was), 0, now); }
 export function takeCard(x: Game, i: number) { const t = x.trip!; const c = t.draft?.cards[i]; if (!c) return; for (const id of c.who ? [c.who] : x.party) { const m = x.members[id]!; bestow(m, 'boost', { ...c.gift, mods: c.gift.mods.map((q) => ({ ...q })) }); } t.draft = null; }
 /** 冒険のあとに1つだけ刻む。いっぱいなら、いちばん古いものと入れかわる */
-export function keepGift(x: Game, i: number | null) { const r = x.reward; if (!r) return; const c = i === null ? undefined : r.keep[i]; if (c) { const m = x.members[c.who]; if (m) { if (m.gifts.length >= GIFT_MAX) m.gifts.shift(); bestow(m, 'gifts', c.gift); m.hp = sheetOf(m).max; } } r.keep = []; if (!r.queue.length) x.reward = null; }
+export function keepGift(x: Game, i: number | null) { const r = x.reward; if (!r) return; const c = i === null ? undefined : r.keep[i]; if (c) { const m = x.members[c.who]; if (m) { if (m.gifts.length >= GIFT_MAX) m.gifts.shift(); bestow(m, 'gifts', c.gift); m.hp = sheetOf(m).max; } r.keep = r.keep.filter((k) => k !== c); r.keepN = (r.keepN ?? 1) - 1; } if (!c || r.keepN! <= 0) r.keep = []; if (r.keep.length) return; if (!r.queue.length) x.reward = null; }
 /** 天賦の値打ち。自動プレイと、おすすめのめやす */
 export function giftWorth(x: Game, c: { who: string | null; gift: Gift }): number { const n = c.who ? 1 : x.party.length * 0.8; const hpp = c.gift.mods.find((m) => m.id === 'hpp')?.n ?? 0; return (modWorth(c.gift.mods) + hpp * 0.1) * n; }
 /** セーブから読んだ天賦を確かめる */

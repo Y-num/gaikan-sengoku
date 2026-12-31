@@ -1,0 +1,42 @@
+/** 連続踏破。層を果たすたびに、地上へ帰るか、天賦を残したまま下りるかを選ぶ。続けるほど分け前は増えるが、倒れると半分になる */
+import type { DoorId, Game, Tale } from './types';
+import { FLOORS, floorTale, isLord } from './depths';
+import { MATS } from './goods';
+import { TWIST } from './cells';
+import { makeTrip } from './board';
+import { bestMod, needXp } from './gifts';
+import { sheetOf } from './grow';
+import { clamp, shuffle } from './rng';
+
+/** 何層目かで決まる、分け前の倍率。戦いをやり直すと1倍にもどる */
+export const PACE = 0.25; export const paceOf = (n: number, cut = false) => (cut ? 1 : 1 + PACE * Math.min(12, Math.max(0, n - 1)));
+/** 続けた層ごとに、敵が強くなる割合 */
+export const chaseOf = (n: number) => 0.06 * n + 0.008 * n * n;
+export const TRIAL_MAX = 10;
+/** 層の名声。はじめての層と主は多く、試練の段で増える */
+export const fameOf = (floor: number, fresh: boolean, trial = 0) => Math.max(1, Math.round(((isLord(floor) ? 8 : 2) + floor / 12) * (fresh ? 1 : 0.5) * (1 + trial * 0.4)));
+
+export interface Door { id: DoorId; name: string; desc: string; mark: string; /** 次の層の盤を変える */ bend?: (t: Tale) => void; /** 下りる前に働く */ act?: (g: Game) => void }
+const team = (g: Game) => g.party.map((id) => g.members[id]!);
+const twist = (t: Tale, id: 'hoard' | 'market' | 'fog' | 'calm') => { if (t.floor && !isLord(t.floor)) t.title = `第${t.floor}層　${TWIST[id].name}`; t.twist = id; };
+export const DOORS: Record<DoorId, Door> = {
+  rest: { id: 'rest', name: '泉の扉', mark: '泉', desc: '全員のHPが満ち、LPが2もどる', act: (g) => { for (const m of team(g)) { const s = sheetOf(m); m.hp = s.max; m.lp = Math.min(s.maxLp, m.lp + 2); } } },
+  gift: { id: 'gift', name: '天賦の扉', mark: '賦', desc: '下りてすぐ、天賦を1つ選べる', act: (g) => { const c = g.dive!; c.xp = Math.max(c.xp, needXp({ lv: c.lv })); } },
+  hoard: { id: 'hoard', name: '宝の扉', mark: '宝', desc: '次の層に宝箱が増える。罠も増える', bend: (t) => twist(t, 'hoard') },
+  fierce: { id: 'fierce', name: '名うての扉', mark: '猛', desc: '名うての敵が多く出る。その層の名声が2倍', bend: (t) => { t.fierce = true; } },
+  smith: { id: 'smith', name: '鍛冶の扉', mark: '鍛', desc: '武器がすべて直る', act: (g) => { for (const w of g.weapons) w.dur = w.top; } },
+  short: { id: 'short', name: '近道の扉', mark: '近', desc: '次の層が短くなる', bend: (t) => { t.size = Math.max(4, t.size - 2); } },
+  supply: { id: 'supply', name: '蔵の扉', mark: '蔵', desc: '傷薬2つと、素材をひととおりもらう', act: (g) => { g.bag.salve += 2; for (const m of MATS) g.bag[m] += 1; } },
+  dark: { id: 'dark', name: '暗がりの扉', mark: '闇', desc: '先が見えにくい。その層のお金が3倍', bend: (t) => { twist(t, 'fog'); t.gold *= 3; } },
+  calm: { id: 'calm', name: '静かな扉', mark: '静', desc: '次の層の敵が減る', bend: (t) => twist(t, 'calm') },
+};
+export const DOOR_IDS = Object.keys(DOORS) as DoorId[];
+/** 次の層の扉を3つ選ぶ。傷ついているときは、泉がかならず混じる */
+export function dealDoors(g: Game): DoorId[] { const worn = team(g).some((m) => m.lp < sheetOf(m).maxLp * 0.5); const o = shuffle(DOOR_IDS.filter((d) => d !== 'rest' || !worn)); return worn ? shuffle(['rest' as DoorId, ...o.slice(0, 2)]) : o.slice(0, 3); }
+/** 扉をくぐって、次の層へ。天賦と経験はそのまま。HPは少しだけもどる */
+export function descend(g: Game, door: DoorId): boolean {
+  const c = g.dive; if (!c?.doors?.includes(door) || c.floor >= FLOORS) return false; const d = DOORS[door]; const heal = 0.25 + bestMod(g, 'p:breath') / 100;
+  for (const m of team(g)) { const s = sheetOf(m); m.lp = Math.max(1, m.lp); m.hp = clamp(Math.round(m.hp + s.max * heal), 1, s.max); m.used = {}; } d.act?.(g); const tale = floorTale(c.floor + 1, c.trial); tale.power! *= 1 + chaseOf(c.n); d.bend?.(tale); g.trip = makeTrip(tale, bestMod(g, 'luck')); g.trip.xp = c.xp; g.trip.lv = c.lv; delete c.doors; return true;
+}
+/** 途中で倒れたり、日が暮れたりしたときに持ち帰れる割合 */
+export const salvageRate = (g: Game) => 0.5 + bestMod(g, 'p:rope') / 100;

@@ -110,6 +110,8 @@ export interface Tale {
   main: boolean;
   /** 百層の迷宮なら何層目か。敵の強さの倍率と、その層のしきたり */
   floor?: number; power?: number; twist?: Twist;
+  /** 試練の段 / 名うてが多い層 / 終えた物語の語り直し */
+  trial?: number; fierce?: boolean; echo?: boolean;
 }
 export type Twist = 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | 'ice' | 'trap' | 'warp' | 'calm';
 
@@ -121,6 +123,10 @@ export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: '
 /** 障害の越え方。ways.ts に並ぶ */
 export type WayId = string;
 /** 別働隊の用事 */
+/** 次の層への扉 */
+export type DoorId = 'rest' | 'gift' | 'hoard' | 'fierce' | 'smith' | 'short' | 'supply' | 'dark' | 'calm';
+/** 冒険を果たしたお礼 */
+export type Thanks = { t: 'gear'; w: Weapon } | { t: 'book'; k: Kind } | { t: 'goods'; gold: number; salve: number; whet: number };
 export type JobId = 'scout' | 'gather' | 'fetch' | 'lure' | 'lay' | 'pincer' | 'decoy';
 export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block'
   | 'herb' | 'beast' | 'camp' | 'shop' | 'shrine' | 'pool' | 'ore'
@@ -134,7 +140,7 @@ export interface Cell { id: number; q: number; r: number; h: number; kind: CellK
   beast?: string;
   /** この札で果たした自由な行動 */
   did?: string[] }
-export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail }
+export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** 名うての敵の性質 */ elite?: string }
 export interface Trip {
   tale: Tale; turn: number; cells: Cell[]; at: number; tokens: Token[]; elems: Record<Elem, number>;
   got: number; seq: number; wins: number;
@@ -169,7 +175,7 @@ export interface Game {
   /** 主の物語をどこまで進めたか */
   chapter: number; done: string[]; subs: Tale[]; trip: Trip | null;
   /** 冒険のあと、まだ選んでいない成長の札 */
-  reward: { queue: string[]; offers: Record<string, Panel[]>; /** 札を引き直した回数 */ re: number; /** 身に刻む天賦の候補 */ keep: { who: string; gift: Gift }[]; rank: number; /** 果たしたときに身についた技能と、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
+  reward: { queue: string[]; offers: Record<string, Panel[]>; /** 札を引き直した回数 */ re: number; /** 身に刻む天賦の候補 */ keep: { who: string; gift: Gift }[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についた技能と、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
   camp: string | null; ended: boolean; told: Record<string, boolean>; stock: Weapon[];
   /** まだ使っていない秘伝 / 町に並ぶ秘伝 */
@@ -182,6 +188,10 @@ export interface Game {
   deep: number;
   /** はじめて果たした自由な行動 */
   feats: string[];
+  /** 連続踏破。果たした層の数と、まだ持ち帰っていない分け前。doors があれば、次の扉を選んでいるところ */
+  dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; cut?: boolean; doors?: DoorId[] };
+  /** 碑・形見・図鑑から受けている力。セーブではなく、名声の記録から毎回写す */
+  perks?: Mod[];
   /** 結びのあとも旅を続けているか */
   after: boolean;
 }
@@ -198,6 +208,9 @@ export interface Fighter {
   ail: Partial<Record<Ail, number>>; out: boolean; boss: boolean;
   /** 味方の装備・札・天賦の効果 */
   mod?: Record<string, number>; /** 踏みとどまりを使った */ grit?: boolean;
+  /** 戦いのはじめのLP */ lp0: number;
+  /** 敵が次に出す手。big は溜めている大技、broken はくずされたもの */ next?: { i: number; big?: boolean; broken?: boolean }[];
+  /** 1ターンの手数 / 名うて / 毒の牙 / 本気になった */ moves?: number; elite?: string; venom?: boolean; wild?: boolean;
 }
 export interface Plan { who: string; art: string; weapon: number | null; target: string }
 export interface Link { plan: Plan; lv: number }
@@ -206,6 +219,7 @@ export interface Battle {
   /** このターンに敵が動く回数と、何番目の行動のあとに割り込むか。0始まり */
   cuts: { uid: string; gap: number }[];
   result: null | 'win' | 'lose'; boss: boolean; token: number; best: number;
+  /** 決めた型、くずした大技の数、5つつないだ数 */ kata: string[]; cracks: number; fives: number;
 }
 export type BattleEvent =
   | { t: 'act'; uid: string; name: string; lv: number; style: 'melee' | 'shot' | 'spell' | 'self'; fx: string; targets: string[] }
@@ -216,5 +230,7 @@ export type BattleEvent =
   | { t: 'out'; uid: string }
   | { t: 'learn'; uid: string; art: string }
   | { t: 'break'; uid: string; name: string }
+  | { t: 'crack'; uid: string }
+  | { t: 'kata'; names: string[] }
   | { t: 'chain'; n: number; broken: boolean }
   | { t: 'say'; uid: string; text: string };

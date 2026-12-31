@@ -9,6 +9,8 @@ import { AIL_MODS, addUp, find as findGear, localMods, own } from './gear';
 import { bestMod, gain } from './gifts';
 import { addBook, anyKind, foeKind } from './learn';
 import { present } from './crew';
+import { raise } from './elites';
+import { kataOf, sumOf } from './kata';
 import { hardOf } from './cells';
 import { elemRate } from './places';
 import { LV_RATE } from './reel';
@@ -17,27 +19,46 @@ import { chance, clamp, irand, pick, rnd } from './rng';
 
 export const ACTS = 5;
 /** 敵の強さの全体のつまみ。自動プレイの結果を見て決めた */
-export const TOUGH = { hp: 2.1, bossHp: 2.9, bossLp: 5, atk: 1.75, rise: 0.12 };
+export const TOUGH = { hp: 3.2, bossHp: 3.3, bossLp: 5, atk: 1.75, rise: 0.12 };
 export const CHAIN = [1, 1, 1.35, 1.7, 2.1, 2.6];
 export const AIL: Record<Ail, { name: string; mark: string; good: boolean }> = { stun: { name: '動けない', mark: '止', good: false }, poison: { name: '毒', mark: '毒', good: false }, soft: { name: '守り低下', mark: '脆', good: false }, weak: { name: '攻め低下', mark: '弱', good: false }, guard: { name: '守り上昇', mark: '守', good: true }, might: { name: '攻め上昇', mark: '勇', good: true } };
 const NO: Record<Stat, number> = { str: 0, skl: 0, spd: 0, mnd: 0, mag: 0, vit: 0 };
 
 export function startBattle(g: Game, k: Token): Battle {
   const t = g.trip!; const fighters: Fighter[] = [];
-  for (const id of g.party) { const m = g.members[id]!; if (m.lp <= 0 || !present(t, id)) continue; const s = sheetOf(m); fighters.push({ uid: `a:${id}`, ref: id, name: nameOf(id), side: 'ally', hp: m.hp, max: s.max, lp: m.lp, maxLp: s.maxLp, stats: { ...s.stats }, atk: 0, def: s.stats.vit, rank: 0, ail: {}, out: false, boss: false, mod: s.mod }); }
+  for (const id of g.party) { const m = g.members[id]!; if (m.lp <= 0 || !present(t, id)) continue; const s = sheetOf(m); fighters.push({ uid: `a:${id}`, ref: id, name: nameOf(id), side: 'ally', hp: m.hp, max: s.max, lp: m.lp, maxLp: s.maxLp, stats: { ...s.stats }, atk: 0, def: s.stats.vit, rank: 0, ail: {}, out: false, boss: false, mod: s.mod, lp0: m.lp }); }
   const power = t.tale.power ?? 1; const pet = spendBoon(t, 'beast'); if (spendBoon(t, 'feast')) for (const f of fighters) f.ail.might = 3; const same = new Map<string, number>(); k.foes.forEach((f) => same.set(f, (same.get(f) ?? 0) + 1)); const seen = new Map<string, number>();
-  k.foes.forEach((id, i) => { const f = FOES[id]!; const n = seen.get(id) ?? 0; seen.set(id, n + 1); const cut = (k.weak ? 0.72 : 1) * (pet ? 0.8 : 1); const top = Math.round(f.hp * power * (id.startsWith('B:') ? TOUGH.bossHp : TOUGH.hp) * (1 + f.rank * TOUGH.rise)); const lp = f.lp + (id.startsWith('B:') ? TOUGH.bossLp + Math.floor(f.rank * 0.8) : Math.floor(f.rank / 3)); const hp = Math.round(top * cut); fighters.push({ uid: `f:${i}`, ref: id, name: f.name + (same.get(id)! > 1 ? 'ABCDE'[n] : ''), side: 'foe', hp, max: top, lp, maxLp: lp, stats: { ...NO, spd: f.spd }, atk: Math.round(f.atk * power ** 0.86 * TOUGH.atk * (1 + f.rank * TOUGH.rise)), def: Math.round(f.def * power ** 0.35), rank: f.rank, ail: k.ail ? { [k.ail]: k.ail === 'stun' ? 1 : 3 } : {}, out: false, boss: id.startsWith('B:') }); });
-  return { id: `${t.tale.id}-${t.turn}-${k.id}`, place: t.tale.place, fighters, round: 1, elems: { ...t.elems }, cuts: [], result: null, boss: k.boss, token: k.id, best: 0 };
+  k.foes.forEach((id, i) => { const f = FOES[id]!; const n = seen.get(id) ?? 0; seen.set(id, n + 1); const cut = (k.weak ? 0.72 : 1) * (pet ? 0.8 : 1); const top = Math.round(f.hp * power * (id.startsWith('B:') ? TOUGH.bossHp : TOUGH.hp) * (1 + f.rank * TOUGH.rise)); const lp = f.lp + (id.startsWith('B:') ? TOUGH.bossLp + Math.floor(f.rank * 0.8) : Math.floor(f.rank / 3)); const hp = Math.round(top * cut); fighters.push({ uid: `f:${i}`, ref: id, name: f.name + (same.get(id)! > 1 ? 'ABCDE'[n] : ''), side: 'foe', hp, max: top, lp, maxLp: lp, stats: { ...NO, spd: f.spd }, atk: Math.round(f.atk * power ** 0.86 * TOUGH.atk * (1 + f.rank * TOUGH.rise)), def: Math.round(f.def * power ** 0.35), rank: f.rank, ail: k.ail ? { [k.ail]: k.ail === 'stun' ? 1 : 3 } : {}, out: false, boss: id.startsWith('B:'), lp0: lp }); if (i === 0 && k.elite) raise(fighters[fighters.length - 1]!, k.elite, f.moves ?? 1); });
+  for (const f of fighters) if (f.side === 'foe') forecast(f, 1);
+  return { id: `${t.tale.id}-${t.turn}-${k.id}`, place: t.tale.place, fighters, round: 1, elems: { ...t.elems }, cuts: [], result: null, boss: k.boss, token: k.id, best: 0, kata: [], cracks: 0, fives: 0 };
 }
 export const side = (b: Battle, s: Fighter['side']) => b.fighters.filter((f) => f.side === s && !f.out);
 export const find = (b: Battle, uid: string) => b.fighters.find((f) => f.uid === uid)!;
 const memberOf = (g: Game, f: Fighter) => g.members[f.ref]!;
 
+/* ───── 敵のねらい ───── */
+/** 大技の重さ */
+export const BIG = 1.55;
+export const movesOf = (f: Fighter) => f.moves ?? FOES[f.ref]?.moves ?? 1;
+/** 次のターンの手を決める。大技は、いつもターンの最後に来る */
+function forecast(f: Fighter, round: number) {
+  const acts = FOES[f.ref]!.acts; const one = () => { let r = rnd() * acts.reduce((s, a) => s + a.w, 0); for (let i = 0; i < acts.length; i++) { r -= acts[i]!.w; if (r <= 0) return i; } return 0; };
+  const was = f.next?.some((x) => x.big); f.next = Array.from({ length: movesOf(f) }, () => ({ i: one() })); if (round > 1 && !was && chance(f.wild ? 0.6 : f.boss ? 0.4 : f.elite ? 0.35 : f.rank >= 3 ? 0.14 : 0)) f.next[f.next.length - 1] = { i: acts.reduce((b, a, i) => (a.power * (a.all ? 1.6 : 1) > acts[b]!.power * (acts[b]!.all ? 1.6 : 1) ? i : b), 0), big: true };
+}
+/** 見えている敵の手 */
+export const intents = (f: Fighter): { name: string; all: boolean; big: boolean; ail: Ail | null }[] => (f.next ?? []).map((x) => { const a = FOES[f.ref]!.acts[x.i]!; return { name: a.name, all: !!a.all, big: !!x.big && !x.broken, ail: a.ail?.a ?? null }; });
+export const charging = (f: Fighter) => !!f.next?.some((x) => x.big && !x.broken);
+/** 主はLPが半分を切ると本気になる */
+function rouse(t: Fighter, out: BattleEvent[]) { if (!t.boss || t.wild || t.out || t.lp > t.maxLp / 2) return; t.wild = true; t.ail = { might: 3 }; out.push({ t: 'say', uid: t.uid, text: '本気になった' }, { t: 'ail', uid: t.uid, ail: 'might', on: true }); }
+/** 勝ちの見事さ。星1つにつき、分け前が増える */
+export const goalTurns = (b: Battle) => (b.boss ? 5 : 2);
+export const starsOf = (b: Battle) => ({ safe: b.fighters.every((f) => f.side === 'foe' || f.lp >= f.lp0), chain: b.best >= 3, swift: b.round <= goalTurns(b) });
+
 /* ───── 割り込み ───── */
 /** 敵の手番を行動と行動のあいだに散らす。速い味方が多いほど遅い位置になる */
 export function dealCuts(b: Battle, acts: number, edge: 'ally' | 'foe' | null, swift = 0) {
   const al = side(b, 'ally'); const spd = al.reduce((s, f) => s + f.stats.spd, 0) / Math.max(1, al.length) + swift * 3; b.cuts = [];
-  for (const f of side(b, 'foe')) { if (f.ail.stun) continue; const n = (FOES[f.ref]!.moves ?? 1) - (edge === 'ally' && b.round === 1 ? 1 : 0); for (let i = 0; i < n; i++) { const k = clamp(1 + (spd - f.stats.spd) / 24, 0.55, 1.8) * (edge === 'foe' && b.round === 1 ? 0.4 : 1); b.cuts.push({ uid: f.uid, gap: Math.min(acts - 1, Math.floor(acts * rnd() ** (1 / k))) }); } }
+  for (const f of side(b, 'foe')) { if (f.ail.stun) continue; const n = movesOf(f) - (edge === 'ally' && b.round === 1 ? 1 : 0); for (let i = 0; i < n; i++) { const k = clamp(1 + (spd - f.stats.spd) / 24, 0.55, 1.8) * (edge === 'foe' && b.round === 1 ? 0.4 : 1); b.cuts.push({ uid: f.uid, gap: Math.min(acts - 1, Math.floor(acts * rnd() ** (1 / k))) }); } if (n > 0 && charging(f)) b.cuts[b.cuts.length - 1]!.gap = acts - 1; }
 }
 /** 次のすき間で割り込まれる恐れ(%)。残りの敵の手数と、残りのすき間から出す */
 export function danger(b: Battle, at: number, acts: number): number { const rest = b.cuts.filter((c) => c.gap >= at && !find(b, c.uid).out).length; const gaps = acts - at; if (gaps <= 0 || !rest) return 0; return Math.round((1 - (1 - 1 / gaps) ** rest) * 100); }
@@ -57,7 +78,8 @@ function inflict(t: Fighter, a: { a: Ail; turns: number; p: number }, out: Battl
 
 /** つないだ技をまとめて放つ。broken は敵に割り込まれて崩れた連携 */
 export function unleash(g: Game, b: Battle, links: Link[], broken = false): BattleEvent[] {
-  const out: BattleEvent[] = []; const n = links.length; if (!n) return out; if (n > 1) out.push({ t: 'chain', n, broken }); const rate = broken ? 1 : CHAIN[Math.min(5, n)]!; if (!broken) b.best = Math.max(b.best, n);
+  const out: BattleEvent[] = []; const n = links.length; if (!n) return out; if (n > 1) out.push({ t: 'chain', n, broken }); const rate = broken ? 1 : CHAIN[Math.min(5, n)]!; if (!broken) b.best = Math.max(b.best, n); if (!broken && n >= 5) b.fives += 1;
+  const form = broken ? [] : kataOf(links.map((l) => ({ who: l.plan.who, kind: ARTS[l.plan.art]!.kind, lv: l.lv })), new Set(side(b, 'foe').flatMap((x) => FOES[x.ref]?.weak ?? []))); const plus = sumOf(form); if (form.length) { b.kata.push(...form.map((k) => k.id)); out.push({ t: 'kata', names: form.map((k) => k.name) }); }
   links.forEach((l, i) => {
     const f = find(b, l.plan.who); if (f.out || f.ail.stun) return; const m = memberOf(g, f); let lv = broken ? Math.max(1, Math.floor(l.lv / 2)) : l.lv; let art = ARTS[l.plan.art]!; const w = weaponOf(g, l.plan.weapon); const loc = addUp(localMods(w)); const v = (id: string) => (f.mod?.[id] ?? 0) + (loc[id] ?? 0);
     const foes = side(b, 'foe'); if (!foes.length && !art.aid) return; const top = Math.max(1, ...foes.map((x) => x.rank));
@@ -65,16 +87,17 @@ export function unleash(g: Game, b: Battle, links: Link[], broken = false): Batt
     mark(m, art.kind); f.hp = Math.max(0, f.hp - art.cost); if (w && !(loc.save && chance(loc.save / 100))) { w.dur = Math.max(0, w.dur - art.wear); }
     const spell = isElem(art.kind); const stat = f.stats[KINDS[art.kind].stat]; const el = isElem(art.kind) ? elemRate(b.elems[art.kind]) : 1; const base = (spell ? 9 + stat * 1.9 : weaponPower(w) + stat * 1.15) * LV_RATE[lv]! * el * rate * (f.ail.might ? 1.35 : 1) * (f.ail.weak ? 0.72 : 1);
     // 装備と天賦の上乗せは足し算でまとめる
-    const cloak = ELEMS.filter((e) => loc[`e:${e}`]); const lift = v('dmg') + (spell ? v('spell') : 0) + (i > 0 && !broken ? v('link') : 0) + (b.round === 1 ? v('first') : 0) + v('rage') * (1 - f.hp / f.max) + cloak.reduce((s, e) => s + loc[`e:${e}`]!, 0); let drained = 0;
+    const cloak = ELEMS.filter((e) => loc[`e:${e}`]); const lift = v('dmg') + plus.dmg + (spell ? v('spell') : 0) + (i > 0 && !broken ? v('link') : 0) + (b.round === 1 ? v('first') : 0) + v('rage') * (1 - f.hp / f.max) + cloak.reduce((s, e) => s + loc[`e:${e}`]!, 0); let drained = 0;
     let one = find(b, l.plan.target); if (art.aid) { if (one?.side !== 'ally' || one.out) one = f; } else if (!one || one.out || one.side !== 'foe') one = foes.sort((x, y) => x.lp - y.lp || x.hp - y.hp)[0]!;
     const targets = art.aid ? [one] : art.all ? side(b, 'foe') : [one]; out.push({ t: 'act', uid: f.uid, name: art.name, lv, style: art.aid ? 'self' : spell ? 'spell' : art.fx === 'arrow' ? 'shot' : 'melee', fx: art.fx, targets: targets.map((x) => x.uid) });
     if (art.aid === 'heal') { const n2 = Math.round(base * art.power * (1 + v('heal') / 100)); one.hp = Math.min(one.max, one.hp + n2); if (lv >= 4 && one.ail.poison) { delete one.ail.poison; out.push({ t: 'ail', uid: one.uid, ail: 'poison', on: false }); } out.push({ t: 'heal', uid: one.uid, hp: one.hp, n: n2 }); }
     else if (art.aid) { one.ail[art.aid] = 2 + Math.floor(lv / 2); out.push({ t: 'ail', uid: one.uid, ail: art.aid, on: true }); }
     else for (const t of targets) { const weak = isElem(art.kind) && FOES[t.ref]?.weak === art.kind ? 1.4 : 1; const foe = FOES[t.ref]; const soak = spell || !cloak.some((e) => foe?.weak === e) ? 1 : 1.25; const times = art.hits + Number(v('twin') > 0 && chance(v('twin') / 100));
-      for (let h = 0; h < times; h++) if (!t.out) drained += strike(t, base * art.power * weak * soak * (h < art.hits ? 1 : 0.6) * (1 + (lift + (foe ? v(`s:${foe.sort}`) : 0) + (t.hp < t.max * 0.4 ? v('end') : 0)) / 100), art.lp, lv, n > 1 && !broken ? i + 1 : 1, out, { crit: v('crit'), lp: v('lp') }); for (const [id, ail, turns] of AIL_MODS) if (loc[id]) inflict(t, { a: ail, turns, p: loc[id]! / 100 }, out); if (art.ail) inflict(t, art.ail, out, 0.8 + lv * 0.12); }
+      for (let h = 0; h < times; h++) if (!t.out) drained += strike(t, base * art.power * weak * soak * (h < art.hits ? 1 : 0.6) * (1 + (lift + (foe ? v(`s:${foe.sort}`) + v(`v:${t.ref}`) : 0) + (t.hp < t.max * 0.4 ? v('end') : 0)) / 100), art.lp, lv, n > 1 && !broken ? i + 1 : 1, out, { crit: v('crit') + plus.crit, lp: v('lp') + plus.lp }); for (const [id, ail, turns] of AIL_MODS) if (loc[id]) inflict(t, { a: ail, turns, p: loc[id]! / 100 }, out); if (art.ail) inflict(t, art.ail, out, 0.8 + lv * 0.12); if (!broken && i >= 2 && !t.out && charging(t)) { t.next!.find((x) => x.big)!.broken = true; t.ail.soft = Math.max(t.ail.soft ?? 0, 2); b.cracks += 1; out.push({ t: 'crack', uid: t.uid }); } rouse(t, out); }
     if (drained && v('drain') && f.hp < f.max) { const h = Math.min(f.max - f.hp, Math.round((drained * Math.min(40, v('drain'))) / 100)); if (h > 0) { f.hp += h; out.push({ t: 'heal', uid: f.uid, hp: f.hp, n: h }); } }
     if (isElem(art.kind)) shift(b, art.kind); if (w && w.dur <= 0) out.push({ t: 'break', uid: f.uid, name: weaponName(w) });
   });
+  if (plus.heal) for (const id of new Set(links.map((l) => l.plan.who))) { const f = find(b, id); const h = f.out ? 0 : Math.min(f.max - f.hp, Math.round((f.max * plus.heal) / 100)); if (h > 0) { f.hp += h; out.push({ t: 'heal', uid: id, hp: f.hp, n: h }); } }
   settle(g, b); return out;
 }
 /** 術を使うと、その場の五行が少し動く */
@@ -82,10 +105,10 @@ function shift(b: Battle, k: (typeof ELEMS)[number]) { b.elems[k] = Math.min(9, 
 
 /** 敵の1手。このターンに行動する者だけをねらう。held は止められた連携の数 */
 export function foeAct(g: Game, b: Battle, uid: string, acting: string[], held = 0): BattleEvent[] {
-  const f = find(b, uid); const out: BattleEvent[] = []; if (f.out || f.ail.stun) return out; const all = side(b, 'ally'); const pool = all.filter((x) => acting.includes(x.uid)); const near = pool.length ? pool : all; if (!near.length) return out;
-  const acts = FOES[f.ref]!.acts; let r = rnd() * acts.reduce((s, a) => s + a.w, 0); let act: FoeAct = acts[0]!; for (const a of acts) { r -= a.w; if (r <= 0) { act = a; break; } }
-  const one = pick([...near, ...near.filter((x) => x.hp < x.max * 0.4)]); const targets = act.all ? near : [one]; out.push({ t: 'act', uid, name: act.name, lv: 0, style: act.style, fx: act.fx, targets: targets.map((x) => x.uid) });
-  const pow = f.atk * 1.75 * act.power * (1 + held * 0.22) * (f.ail.weak ? 0.72 : 1) * (f.ail.might ? 1.35 : 1); for (const t of targets) { const d = strike(t, pow, 1, 1 + Math.floor(f.rank / 3), 1, out); if (d && act.ail) inflict(t, act.ail, out); const back = t.mod?.thorn ?? 0; if (d && back && !f.out) { const n = Math.max(1, Math.round((d * back) / 100)); f.hp = Math.max(0, f.hp - n); const lp = f.hp <= 0 && chance(0.4) ? 1 : 0; lose(f, lp); out.push({ t: 'hit', uid: f.uid, dmg: n, hp: f.hp, lp: f.lp, lpDmg: lp, chain: 0 }); if (f.lp <= 0) { f.out = true; out.push({ t: 'out', uid: f.uid }); } } } settle(g, b); return out;
+  const f = find(b, uid); const out: BattleEvent[] = []; if (f.out || f.ail.stun) return out; const nx = f.next?.shift(); if (nx?.broken) return out; const all = side(b, 'ally'); const pool = all.filter((x) => acting.includes(x.uid)); const near = pool.length ? pool : all; if (!near.length) return out;
+  const act: FoeAct = FOES[f.ref]!.acts[nx?.i ?? 0]!;
+  const one = pick([...near, ...near.filter((x) => x.hp < x.max * 0.4)]); const targets = act.all ? near : [one]; out.push({ t: 'act', uid, name: nx?.big ? `渾身の${act.name}` : act.name, lv: 0, style: act.style, fx: act.fx, targets: targets.map((x) => x.uid) });
+  const pow = f.atk * 1.75 * act.power * (nx?.big ? BIG : 1) * (1 + held * 0.22) * (f.ail.weak ? 0.72 : 1) * (f.ail.might ? 1.35 : 1); for (const t of targets) { const d = strike(t, pow, 1, 1 + Math.floor(f.rank / 3), 1, out); if (d && act.ail) inflict(t, act.ail, out); if (d && f.venom) inflict(t, { a: 'poison', turns: 3, p: 0.4 }, out); const back = t.mod?.thorn ?? 0; if (d && back && !f.out) { const n = Math.max(1, Math.round((d * back) / 100)); f.hp = Math.max(0, f.hp - n); const lp = f.hp <= 0 && chance(0.4) ? 1 : 0; lose(f, lp); out.push({ t: 'hit', uid: f.uid, dmg: n, hp: f.hp, lp: f.lp, lpDmg: lp, chain: 0 }); if (f.lp <= 0) { f.out = true; out.push({ t: 'out', uid: f.uid }); } } } settle(g, b); return out;
 }
 /** ターンの終わり。休んだ味方は回復し、毒が回る */
 export function endRound(g: Game, b: Battle, acted: string[]): BattleEvent[] {
@@ -94,16 +117,16 @@ export function endRound(g: Game, b: Battle, acted: string[]): BattleEvent[] {
     if (f.side === 'ally' && !acted.includes(f.uid)) { const n = Math.min(f.max - f.hp, Math.round(f.max * (0.2 + (f.mod?.regen ?? 0) / 100))); if (n > 0) { f.hp += n; out.push({ t: 'heal', uid: f.uid, hp: f.hp, n }); } }
     else if (f.mod?.regen && f.hp < f.max) { const n = Math.min(f.max - f.hp, Math.round((f.max * f.mod.regen) / 100)); if (n > 0) { f.hp += n; out.push({ t: 'heal', uid: f.uid, hp: f.hp, n }); } }
     for (const a of Object.keys(f.ail) as Ail[]) { f.ail[a]! -= 1; if (f.ail[a]! <= 0) { delete f.ail[a]; out.push({ t: 'ail', uid: f.uid, ail: a, on: false }); } } }
-  b.round += 1; b.cuts = []; settle(g, b); return out;
+  for (const f of side(b, 'foe')) rouse(f, out); b.round += 1; b.cuts = []; for (const f of side(b, 'foe')) forecast(f, b.round); settle(g, b); return out;
 }
 function settle(g: Game, b: Battle) { for (const f of b.fighters) if (f.side === 'ally') { const m = memberOf(g, f); m.hp = Math.round(f.hp); m.lp = f.lp; } if (!side(b, 'foe').length) b.result = 'win'; else if (!side(b, 'ally').length || b.fighters.some((f) => f.ref === g.hero && f.side === 'ally' && f.out)) b.result = 'lose'; }
 
 /** 勝ったあとの分け前 */
-export function spoils(g: Game, b: Battle): { gold: number; item: 'salve' | 'whet' | 'log' | 'iron' | 'food' | 'cloth' | null; gear: Weapon | null; grew: string[]; book: Kind | null } {
-  const foes = b.fighters.filter((f) => f.side === 'foe'); const gold = Math.round(foes.reduce((s, f) => s + (f.boss ? 60 : 9) * f.rank, 0) * (1 + (g.trip?.tale.floor ?? 0) / 40) * (0.85 + rnd() * 0.3) * (1 + bestMod(g, 'gold') / 100)); g.gold += gold; const hard = g.trip ? hardOf(g.trip.tale) : 1; const luck = bestMod(g, 'luck'); gain(g, b.boss ? 14 : 4 + foes.length);
+export function spoils(g: Game, b: Battle): { gold: number; item: 'salve' | 'whet' | 'log' | 'iron' | 'food' | 'cloth' | null; gear: Weapon | null; grew: string[]; book: Kind | null; stars: number } {
+  const st = starsOf(b); const stars = Number(st.safe) + Number(st.chain) + Number(st.swift); const elite = b.fighters.some((f) => f.elite); const foes = b.fighters.filter((f) => f.side === 'foe'); const gold = Math.round(foes.reduce((s, f) => s + (f.boss ? 60 : 9) * f.rank, 0) * (1 + (g.trip?.tale.floor ?? 0) / 40) * (0.85 + rnd() * 0.3) * (1 + bestMod(g, 'gold') / 100) * (1 + stars * 0.15) * (elite ? 1.5 : 1)); g.gold += gold; const hard = g.trip ? hardOf(g.trip.tale) : 1; const luck = bestMod(g, 'luck'); gain(g, (b.boss ? 14 : 4 + foes.length) + stars + (elite ? 5 : 0));
   // 敵の持ち物。主は必ず良い品を落とす
-  const drop = b.boss || chance(0.17 + luck / 250) ? own(g, findGear(g.trip?.tale.floor ? hard * 0.85 : hard, hard, { luck, min: b.boss ? 2 : 0 })) : null; g.record.wins += 1; g.record.chain = Math.max(g.record.chain, b.best); const item = chance(0.28) ? pick(['salve', 'whet', 'log', 'iron', 'food', 'cloth'] as const) : null; if (item) g.bag[item] += 1; const book = chance(b.boss ? 0.5 : 0.04) ? (chance(0.6) ? foeKind(foes[0]!.ref) : anyKind()) : null; if (book) addBook(g, book); const grew: string[] = [];
-  for (const f of side(b, 'ally')) { const m = memberOf(g, f); if (m.grown < 40 + b.fighters.length * 30 && chance(0.4)) { const n = irand(2, 4); m.grown += n; m.hp += n; grew.push(f.name); } } return { gold, item, gear: drop, grew, book };
+  const drop = b.boss || elite || chance(0.13 + stars * 0.03 + luck / 250) ? own(g, findGear(g.trip?.tale.floor ? hard * 0.85 : hard, hard, { luck, min: b.boss ? 2 : elite ? 1 : 0 })) : null; g.record.wins += 1; g.record.chain = Math.max(g.record.chain, b.best); const item = chance(0.28) ? pick(['salve', 'whet', 'log', 'iron', 'food', 'cloth'] as const) : null; if (item) g.bag[item] += 1; const book = chance(b.boss ? 0.5 : 0.04) ? (chance(0.6) ? foeKind(foes[0]!.ref) : anyKind()) : null; if (book) addBook(g, book); const grew: string[] = [];
+  for (const f of side(b, 'ally')) { const m = memberOf(g, f); if (m.grown < 40 + b.fighters.length * 30 && chance(0.4)) { const n = irand(2, 4); m.grown += n; m.hp += n; grew.push(f.name); } } return { gold, item, gear: drop, grew, book, stars };
 }
 
 /* ───── おまかせ ───── */

@@ -9,12 +9,14 @@ import { battleEyes } from '../saga/reel';
 import { revive } from '../saga/game';
 import { nameOf } from '../saga/people';
 import { sfx } from '../audio/sfx';
+import { KATA_OF } from '../saga/kata';
+import { honors, tally, wonBattle } from './fame';
 import { act, askReel, bump, keep, open, set, toast, ui, views } from './store';
 
-let before: string | null = null;
+let before: string | null = null; let arts0 = 0;
 const G = () => ui.game!; const B = () => ui.battle!;
 export function beginBattle() {
-  const g = G(); const k = T.meeting(g.trip!); if (!k) return; keep(); before = JSON.stringify(g); const b = F.startBattle(g, k); sfx('gong'); set({ battle: b, plan: [], phase: 'plan', at: 0, focus: first(b), ticker: '', note: null, screen: 'battle' });
+  const g = G(); const k = T.meeting(g.trip!); if (!k) return; keep(); before = JSON.stringify(g); arts0 = g.record.arts; const b = F.startBattle(g, k); sfx('gong'); set({ battle: b, plan: [], phase: 'plan', at: 0, focus: first(b), ticker: '', note: null, screen: 'battle' });
 }
 const first = (b: ReturnType<typeof F.startBattle>) => [...F.side(b, 'foe')].sort((x, y) => Number(x.boss) - Number(y.boss) || x.hp - y.hp)[0]?.uid ?? null;
 
@@ -44,10 +46,10 @@ export const go = () => act(async () => {
     for (const c of b.cuts.filter((x) => x.gap === i)) { if (b.result) break; const h = held; if (h.length) { held = []; v?.mark(null, null); await show(F.unleash(g, b, h, true)); } if (!b.result) await show(F.foeAct(g, b, c.uid, acted, h.length)); }
   }
   if (held.length && !b.result) await show(F.unleash(g, b, held)); if (!b.result) await show(F.endRound(g, b, acted)); v?.mark(null, null); v?.sync(b);
-  if (b.result === 'win') { const s = F.spoils(g, b); sfx('victory'); set({ spoils: { ...s, item: s.item ? ITEMS[s.item].name : null, best: b.best } }); return; }
+  if (b.result === 'win') { const s = F.spoils(g, b); const st = F.starsOf(b); const fresh = wonBattle(b, g.record.arts - arts0); if (s.gear?.rar === 4) tally('legend'); sfx('victory'); set({ spoils: { ...s, item: s.item ? ITEMS[s.item].name : null, best: b.best, stars: [{ on: st.safe, text: 'だれもLPを減らさない' }, { on: st.chain, text: '3つ以上つなぐ' }, { on: st.swift, text: `${F.goalTurns(b)}ターン以内` }], kata: fresh.map((k) => KATA_OF[k]!.name) } }); return; }
   if (b.result === 'lose') { sfx('defeat'); set({ over: 'lose' }); return; }
   const f = ui.focus && !F.find(b, ui.focus).out ? ui.focus : first(b); set({ phase: 'plan', plan: [], at: 0, focus: f });
 });
-export const leave = () => act(async () => { const g = G(); const t = g.trip!; const b = B(); T.drop(t, b.token); t.wins += 1; t.edge = null; before = null; keep(); set({ spoils: null, battle: null, plan: [], screen: 'field' }); });
-export function retry() { const g = before ? revive(JSON.parse(before)) : null; if (!g) return; open(g); keep(); }
+export const leave = () => act(async () => { const g = G(); const t = g.trip!; const b = B(); T.drop(t, b.token); t.wins += 1; t.edge = null; before = null; keep(); set({ spoils: null, battle: null, plan: [], screen: 'field' }); honors(); });
+export function retry() { const g = before ? revive(JSON.parse(before)) : null; if (!g) return; if (g.dive) g.dive.cut = true; open(g); keep(); }
 export const canRetry = () => before !== null;

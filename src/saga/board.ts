@@ -1,4 +1,5 @@
 /** 冒険の盤をつくる。六角の札が、入口から奥へつながる */
+import { mightBe } from './elites';
 import type { BlockType, BoonId, Cell, CellKind, Chest, ItemId, Loot, Tale, Token, Trap, Trip } from './types';
 import { PLACES } from './places';
 import { FOES } from './foes';
@@ -40,7 +41,7 @@ export function makeTrip(tale: Tale, luck = 0): Trip {
   const count = new Map<CellKind, number>(); const cap = (k: CellKind) => (count.get(k) ?? 0) < (k === 'nest' || k === 'warp' || k === 'shop' ? 1 + (more[k] ? 1 : 0) : HARSH.includes(k) ? 4 : 2 + (more[k] ? 2 : 0)); const put2 = (c: Cell, k: CellKind | null) => { if (!k || !cap(k)) return; count.set(k, (count.get(k) ?? 0) + 1); c.kind = k; if (k === 'beast') { const o = beasts.filter((b) => b.diff <= 1 + hard * 0.6); c.beast = pick(o.length ? o : beasts).id; } };
   if (hard >= 1 && rest.length && beasts.length) put2(rest.shift()!, tale.floor === 1 || chance(0.55) ? 'beast' : kindFor(KIND, hard, more)); rest.splice(0, kind).forEach((c) => put2(c, kindFor(KIND, hard, more))); rest.splice(0, harsh).forEach((c) => put2(c, kindFor(HARSH, Math.max(hard, c.lv), more)));
   for (const c of cells) if (c.id !== 0 && (c.kind === 'plain' || c.kind === 'chest') && chance(c.kind === 'chest' ? 0 : 0.2 + tale.rank * 0.02 + (tw?.traps ?? 0))) c.trap = trapOf(tale.rank);
-  const seq = { n: 0 }; const tokens: Token[] = []; const put = (at: number, foes: string[], mode: Token['mode'], boss = false) => tokens.push({ id: ++seq.n, at, foes, mode, boss, weak: false });
+  const seq = { n: 0 }; const tokens: Token[] = []; const put = (at: number, foes: string[], mode: Token['mode'], boss = false) => tokens.push({ id: ++seq.n, at, foes, mode, boss, weak: false, ...(boss ? {} : mightBe(tale)) });
   if (tale.goal.foes) put(last.id, tale.goal.foes, 'guard', true);
   const party = poolOf(tale); const n = Math.max(1, 2 + Math.floor(tale.size / 4) + (tw?.foes ?? 0));
   shuffle(cells.filter((c) => !c.block && c.kind !== 'goal' && c.kind !== 'event' && c.kind !== 'nest' && c.kind !== 'shop' && (from.get(c.id) ?? 0) >= 3)).slice(0, n).forEach((c, i) => put(c.id, group(party, tale.rank), i === 0 ? 'hunt' : chance(0.3) ? 'guard' : 'roam'));
