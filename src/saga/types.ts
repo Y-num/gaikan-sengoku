@@ -24,8 +24,8 @@ export interface Weapon {
   /** 呪われている */
   hex?: boolean;
 }
-export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope' | 'iron';
-export type Mat = 'log' | 'rope' | 'iron';
+export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope' | 'iron' | 'food' | 'cloth';
+export type Mat = 'log' | 'rope' | 'iron' | 'food' | 'cloth';
 /** 天賦。旅のあいだに3枚から選んで得る力 */
 export interface Gift { id: string; name: string; rar: number; mods: Mod[] }
 
@@ -54,8 +54,8 @@ export type BoonId = 'ride' | 'beast' | 'guide' | 'torch' | 'hide' | 'feast' | '
 export interface Boon { id: BoonId; name: string; left: number; fig?: string }
 export interface Effect {
   hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string;
-  /** 木材と縄 */
-  log?: number; rope?: number; iron?: number;
+  /** 素材 */
+  log?: number; rope?: number; iron?: number; food?: number; cloth?: number;
   /** 旅の経験 */
   xp?: number;
   /** ここに建物が建つ。素材なしで建てたものは crude */

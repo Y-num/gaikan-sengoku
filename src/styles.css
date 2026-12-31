@@ -154,6 +154,7 @@ button.row.call { background: #26304a; box-shadow: inset 3px 0 0 var(--brass), i
 .six { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 14px; text-align: center; } .six dt, .six small { color: var(--dim); font-size: 11px; } .six dd { font-weight: 700; font-size: 17px; line-height: 1.2; } .skill-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; } .skill-pick button { display: flex; align-items: center; gap: 6px; } .made-act { margin-bottom: 10px; }
 
 /* 装備・天賦・川 */
+.seg.bagseg { display: grid; grid-template-columns: repeat(5, 1fr); }
 .seg.many button { padding: 4px 0; font-size: 12.5px; white-space: nowrap; }
 .rar { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 3px; font-size: 10.5px; font-weight: 700; line-height: 16px; color: #10141f; background: var(--r); } .hex { margin-right: 5px; font-size: 10.5px; font-weight: 700; color: var(--hot); }
 .wear-mark { flex: none; display: inline-grid; place-items: center; border-radius: 5px; font-family: var(--serif); font-weight: 800; color: var(--ivory); background: #33405c; } button.row > span.wear-mark { flex: none; } .wear-mark.all { width: 46px; height: 46px; font-size: 21px; background: #4a3f63; }

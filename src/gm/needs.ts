@@ -12,8 +12,12 @@ const SPELL: Kind[] = ['focus', 'fire', 'water', 'earth', 'metal', 'wood']; cons
 export const workCraft = (id: keyof typeof WORKS, name: string): Craft => make(WORKS[id].need.lv, WORKS[id].need.mats, WORKS[id].kinds, { ok: `あり合わせで、どうにか「${name}」と呼べなくもないものが建った。風が吹くたびに、どこかが落ちる。`, good: { work: { id, name, crude: true } } });
 const NEEDS: Record<string, (x: Scene, good: Effect) => Craft | null> = {
   work: (x, good) => { if (!good.work) return null; const w = readWork(x.text)!; return workCraft(w.id, w.name); },
-  smith: (x, good) => make(2, /弓/.test(x.text) ? { log: 1, rope: 1 } : /槍|槌|斧/.test(x.text) ? { log: 1, iron: 1 } : /短剣|小刀/.test(x.text) ? { iron: 1 } : { iron: 2 }, /弓|槍|槌/.test(x.text) ? ['build'] : ['metal', 'build'], { ok: '鉄が足りず、鍋のふたと祈りで補った。武器のような形の、何かができた。', good: { ...good, crude: true } }),
-  make: (x) => make(1, /機械|装置|からくり|時計|鉄|道具|車|発明|兵器|鎧|盾/.test(x.text) ? { log: 1, iron: 1 } : { log: 1 }, ['build'], { ok: 'ひどい{o}ができた。通りかかった者が、そっと目をそらした。', good: {} }),
+  smith: (x, good) => make(2, /弓/.test(x.text) ? { log: 1, rope: 1 } : /槍|槌|斧/.test(x.text) ? { log: 1, iron: 1 } : /短剣|小刀/.test(x.text) ? { iron: 1 } : { iron: 2 }, /弓|槍|槌|盾/.test(x.text) ? ['build'] : ['metal', 'build'], { ok: '鉄が足りず、鍋のふたと祈りで補った。武器のような形の、何かができた。', good: { ...good, crude: true } }),
+  cook: (x) => { const work = /料理|作|つく|煮|炊|焼|鍋|スープ|汁|こしらえ|炒|蒸|揚/.test(x.text); return make(work ? 1 : 0, { food: /宴|ごちそう|全員分|山ほど/.test(x.text) ? 2 : 1 }, work ? ['aid', 'lore'] : undefined, { ok: work ? '具のない鍋を、皆でのぞきこんだ。味は、湯だった。' : '食べる物がない。草をかむと、草の味がした。', good: work ? { hp: 4 } : { hp: -4 } }); },
+  drink: (x) => (/(酒|ワイン|ビール)を.{0,4}(造|作|つく|醸|仕込)/.test(x.text) ? make(1, { food: 1 }, ['aid', 'lore'], { ok: '泥水のような何かができた。泥水のほうが、まだ飲めた。', good: { hp: -6 } }) : null),
+  'm-feast': (x) => (/酒|乾杯|茶/.test(x.text) ? null : make(0, { food: 1 }, undefined, { ok: 'からの鍋を差し出した。相手は中をのぞき、それから、こちらを見た。', good: { foe: 'anger' } })),
+  sew: (_, good) => { const suit = good.weapon; const crude = { ok: '落ち葉と根気だけで縫い上げた。着ると、着る前より寒い。', good: suit ? { weapon: suit, crude: true } : {} }; return suit === 'chain' ? make(2, { iron: 3 }, ['build', 'metal'], { ok: '鍋のふたを胸にしばりつけた。鎧かと聞かれたら、鎧だと答えるつもりだ。', good: crude.good }) : make(suit && suit !== 'vest' ? 2 : 1, { cloth: !suit ? 1 : suit === 'vest' || suit === 'robe' ? 2 : 3 }, ['build', 'eye'], crude); },
+  make: (x) => /袋|旗|毛布|ぬいぐるみ|カーテン|布団|ふとん|かばん|鞄/.test(x.text) ? make(1, { cloth: 1 }, ['build', 'eye'], { ok: 'ひどい{o}ができた。通りかかった者が、そっと目をそらした。', good: {} }) : make(1, /機械|装置|からくり|時計|鉄|道具|車|発明|兵器|兜/.test(x.text) ? { log: 1, iron: 1 } : { log: 1 }, ['build'], { ok: 'ひどい{o}ができた。通りかかった者が、そっと目をそらした。', good: {} }),
   charm: () => make(0, { log: 1 }, undefined, { ok: '葉っぱを丸めて、守り神と呼ぶことにした。神のほうは、返事をしない。', good: {} }),
   smoke: () => make(1, {}, ['trap', 'fire', 'build']),
   trap: () => make(1, { rope: 1 }, ['trap', 'build'], { ok: '縄のない罠は、ただの穴だった。最初に落ちたのは、掘った者だった。', good: { hp: -8 } }),

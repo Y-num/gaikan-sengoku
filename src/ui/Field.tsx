@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Game, ItemId } from '../saga/types';
+import type { Game, ItemId, Mat } from '../saga/types';
 import * as T from '../saga/trip';
 import * as R from '../saga/river';
 import { BLOCK, KINDS } from '../saga/kinds';
@@ -8,7 +8,7 @@ import { BOON, CELL } from '../saga/cells';
 import { WORKS } from '../saga/works';
 import { gearPrice, price } from '../saga/game';
 import { ideas } from '../gm/deeds';
-import { ITEMS, ITEM_IDS, MATS } from '../saga/goods';
+import { ITEMS, ITEM_IDS, MATS, MAT_FROM } from '../saga/goods';
 import { nameOf } from '../saga/people';
 import { neighbors } from '../saga/board';
 import { sheetOf } from '../saga/grow';
@@ -92,8 +92,8 @@ function Meet({ g, off }: { g: Game; off: boolean }) {
 function Bag({ g, onClose }: { g: Game; onClose: () => void }) {
   const [it, setIt] = useState<ItemId>('salve'); const use = (id: string) => { const n = T.useItem(g, it, id); if (!n) { sfx('cancel'); toast('いまは使う必要がありません'); return; } sfx('heal'); say(n); toast(n.text); keep(); bump(); };
   return (
-    <Sheet title="道具" onClose={onClose}><p className="hint">道具を使ってもターンはすぎません。</p><div className="seg">{ITEM_IDS.map((i) => <button key={i} className={it === i ? 'on' : ''} onClick={() => { sfx('tap'); setIt(i); }}>{ITEMS[i].name}<small>{g.bag[i]}</small></button>)}</div><p>{ITEMS[it].desc}</p>
-      {it === 'smoke' ? <p className="hint">敵と出会ったときに使えます。</p> : (MATS as ItemId[]).includes(it) ? <p className="hint">物を作り、川を渡るのに使います。{it === 'log' ? '木材は、木を切るか、店と宝箱で手に入ります。' : it === 'iron' ? '鉄は、鉱脈を掘るか、鉄くずを集めるか、店と宝箱で手に入ります。' : '縄は、草を編んで作るか、店と宝箱で手に入ります。'}</p> : g.party.map((id) => { const m = g.members[id]!; const s = sheetOf(m); return <button key={id} className="row" disabled={!g.bag[it]} onClick={() => use(id)}><Face id={id} size={38} /><span><b>{nameOf(id)}</b><small>HP {Math.round(m.hp)}/{s.max}　LP {m.lp}/{s.maxLp}</small></span><em>使う</em></button>; })}</Sheet>
+    <Sheet title="道具" onClose={onClose}><p className="hint">道具を使ってもターンはすぎません。</p><div className="seg bagseg">{ITEM_IDS.map((i) => <button key={i} className={it === i ? 'on' : ''} onClick={() => { sfx('tap'); setIt(i); }}>{ITEMS[i].name}<small>{g.bag[i]}</small></button>)}</div><p>{ITEMS[it].desc}</p>
+      {it === 'smoke' ? <p className="hint">敵と出会ったときに使えます。</p> : (MATS as ItemId[]).includes(it) ? <p className="hint">{MAT_FROM[it as Mat]}店や宝箱にもあります。</p> : g.party.map((id) => { const m = g.members[id]!; const s = sheetOf(m); return <button key={id} className="row" disabled={!g.bag[it]} onClick={() => use(id)}><Face id={id} size={38} /><span><b>{nameOf(id)}</b><small>HP {Math.round(m.hp)}/{s.max}　LP {m.lp}/{s.maxLp}</small></span><em>使う</em></button>; })}</Sheet>
   );
 }
 /** 物語の途中の出来事 */

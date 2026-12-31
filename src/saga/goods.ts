@@ -18,7 +18,10 @@ export const ITEMS: Record<ItemId, { name: string; desc: string; price: number }
   salve: { name: '傷薬', desc: 'ひとりのHPを60なおす', price: 40 }, elixir: { name: '命の水', desc: 'ひとりのLPを2なおす', price: 160 },
   whet: { name: '砥石', desc: '武器の残り回数を15もどす', price: 60 }, smoke: { name: '煙玉', desc: '出会った敵から必ず離れる', price: 70 },
   log: { name: '木材', desc: '建物、橋、舟の素材', price: 25 }, rope: { name: '縄', desc: '川渡りと、罠の素材', price: 45 }, iron: { name: '鉄', desc: '工場、武器、機械の素材', price: 35 },
+  food: { name: '食材', desc: '料理の素材', price: 20 }, cloth: { name: '布', desc: '服の素材', price: 30 },
 };
 /** 物を作り、川を渡るための素材 */
-export const MATS: Mat[] = ['log', 'rope', 'iron'];
+export const MATS: Mat[] = ['log', 'rope', 'iron', 'food', 'cloth'];
+/** 素材の手に入れ方 */
+export const MAT_FROM: Record<Mat, string> = { log: '木材は、木を切ると手に入ります。', rope: '縄は、草を編んで作れます。', iron: '鉄は、鉱脈を掘るか、鉄くずを集めると手に入ります。', food: '食材は、釣り、狩り、木の実やきのこ採りで手に入ります。', cloth: '布は、草の糸で織るか、狩りの毛皮で手に入ります。' };
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];

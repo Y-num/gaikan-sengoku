@@ -17,7 +17,7 @@ export function steps(cells: Cell[], from: number, open = false): Map<number, nu
 /** 札の種類を、その冒険の手ごわさに合わせて選ぶ */
 function kindFor(pool: CellKind[], hard: number, more: Partial<Record<CellKind, number>>): CellKind | null { const o = pool.filter((k) => CELL[k].from <= hard + (more[k] ? 2 : 0)); let r = rnd() * o.reduce((s, k) => s + CELL[k].w * (1 + (more[k] ?? 0)), 0); for (const k of o) { r -= CELL[k].w * (1 + (more[k] ?? 0)); if (r <= 0) return k; } return o[0] ?? null; }
 const loot = (rank: number, quest: boolean, hard: number, luck = 0, fine = false): Loot => {
-  if (quest) return { t: 'quest' }; const r = fine ? 1 : rnd(); if (r < 0.33) return { t: 'gold', n: irand(30, 55) * (1 + Math.floor(rank / 2)) }; if (r < 0.62) return { t: 'item', id: pick<ItemId>(['salve', 'salve', 'elixir', 'whet', 'smoke', 'log', 'log', 'rope', 'iron', 'iron']) };
+  if (quest) return { t: 'quest' }; const r = fine ? 1 : rnd(); if (r < 0.33) return { t: 'gold', n: irand(30, 55) * (1 + Math.floor(rank / 2)) }; if (r < 0.62) return { t: 'item', id: pick<ItemId>(['salve', 'salve', 'elixir', 'whet', 'smoke', 'log', 'log', 'rope', 'iron', 'iron', 'food', 'cloth']) };
   return { t: 'weapon', it: find(rank, hard + (fine ? 1 : 0), { luck, min: fine ? 2 : 0 }) };
 };
 const trapOf = (rank: number): Trap => ({ type: pick<Trap['type']>(['spike', 'gas', 'alarm', 'pit']), diff: Math.min(5, 1 + Math.floor(rank * 0.7) + irand(0, 1)), known: false, live: true });

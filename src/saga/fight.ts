@@ -97,10 +97,10 @@ export function endRound(g: Game, b: Battle, acted: string[]): BattleEvent[] {
 function settle(g: Game, b: Battle) { for (const f of b.fighters) if (f.side === 'ally') { const m = memberOf(g, f); m.hp = Math.round(f.hp); m.lp = f.lp; } if (!side(b, 'foe').length) b.result = 'win'; else if (!side(b, 'ally').length || b.fighters.some((f) => f.ref === g.hero && f.side === 'ally' && f.out)) b.result = 'lose'; }
 
 /** 勝ったあとの分け前 */
-export function spoils(g: Game, b: Battle): { gold: number; item: 'salve' | 'whet' | 'log' | 'iron' | null; gear: Weapon | null; grew: string[] } {
+export function spoils(g: Game, b: Battle): { gold: number; item: 'salve' | 'whet' | 'log' | 'iron' | 'food' | 'cloth' | null; gear: Weapon | null; grew: string[] } {
   const foes = b.fighters.filter((f) => f.side === 'foe'); const gold = Math.round(foes.reduce((s, f) => s + (f.boss ? 60 : 9) * f.rank, 0) * (1 + (g.trip?.tale.floor ?? 0) / 40) * (0.85 + rnd() * 0.3) * (1 + bestMod(g, 'gold') / 100)); g.gold += gold; const hard = g.trip ? hardOf(g.trip.tale) : 1; const luck = bestMod(g, 'luck'); gain(g, b.boss ? 14 : 4 + foes.length);
   // 敵の持ち物。主は必ず良い品を落とす
-  const drop = b.boss || chance(0.17 + luck / 250) ? own(g, findGear(g.trip?.tale.floor ? hard * 0.85 : hard, hard, { luck, min: b.boss ? 2 : 0 })) : null; g.record.wins += 1; g.record.chain = Math.max(g.record.chain, b.best); const item = chance(0.28) ? pick(['salve', 'whet', 'log', 'iron'] as const) : null; if (item) g.bag[item] += 1; const grew: string[] = [];
+  const drop = b.boss || chance(0.17 + luck / 250) ? own(g, findGear(g.trip?.tale.floor ? hard * 0.85 : hard, hard, { luck, min: b.boss ? 2 : 0 })) : null; g.record.wins += 1; g.record.chain = Math.max(g.record.chain, b.best); const item = chance(0.28) ? pick(['salve', 'whet', 'log', 'iron', 'food', 'cloth'] as const) : null; if (item) g.bag[item] += 1; const grew: string[] = [];
   for (const f of side(b, 'ally')) { const m = memberOf(g, f); if (m.grown < 40 + b.fighters.length * 30 && chance(0.4)) { const n = irand(2, 4); m.grown += n; m.hp += n; grew.push(f.name); } } return { gold, item, gear: drop, grew };
 }
 

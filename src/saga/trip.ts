@@ -2,7 +2,7 @@
 import type { Mat, Work, Boon, BoonId, Cell, CellKind, Choice, Effect, Eye, Game, Grade, ItemId, Kind, Member, Token, Trap, Trip, Weapon } from './types';
 import { BLOCK, ELEM, KINDS, TRAP_NAME, isArms, isElem } from './kinds';
 import { bestSkill, sheetOf } from './grow';
-import { RARITY, craft, isWear, own, topOf, weaponName } from './gear';
+import { RARITY, WEAR, craft, isWear, own, topOf, weaponName } from './gear';
 import { bestMod, gain } from './gifts';
 import { FOES } from './foes';
 import { ITEMS, MATS, WEAPON } from './goods';
@@ -149,7 +149,7 @@ export function chest(g: Game, how: ChestHow, grade: Grade, who: string): Note {
 }
 const lootName = (l: NonNullable<Cell['chest']>['loot']) => (l.t === 'gold' ? 'お金' : l.t === 'item' ? ITEMS[l.id].name : l.t === 'weapon' ? `${RARITY[l.it.rar]!.name}の${isWear(l.it) ? '防具か飾り' : '武器'}` : '探している品物');
 function take(g: Game, t: Trip): string {
-  const l = here(t).chest!.loot; gain(g, 2); if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { const n = l.id === 'log' ? 2 : 1; g.bag[l.id] += n; return `${ITEMS[l.id].name}を${n > 1 ? `${n}つ` : ''}手に入れた。`; } if (l.t === 'weapon') return `${got(g, l.it)}を手に入れた。`; t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
+  const l = here(t).chest!.loot; gain(g, 2); if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { const n = l.id === 'log' || l.id === 'food' ? 2 : 1; g.bag[l.id] += n; return `${ITEMS[l.id].name}を${n > 1 ? `${n}つ` : ''}手に入れた。`; } if (l.t === 'weapon') return `${got(g, l.it)}を手に入れた。`; t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
 }
 /** 品を手に入れ、希少度つきの名を返す。手に入れた品は画面でくわしく見せる */
 export const found: Weapon[] = [];
@@ -191,8 +191,9 @@ export function effect(g: Game, e: Effect | undefined, who: string, rate = 1): O
   if (e.hp) { if (e.hp > 0) { for (const x of alive(g)) heal(x, e.hp * rate * thick); bits.push(`全員のHP+${Math.round(e.hp * rate * thick)}`); } else bits.push(hurt(m, -e.hp * rate * thick)); }
   if (e.lp) { if (e.lp > 0) { for (const x of alive(g)) x.lp = Math.min(sheetOf(x).maxLp, x.lp + 1); bits.push('全員のLP+1'); } else if (m.lp > 1) { m.lp -= 1; bits.push(`${nm(m)} LP-1`); } }
   if (e.gold) { const n = Math.round(e.gold * (e.gold > 0 ? rate * rich : 1)); const was = g.gold; g.gold = Math.max(0, g.gold + n); if (g.gold !== was) bits.push(`お金${n > 0 ? '+' : ''}${g.gold - was}`); }
-  if (e.item) { g.bag[e.item] += 1; bits.push(`${ITEMS[e.item].name}を手に入れた`); } if (e.weapon && WEAPON[e.weapon]) { if (e.crude) { const w = { ...craft(e.weapon, 1, { rar: 0 }), q: 0.5, dur: 6, top: 6 }; bits.push(`ひどい出来の${weaponName(own(g, w))}を手に入れた。6回で折れそうだ`); } else bits.push(`${got(g, craft(e.weapon, hardness(t), { min: e.weapon === 'crownblade' ? 3 : 1, luck: bestMod(g, 'luck') }))}を手に入れた`); }
+  if (e.item) { g.bag[e.item] += 1; bits.push(`${ITEMS[e.item].name}を手に入れた`); } if (e.weapon && (WEAPON[e.weapon] || WEAR[e.weapon])) { if (e.crude) { const arms = !!WEAPON[e.weapon]; const w = { ...craft(e.weapon, 1, { rar: 0 }), q: 0.5, ...(arms ? { dur: 6, top: 6 } : {}) }; bits.push(`ひどい出来の${weaponName(own(g, w))}を手に入れた${arms ? '。6回で折れそうだ' : ''}`); } else bits.push(`${got(g, craft(e.weapon, hardness(t), { min: e.weapon === 'crownblade' ? 3 : 1, luck: bestMod(g, 'luck') }))}を手に入れた`); }
   if (e.log) { const n = Math.max(1, Math.round(e.log * rate)); g.bag.log += n; bits.push(`木材+${n}`); } if (e.rope) { g.bag.rope += e.rope; bits.push(`縄+${e.rope}`); } if (e.iron) { const n = Math.max(1, Math.round(e.iron * rate)); g.bag.iron += n; bits.push(`鉄+${n}`); }
+  for (const id of ['food', 'cloth'] as const) if (e[id]) { const n = Math.max(1, Math.round(e[id] * rate)); g.bag[id] += n; bits.push(`${ITEMS[id].name}+${n}`); }
   if (e.xp) { gain(g, e.xp); bits.push('旅の経験がたまった'); } if (e.work) bits.push(...raise(g, e.work, rate > 1));
   if (e.mend) { let n = 0; for (const x of alive(g)) for (const id of x.arms) { const w = g.weapons.find((y) => y.id === id); if (w && w.dur < topOf(w)) { w.dur = Math.min(topOf(w), w.dur + Math.round(e.mend * rate)); n++; } } bits.push(n ? `武器の残り回数+${Math.round(e.mend * rate)}` : '武器はどれも万全だった'); }
   if (e.grow) { const n = Math.round(e.grow * rate); m.grown += n; m.hp += n; bits.push(`${nm(m)}の最大HP+${n}`); }
@@ -223,7 +224,7 @@ export function foretell(g: Game, e: Effect | undefined): string[] {
   if (!e) return []; const t = g.trip!; const k = meeting(t); const out: string[] = []; const add = (x: unknown, s: string) => { if (x) out.push(s); };
   if (e.work) { const w = workAt(t); const up = w && w.id === e.work.id && !e.work.crude && w.lv > 0; const lv = Math.min(WORK_LV, up ? w.lv + 1 : 1); out.push(e.work.crude ? `「ひどい${e.work.name}」が建つ。たいてい困りごとを起こし、やがて崩れる` : `「${e.work.name}」が${up ? '大きくなり' : 'ここに建ち'}、${pace(e.work.id, lv)}ターンごとに${WORKS[e.work.id].desc}`); }
   add(e.recruit !== undefined, `${e.recruit ? `${originOf(e.recruit).name}が` : '新しい仲間が1人'}加わる`); add(e.fell, k?.boss ? '敵に深手を負わせる' : `敵が${e.fell}体減る`); add(e.foe === 'leave', k ? '敵が去り、戦わずに済む' : '近くの敵が1組いなくなる'); add(e.foe === 'weaken', k ? '敵がひるみ、先に動ける' : '奥の敵が弱る'); add(e.foe === 'anger', k ? '敵が先に動く' : '敵に気づかれる'); add(e.ail, `敵が${{ stun: '動けなくなる', poison: '毒を受ける', soft: '打たれ弱くなる', weak: '弱る', guard: '', might: '' }[e.ail!]}`);
-  add(e.boon, e.boon ? `${e.boon.name}：${BOON[e.boon.id].desc}` : ''); add((e.hp ?? 0) > 0, '全員のHPがもどる'); add((e.hp ?? 0) < 0, '傷を負う'); add((e.lp ?? 0) > 0, '全員のLPがもどる'); add((e.lp ?? 0) < 0, 'LPが減る'); add((e.gold ?? 0) > 0, 'お金が手に入る'); add((e.gold ?? 0) < 0, `お金が${-(e.gold ?? 0)}減る`); add(e.item, `${e.item ? ITEMS[e.item].name : ''}が手に入る`); add(e.weapon, e.crude ? '6回で折れる、ひどい武器ができる' : '武器が手に入る'); add(e.log, '木材が手に入る'); add(e.rope, '縄が手に入る'); add(e.iron, '鉄が手に入る'); add(e.xp, '旅の経験がたまる');
+  add(e.boon, e.boon ? `${e.boon.name}：${BOON[e.boon.id].desc}` : ''); add((e.hp ?? 0) > 0, '全員のHPがもどる'); add((e.hp ?? 0) < 0, '傷を負う'); add((e.lp ?? 0) > 0, '全員のLPがもどる'); add((e.lp ?? 0) < 0, 'LPが減る'); add((e.gold ?? 0) > 0, 'お金が手に入る'); add((e.gold ?? 0) < 0, `お金が${-(e.gold ?? 0)}減る`); add(e.item, `${e.item ? ITEMS[e.item].name : ''}が手に入る`); add(e.weapon, WEAR[e.weapon ?? ''] ? (e.crude ? '守りの弱い、ひどい防具ができる' : '防具が手に入る') : e.crude ? '6回で折れる、ひどい武器ができる' : '武器が手に入る'); add(e.log, '木材が手に入る'); add(e.rope, '縄が手に入る'); add(e.iron, '鉄が手に入る'); add(e.food, '食材が手に入る'); add(e.cloth, '布が手に入る'); add(e.xp, '旅の経験がたまる');
   add(e.mend, '武器の残り回数がもどる'); add(e.grow, '最大HPがのびる'); add(e.time, '期限がのびる'); add(e.reveal, 'まわりの札がめくれる'); add(e.spy, '敵の居場所がわかる'); add(e.leap, '奥へ大きく進む'); add(e.elem, `${e.elem ? ELEM[e.elem].name : ''}の力が強まる`); add(e.chest, '宝箱が開く'); add(e.block, '道がひらける'); add(e.cell && e.cell !== 'plain', `ここが「${e.cell ? CELL[e.cell].name : ''}」に変わる`); add(e.turn, `${e.turn}ターンすぎる`); add(e.spawn, '敵が現れる'); add(e.next, '続きの出来事が起きる'); return out;
 }
 /** 札そのものを変える */
