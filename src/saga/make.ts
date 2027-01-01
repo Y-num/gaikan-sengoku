@@ -61,7 +61,7 @@ export function randomMade(): Made { const o = pick(ORIGINS); return { id: 'my:0
 export const randomName = (not: string) => shuffle(NAMES).find((n) => n !== not)!;
 /** 名簿に加える。隊に空きがあれば、そのまま同行する */
 export function welcome(g: Game, x: Made): Made | null {
-  if (g.made.length >= MADE_MAX) return null; const m = readMade({ ...x, id: `my:${1 + Math.max(0, ...g.made.map((q) => Number(q.id.slice(3))))}` }); if (!m) return null;
+  if (g.made.length >= MADE_MAX) return null; const id = 1 + Math.max(0, ...g.made.map((q) => Number(q.id.slice(3)))); const m = readMade({ ...x, id: `my:${id}`, uid: x.uid ?? `${g.seed}.${id}.${Math.floor(Math.random() * 46656).toString(36)}` }); if (!m) return null;
   g.made.push(m); register(g); g.members[m.id] = newMember(g, m.id, Math.max(g.chapter, Math.min(6, Math.floor(g.deep / 16)))); if (g.party.length < PARTY) g.party.push(m.id); return m;
 }
 /** 旅先で出会った人を迎える。育ちの希望があれば、それに合う人が来る */
@@ -82,5 +82,5 @@ export function readMade(x: unknown): Made | null {
   if (typeof x !== 'object' || x === null) return null; const m = x as Record<string, unknown>; const l = (typeof m.look === 'object' && m.look !== null ? m.look : {}) as Record<string, unknown>; if (typeof m.id !== 'string' || !/^my:\d+$/.test(m.id) || typeof m.name !== 'string' || !m.name.trim()) return null;
   const has = (list: [string, string][], v: unknown) => (list.some(([k]) => k === v) ? (v as string) : list[0]![0]); const n = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), 0, max - 1) : 0); const skills = (Array.isArray(m.skills) ? m.skills : []).filter((k, i, a): k is Kind => (ALL_KINDS as unknown[]).includes(k) && a.indexOf(k) === i).slice(0, SKILLS);
   const look: Look = { wear: has(WEARS, l.wear), mask: has(MASKS, l.mask), hair: has(HAIRS, l.hair), arms: (ARMS as unknown[]).includes(l.arms) ? (l.arms as Arms) : 'sword', c1: n(l.c1, TINTS.length), c2: n(l.c2, DYES.length), c3: n(l.c3, PAINTS.length) };
-  return { id: m.id, name: m.name.trim().slice(0, 8), epithet: typeof m.epithet === 'string' ? m.epithet.trim().slice(0, 12) : '', look, origin: originOf(String(m.origin)).id, nature: natureOf(String(m.nature)).id, skills, ...(typeof m.foe === 'string' && Object.hasOwn(KIN, m.foe) ? { foe: m.foe } : {}) };
+  return { id: m.id, name: m.name.trim().slice(0, 8), epithet: typeof m.epithet === 'string' ? m.epithet.trim().slice(0, 12) : '', look, origin: originOf(String(m.origin)).id, nature: natureOf(String(m.nature)).id, skills, ...(typeof m.foe === 'string' && Object.hasOwn(KIN, m.foe) ? { foe: m.foe } : {}), ...(typeof m.uid === 'string' && /^[\w.]{1,24}$/.test(m.uid) ? { uid: m.uid } : {}) };
 }

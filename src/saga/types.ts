@@ -53,7 +53,7 @@ export interface Member {
   tower?: { id: TowerId; rank: number; pts: number };
   /** 覚えている、研究でつくった魔法 */
   /** 本人の物語の進みと、1話目と2話目のあとに選んだ生き方。選ぶ前は -1 */
-  path: { ch: number; pick: [number, number] };
+  path: { ch: number; pick: [number, number]; /** ゆかりの街で話を聞いた数。ch より大きければ、次の話へ旅立てる */ on: number };
   spells: string[];
   /** 冒険を重ねて伸びた最大HP */
   grown: number;
@@ -211,7 +211,7 @@ export interface Draft { cards: { who: string | null; gift: Gift }[]; again: num
 
 /* ───── 自分でつくる仲間 ───── */
 export interface Look { wear: string; mask: string; hair: string; arms: Arms; c1: number; c2: number; c3: number }
-export interface Made { id: string; name: string; epithet: string; look: Look; origin: string; nature: string; skills: Kind[]; /** もとは敵だった者。敵の id */ foe?: string }
+export interface Made { id: string; name: string; epithet: string; look: Look; origin: string; nature: string; skills: Kind[]; /** もとは敵だった者。敵の id */ foe?: string; /** 周回をまたいで同じ人だとわかる印 */ uid?: string }
 
 /** 引き受けたクエスト。stat は、数える出来事の名。ware があれば、その特産品を届ける */
 export interface Quest { id: string; form: string; at: string; stat: string; need: number; have: number; title: string; text: string; who: string; gold: number; trust: number; fame: number; ware?: string; /** お礼の品と数 */ gift?: [string, number]; /** お礼に教わる、よその街への道 */ road?: string; /** 街の続きものの、何話目か */ saga?: number }

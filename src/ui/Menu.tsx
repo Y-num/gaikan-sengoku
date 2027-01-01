@@ -1,23 +1,25 @@
 /** メインメニュー。仲間・持ち物・クエスト・記録・設定をまとめる。街でも冒険の途中でも、上のボタンから開く */
 import { useState } from 'react';
-import type { Game } from '../saga/types';
+import type { Game, Made } from '../saga/types';
 import { ITEMS, ITEM_IDS } from '../saga/goods';
 import { OWN_PARTS, PART, ROADS } from '../saga/parts';
 import { ELEM } from '../saga/kinds';
-import { PERSON, nameOf } from '../saga/people';
-import { PARTY, dismiss, mainTale, refresh, toggleParty, townPlace } from '../saga/game';
+import { PERSON, figMade, nameOf } from '../saga/people';
+import { PARTY, dismiss, enlist, mainTale, refresh, toggleParty, townPlace } from '../saga/game';
 import { sheetOf } from '../saga/grow';
 import { MOD, modText } from '../saga/gear';
 import { RANKS, keysOf, rankLock } from '../saga/rank';
 import { forkAt } from '../saga/paths';
 import { BONDS, bondsNow } from '../saga/bonds';
-import { MADE_MAX, madeCost } from '../saga/make';
+import { MADE_MAX, madeCost, originOf } from '../saga/make';
+import { away } from '../saga/legacy';
 import { ready } from '../saga/quests';
 import { townName } from '../saga/towns';
 import { WARES, wareTier } from '../saga/wares';
 import { SCHOOLS } from '../saga/spells';
 import { DEEDS } from '../gm/deeds';
-import { honors } from '../play/fame';
+import { honors, jot } from '../play/fame';
+import { Pips } from './Path';
 import { bump, keep, talk, toast, useUI } from '../play/store';
 import { sfx } from '../audio/sfx';
 import { Bar, Face, Mark, Sheet } from './bits';
@@ -47,14 +49,21 @@ export function MainMenu({ first, onClose, onHelp, onSettings, make, onMap }: { 
         <div className="row menu-foot"><button className="btn" onClick={onHelp}>あそびかた</button><button className="btn" onClick={onSettings}>設定</button></div></>}
       {page === 'crew' && <><h3>旅立つ仲間　<small>{g.party.length}/{PARTY}人</small></h3>
           {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).filter((m) => !out || g.party.includes(m.id)).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small><i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i>HP{s.max}　LP{s.maxLp}{(keysOf(m) > 0 || !rankLock(g, m)) && <em className="news">{keysOf(m) ? 'スロットを開けられる' : 'ランクアップできる'}</em>}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : out ? null : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}
-          {!out && <><button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button><Bonds g={g} /></>}</>}
+          {!out && <><button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button><Roster g={g} /><Bonds g={g} /></>}</>}
       {page === 'bag' && <Holdings g={g} open={setWho} />}
       {page === 'quest' && <QuestLog g={g} busy={busy} out={out} show={onMap} />}
       {page === 'hall' && <Hall deeds={<Book g={g} />} />}
     </div>
       {who && <MemberSheet g={g} id={who} go={g.party.includes(who) ? setWho : undefined} onClose={() => setWho(null)} more={!out && g.made.some((m) => m.id === who) && <div className="row made-act">{!g.made.find((m) => m.id === who)?.foe && <button className="btn" onClick={() => { const id = who; setWho(null); make(id); }}>見た目を変える</button>}<button className="btn danger" onClick={() => { sfx('tap'); setBye(who); setWho(null); }}>別れる</button></div>} />}
-      {bye && <Sheet title={`${PERSON[bye]?.name}と別れますか`} onClose={() => setBye(null)}><p>この仲間は記録から消え、もとにはもどせません。持っていた武器は手もとに残ります。</p><div className="row"><button className="btn" onClick={() => setBye(null)}>やめておく</button><button className="btn danger" onClick={() => { const n = PERSON[bye]!.name; setBye(null); dismiss(g, bye); sfx('cancel'); keep(); bump(); toast(`${n}は旅立っていった`); }}>別れる</button></div></Sheet>}
+      {bye && <Sheet title={`${PERSON[bye]?.name}と別れますか`} onClose={() => setBye(null)}><p>{PERSON[bye] && g.made.find((m) => m.id === bye)?.foe && !g.members[bye]?.path.ch ? 'この仲間は、もう呼びもどせません。' : '物語の進みと姿は名簿に残り、また呼べます。パネルやランクは消えます。'}持っていた武器は手もとに残ります。</p><div className="row"><button className="btn" onClick={() => setBye(null)}>やめておく</button><button className="btn danger" onClick={() => { const n = PERSON[bye]!.name; setBye(null); dismiss(g, bye); sfx('cancel'); keep(); bump(); toast(`${n}は旅立っていった`); }}>別れる</button></div></Sheet>}
   </div>;
+}
+/** 前の周回や、別れた仲間の名簿。物語の進みと生き方をおぼえたまま、また隊に加わる */
+function Roster({ g }: { g: Game }) {
+  const { meta } = useUI(); const list = away(meta.crew, g); const [drop, setDrop] = useState<string | null>(null); const cost = madeCost(g); const full = g.made.length >= MADE_MAX; if (!list.length) return null;
+  const call = (made: Made) => { const why = enlist(g, made); if (why) { sfx('cancel'); toast(why); return; } sfx('victory'); keep(); bump(); toast(`${made.name}がもどってきた`); };
+  return <><h3>名簿　<small>{list.length}人</small></h3>{list.map(({ key, made, path }) => <div key={key} className="crew"><div className="crew-main"><Face id={figMade(made)} size={48} /><span><b>{made.name}<small>{made.epithet || originOf(made.origin).name}</small></b><Pips n={path.ch} /></span></div><span className="roster-act"><button className="btn" disabled={full} onClick={() => call(made)}>呼ぶ<small>{cost ? `お金${cost}` : '無料'}</small></button><button className="btn ghost" aria-label={`${made.name}を名簿から消す`} onClick={() => { sfx('tap'); setDrop(key); }}>消す</button></span></div>)}
+    {drop && meta.crew[drop] && <Sheet title={`${meta.crew[drop]!.made!.name}を名簿から消しますか`} onClose={() => setDrop(null)}><p>物語の進みも消え、もとにはもどせません。</p><div className="row"><button className="btn" onClick={() => setDrop(null)}>やめておく</button><button className="btn danger" onClick={() => { const k = drop; setDrop(null); jot((m) => { delete m.crew[k]; }); sfx('cancel'); bump(); }}>消す</button></div></Sheet>}</>;
 }
 /** 持ち物。道具と素材、武具、特産品 */
 function Holdings({ g, open }: { g: Game; open: (id: string) => void }) {

@@ -68,4 +68,4 @@ export function enroll(list: Made[], build: (m: Made) => Person) {
   for (const m of list) { const p = build(m); MADE[m.id] = m; PERSON[m.id] = p; NAMES[m.id] = m.name; PEOPLE.push(p); }
 }
 /** 駒と肖像の鍵。自作の仲間は見た目そのものを鍵にする */
-export const figOf = (id: string) => (MADE[id] ? (MADE[id]!.foe && FOES[MADE[id]!.foe!]?.fig) || `look:${JSON.stringify(MADE[id]!.look)}` : id);
+export const figMade = (m: Made) => (m.foe && FOES[m.foe]?.fig) || `look:${JSON.stringify(m.look)}`; export const figOf = (id: string) => (MADE[id] ? figMade(MADE[id]!) : id);

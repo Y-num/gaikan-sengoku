@@ -5,11 +5,12 @@ import { HEROES } from './tales';
 import { KATA } from './kata';
 import { PERSON } from './people';
 import { clamp } from './rng';
+import { readCrew, type Crew } from './legacy';
 import { HONORS, haveOf, type Honor } from './honors';
 export { GROUPS, HONORS, haveOf, type Honor } from './honors';
 
-export interface Meta { v: 1; fame: number; total: number; stats: Record<string, number>; got: Record<string, number>; stele: Record<string, number>; foes: Record<string, number>; kata: string[]; relics: Record<string, number>; carry: string[]; trial: number }
-export const blank = (): Meta => ({ v: 1, fame: 0, total: 0, stats: {}, got: {}, stele: {}, foes: {}, kata: [], relics: {}, carry: [], trial: 0 });
+export interface Meta { v: 1; fame: number; total: number; stats: Record<string, number>; got: Record<string, number>; stele: Record<string, number>; foes: Record<string, number>; kata: string[]; relics: Record<string, number>; carry: string[]; trial: number; /** 仲間の物語と、自分でつくった仲間の名簿 */ crew: Crew }
+export const blank = (): Meta => ({ v: 1, fame: 0, total: 0, stats: {}, got: {}, stele: {}, foes: {}, kata: [], relics: {}, carry: [], trial: 0, crew: {} });
 
 /* ───── 実績 ───── */
 const steps = (m: Meta, x: Honor) => { const v = haveOf(m, x); return x.steps.filter((n) => v >= n).length; };
@@ -64,6 +65,6 @@ export function backfill(m: Meta, g: Game, won: string[]) { peak(m, 'deep', g.de
 /* ───── しまう ───── */
 export const META_KEY = 'gaikan.saga.meta';
 const nums = (x: unknown, ok: (k: string) => boolean, top = 1e7): Record<string, number> => (typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(([k, n]) => ok(k) && Number.isFinite(n) && (n as number) > 0).map(([k, n]) => [k, Math.min(top, Math.floor(n as number))])) : {});
-export function readMeta(x: unknown): Meta { const b = blank(); if (typeof x !== 'object' || x === null) return b; const o = x as Partial<Meta>; const n = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.floor(v as number)) : 0); const m: Meta = { ...b, fame: n(o.fame), total: n(o.total), stats: nums(o.stats, (k) => k.length < 24), got: nums(o.got, (k) => HONORS.some((q) => q.id === k), 9), stele: nums(o.stele, (k) => STELES.some((q) => q.id === k), 9), foes: nums(o.foes, (k) => Object.hasOwn(FOES, k)), kata: (Array.isArray(o.kata) ? o.kata : []).filter((k, i, a) => KATA.some((q) => q.id === k) && a.indexOf(k) === i), relics: nums(o.relics, (k) => Object.hasOwn(RELIC, k), 3), trial: clamp(n(o.trial), 0, 10) }; for (const s of STELES) if (m.stele[s.id]) m.stele[s.id] = Math.min(m.stele[s.id]!, s.cost.length); m.carry = (Array.isArray(o.carry) ? o.carry : []).filter((id, i, a) => !!m.relics[id] && a.indexOf(id) === i).slice(0, shelfOf(m)); return m; }
+export function readMeta(x: unknown): Meta { const b = blank(); if (typeof x !== 'object' || x === null) return b; const o = x as Partial<Meta>; const n = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.floor(v as number)) : 0); const m: Meta = { ...b, crew: readCrew(o.crew), fame: n(o.fame), total: n(o.total), stats: nums(o.stats, (k) => k.length < 24), got: nums(o.got, (k) => HONORS.some((q) => q.id === k), 9), stele: nums(o.stele, (k) => STELES.some((q) => q.id === k), 9), foes: nums(o.foes, (k) => Object.hasOwn(FOES, k)), kata: (Array.isArray(o.kata) ? o.kata : []).filter((k, i, a) => KATA.some((q) => q.id === k) && a.indexOf(k) === i), relics: nums(o.relics, (k) => Object.hasOwn(RELIC, k), 3), trial: clamp(n(o.trial), 0, 10) }; for (const s of STELES) if (m.stele[s.id]) m.stele[s.id] = Math.min(m.stele[s.id]!, s.cost.length); m.carry = (Array.isArray(o.carry) ? o.carry : []).filter((id, i, a) => !!m.relics[id] && a.indexOf(id) === i).slice(0, shelfOf(m)); return m; }
 export function loadMeta(): Meta { try { return readMeta(JSON.parse(localStorage.getItem(META_KEY) ?? 'null')); } catch { return blank(); } }
 export function saveMeta(m: Meta) { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* 保存できない環境でも遊べる */ } }

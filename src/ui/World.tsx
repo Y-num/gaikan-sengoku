@@ -17,13 +17,14 @@ import { sfx } from '../audio/sfx';
 import { TOWERS } from '../saga/spire';
 import { ELEM } from '../saga/kinds';
 import { Pic } from './glyph';
-import { Bar } from './bits';
+import { Bar, Face } from './bits';
 import { Chart } from './Chart';
 import { Mods } from './Gear';
 import { Stars } from './Hall';
 import { Trek } from './Trek';
 import { PathList } from './Path';
 import { forkAt } from '../saga/paths';
+import { callsAt } from '../saga/calls';
 
 const done = () => { keep(); bump(); honors(); };
 export const Level = ({ n }: { n: number }) => <span className="shop-lv" aria-label={`流通レベル${n}`}>{Array.from({ length: SHOP_TOP }, (_, i) => <i key={i} className={i < n ? 'on' : ''} />)}</span>;
@@ -51,8 +52,8 @@ function FarLand({ g, k, row }: { g: Game; k: number; row: (x: Site) => React.Re
   return <><div className="town-card"><header><b>{farName(g, k)}</b><em>果ての地　{k}つ目</em></header>{held > 0 && <p>隊の最大HPと与える傷　+{held}%</p>}</div><h3>冒険地　<small>{done2}/{FAR_SITES}</small></h3>{farSites(g, k).map(row)}</>;
 }
 function Around({ g, at, main, row, all, setAll, look, setLook, busy }: { g: Game; at: string; main: Tale | undefined; row: (x: Site) => React.ReactNode; all: boolean; setAll: (x: boolean) => void; look: string | null; setLook: (x: string | null) => void; busy: boolean }) {
-  const q = TOWN[at]!; const spire = TOWERS.find((x) => x.at === at); const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const secrets = secretsOf(g, at); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
-  return <><div className="town-card"><header><b>{townName(at)}</b><Level n={lvOf(g, at)} />{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。</p>{spire && <p className="spire-line" style={{ '--c': spire.color } as React.CSSProperties}><Pic n="orb" size={18} /><b>{spire.name}</b>{spire.els.map((e) => ELEM[e].name).join('・')}の魔素</p>}</div>
+  const q = TOWN[at]!; const friends = callsAt(g, at); const spire = TOWERS.find((x) => x.at === at); const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const secrets = secretsOf(g, at); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
+  return <><div className="town-card"><header><b>{townName(at)}</b><Level n={lvOf(g, at)} />{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。</p>{spire && <p className="spire-line" style={{ '--c': spire.color } as React.CSSProperties}><Pic n="orb" size={18} /><b>{spire.name}</b>{spire.els.map((e) => ELEM[e].name).join('・')}の魔素</p>}{friends.length > 0 && <p className="friend-line">{friends.map((m) => <Face key={m.id} id={m.id} size={28} />)}<span>仲間の物語</span></p>}</div>
     {main?.place === at && <Trek t={main} main busy={busy} />}
     {secrets.length > 0 && <><h3>酒場で聞いた場所　<small>{secrets.length}か所</small></h3>{secrets.map(row)}</>}
     <h3>冒険地</h3>{baseSites(g, at).map(row)}
@@ -83,7 +84,7 @@ export function Board({ g, busy, open }: { g: Game; busy: boolean; open: () => v
 export function QuestLog({ g, busy, out, show }: { g: Game; busy: boolean; out: boolean; show: (id: string) => void }) {
   const [part, setPart] = useState(() => (g.quests.some((q) => ready(g, q)) ? 1 : Object.values(g.members).some((m) => forkAt(m) >= 0) ? 2 : 0)); const side = part === 1; const main = mainTale(g); const h = heroOf(g);
   const turn = async (q: Quest) => { const r = report(g, q.id); if (!r) { sfx('cancel'); return; } sfx('victory'); jot((m) => earn(m, q.fame)); tally('quest'); tally(`qf:${q.form}`); tally(`qt:${q.at}`); refresh(g); const s = q.saga !== undefined ? SAGAS[q.at]![q.saga]! : null; if (s) await talk(s.close, s.title); done(); toast(`「${q.title}」　お金+${q.gold}　名声+${q.fame}${q.gift ? `　${giftText(q)}` : ''}${q.road ? `　${townName(q.road)}への道を教わった` : ''}${r.prize ? '　名のある品を手に入れた' : ''}${risen(g, q.at, r.up)}`); };
-  return <><div className="seg">{['メイン', `サブ　${g.quests.length}`, '仲間の物語'].map((x, i) => <button key={i} className={part === i ? 'on' : ''} onClick={() => { sfx('tap'); setPart(i); }}>{x}</button>)}</div>{part === 2 && <PathList g={g} busy={busy} out={out} />}
+  return <><div className="seg">{['メイン', `サブ　${g.quests.length}`, '仲間の物語'].map((x, i) => <button key={i} className={part === i ? 'on' : ''} onClick={() => { sfx('tap'); setPart(i); }}>{x}</button>)}</div>{part === 2 && <PathList g={g} busy={busy} out={out} show={show} />}
     {part === 0 && <><h3>{h.title}　<small>{g.chapter}/{h.tales.length}話</small></h3>{main ? out ? <div className="quest saga"><header><b>{main.title}</b><small>{townName(main.place)}</small></header><p>{main.goal.text}</p></div> : <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。</p>}
       {g.chapter > 0 && <><h3>果たした話</h3><ol className="told">{h.tales.slice(0, g.chapter).map((t, i) => <li key={t.id}><small>第{i + 1}話</small><b>{t.title}</b><small>{townName(t.place)}</small></li>)}</ol></>}</>}
     {side && <>{!g.quests.length && <p className="hint">まだありません。</p>}

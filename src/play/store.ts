@@ -8,6 +8,7 @@ import type { Guard } from '../saga/hands';
 import { bless, crown, load, newGame, revive, save, wipe } from '../saga/game';
 import { loadMeta, perksOf, readMeta, saveMeta, type Meta } from '../saga/meta';
 import { register } from '../saga/make';
+import { weave } from '../saga/legacy';
 import { defaultLLMSettings, type LLMSettings, type ProviderId } from '../gm/providers';
 import type { BoardView } from '../three/boardView';
 import type { BattleView } from '../three/battleView';
@@ -66,7 +67,9 @@ export function toast(text: string) { const id = ++seq; set({ toast: { id, text 
 export const say = (n: Note) => set({ note: { ...n, key: ++seq } });
 export const setOpt = (p: Partial<Opt>) => { const opt = { ...ui.opt, ...p }; write(OPT, opt); set({ opt }); };
 export const setLLM = (llm: LLMSettings) => { write(LLM, llm); set({ llm }); };
-export const keep = () => { if (ui.game && !save(ui.game)) toast('この端末では保存できません'); };
+/** 仲間の物語と、自作の仲間の名簿を、周回をまたぐ記録とそろえる */
+const carry = (g: Game) => { const r = weave(ui.meta.crew, g); if (r.saved) saveMeta(ui.meta); return r.lifted; };
+export const keep = () => { if (ui.game && carry(ui.game)) bless(ui.game, perksOf(ui.meta)); if (ui.game && !save(ui.game)) toast('この端末では保存できません'); };
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 結びのあとも旅を続ける */
 export const goOn = () => { const g = ui.game; if (!g) return; g.after = true; keep(); set({ screen: screenOf(g) }); };
@@ -85,7 +88,7 @@ const drop = () => { endTalk = endReel = null; };
 /* ───── 画面の行き来 ───── */
 const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, squad: null, parley: null, toss: false, snipe: false, cast: null, rite: null, brace: null, loot: [], lesson: null, fin: null };
 export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended && !g.after ? 'ending' : g.trip ? 'field' : g.dive ? 'dive' : 'town');
-export function open(g: Game) { drop(); register(g); bless(g, perksOf(ui.meta)); set({ ...clean, game: g, screen: screenOf(g) }); }
+export function open(g: Game) { drop(); register(g); carry(g); bless(g, perksOf(ui.meta)); set({ ...clean, game: g, screen: screenOf(g) }); }
 export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }
 export function toTitle() { drop(); if (ui.game) keep(); set({ ...clean, game: null, saved: load(), screen: 'title' }); }
 export function erase() { drop(); wipe(); set({ ...clean, game: null, saved: null, screen: 'title' }); }

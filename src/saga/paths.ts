@@ -184,9 +184,9 @@ const ROOTS: Record<string, Root> = {
   giant: r('折れた力石', '力くらべの相手', 'fort/石切りの丘', 'mine/骨鉱山の荷あげ場', 'gate/赤土の巨人岩', 'B:golem', '力は、だれかを持ちあげるためにあった'),
   shadow: r('盗んだ指輪', '指輪の持ち主', 'port/夜宴の港の屋根裏', 'reef/珊瑚の港の質屋', 'dusk/黄昏の門の裏道', 'B:owl', '盗んだ物を返すのは、盗むより難しかった'),
   hunter: r('最初の矢じり', '弓の師', 'forest/蒼牙の森のはずれ', 'frost/白樹の里の狩り小屋', 'forest/大熊の谷', 'B:bear', '追うべきものと、見のがすものの区別がついた'),
-  mage: r('燃えた帳面', '塔で別れた同期', 'cathedral/聖火大聖堂の裏手', 'cloud/雲上の僧院の書庫', 'tomb/眠る王の書庫', 'B:keeper', '答えではなく、問いのほうを持ち帰った'),
+  mage: r('燃えた帳面', '塔で別れた同期', 'cathedral/聖火大聖堂の裏手', 'oasis/砂海の泉の星見の塔', 'tomb/眠る王の書庫', 'B:keeper', '答えではなく、問いのほうを持ち帰った'),
   healer: r('割れた薬びん', '助けられなかった人の家族', 'ferry/霧の船着き場の診療所', 'whale/鯨骨の浜の村', 'castle/鉄棺城の病棟', 'B:captain', '今度は、間に合った'),
-  monk: r('すりきれた拳布', '山をおりた先輩', 'cloud/雲上の僧院の石段', 'ember/火の山の里の闘技場', 'cloud/雲上の僧院の頂', 'B:storm', '勝ちたい相手は、きのうの自分だった'),
+  monk: r('すりきれた拳布', '山をおりた先輩', 'frost/白樹の里の行場', 'ember/火の山の里の闘技場', 'cloud/雲上の僧院の頂', 'B:storm', '勝ちたい相手は、きのうの自分だった'),
   trader: r('初めての帳簿', 'だまされた取引相手', 'oasis/砂海の泉の市', 'port/夜宴の港の倉', 'gate/赤土の地下銀行', 'B:lender', 'いちばん高い品は、信用だった'),
   carpenter: r('親方のかんな', '建てかけの家の主', 'forest/蒼牙の森の伐り場', 'ferry/霧の船着き場の造船所', 'castle/棺工房の最下層', 'B:titan', '直せないものは、ないと言いきった'),
   foe: r('すみかの匂い', 'かつての群れ', 'forest/蒼牙の森の獣道', 'mine/骨鉱山の横穴', 'forest/群れの谷', 'B:alpha', '帰る場所は、もうこちらにあった'),
@@ -213,11 +213,15 @@ function own(m: Made): Path {
 export function pathOf(id: string): Path | undefined { const x = PATHS[id]; if (x) return x; const m = MADE[id]; if (!m) return undefined; const key = JSON.stringify(m); const c = cache.get(id); if (c?.key === key) return c.path; const path = own(m); cache.set(id, { key, path }); return path; }
 export const PATHS: Record<string, Path> = Object.fromEntries(LIST.map((x) => [x.who, x]));
 export const CHAPTERS = 3; export const PATH_HP = 14;
+/** 得意のスキルを高める力の名 */
+const prideMod = (id: string): Mod => ({ id: `k:${pride(id)}`, n: 1 });
+/** 1話ごとに身につく力。このほかにスキルスロットが増える */
+export const gainOf = (id: string, i: number): Mod[] => [{ id: 'hp', n: PATH_HP }, ...(i === 1 ? [{ id: 'lpmax', n: 1 }] : [prideMod(id)])];
 
 /* ───── 進みと、身についた力 ───── */
 export const pathDone = (m: Member) => m.path.ch >= CHAPTERS;
-/** 身についた力。話を1つ果たすごとに最大HPがのび、選んだ生き方が効く */
-export function pathMods(m: Member): Mod[] { const p = pathOf(m.id); if (!p || !m.path?.ch) return []; return [{ id: 'hp', n: m.path.ch * PATH_HP }, ...p.forks.flatMap((o, i) => (m.path.ch > i ? o[m.path.pick[i]!]?.mods ?? [] : [])), ...(pathDone(m) ? p.gift.mods : [])]; }
+/** 身についた力。話を果たすごとに最大HPと、得意なスキルか最大LPがのび、選んだ生き方が効く */
+export function pathMods(m: Member): Mod[] { const p = pathOf(m.id); if (!p || !m.path?.ch) return []; return [...Array.from({ length: m.path.ch }, (_, i) => gainOf(m.id, i)).flat(), ...p.forks.flatMap((o, i) => (m.path.ch > i ? o[m.path.pick[i]!]?.mods ?? [] : [])), ...(pathDone(m) ? p.gift.mods : [])]; }
 /** まだ生き方を選んでいない話。無ければ -1 */
 export const forkAt = (m: Member) => [0, 1].findIndex((i) => m.path.ch > i && m.path.pick[i]! < 0);
 export const soloArt = (m: Member): Art | null => { const p = pathOf(m.id); return p && pathDone(m) ? ARTS[p.art] ?? null : null; };
@@ -229,7 +233,7 @@ export function pathTale(m: Member, now: number, at = m.path.ch): Tale | null {
   return { id: `path:${m.id}:${at}`, path: { who: m.id, ch: at }, title: c.title, place: c.place, land: c.land, rank, size, turns: Math.round((size * 6.6 + 12) * k), brief: c.brief, open: c.open, close: c.close, events: [{ ...c.event, choices: c.event.choices.map((x) => ({ ...x, diff: clamp(x.diff + Math.min(5, rank), 1, 6) })) }], goal: { kind: c.kind, text: c.what, ...(c.kind === 'gather' ? { need: 2 } : {}), ...(c.foes ? { foes: c.foes } : {}), ...(c.meet ? { lines: c.meet } : {}) }, main: false, gold: 90 + rank * 40 + at * 40, power: 1 + rank * 0.05 + at * 0.05 };
 }
 /** 話を果たした。1つ進んだら true */
-export function advance(g: Pick<Game, 'members'>, t: Tale): boolean { const m = t.path && g.members[t.path.who]; if (!m || m.path.ch !== t.path!.ch) return false; m.path.ch += 1; return true; }
-export const readPath = (x: unknown): Member['path'] => { const o = (typeof x === 'object' && x !== null ? x : {}) as { ch?: unknown; pick?: unknown }; const n = (v: unknown, lo: number, hi: number, d: number) => (Number.isInteger(v) ? clamp(v as number, lo, hi) : d); const l = Array.isArray(o.pick) ? o.pick : []; return { ch: n(o.ch, 0, CHAPTERS, 0), pick: [n(l[0], -1, 1, -1), n(l[1], -1, 1, -1)] }; };
-export const newPath = (): Member['path'] => ({ ch: 0, pick: [-1, -1] });
+export function advance(g: Pick<Game, 'members'>, t: Tale): boolean { const m = t.path && g.members[t.path.who]; if (!m || m.path.ch !== t.path!.ch) return false; m.path.ch += 1; m.path.on = Math.max(m.path.on, m.path.ch); return true; }
+export const readPath = (x: unknown): Member['path'] => { const o = (typeof x === 'object' && x !== null ? x : {}) as { ch?: unknown; pick?: unknown; on?: unknown }; const n = (v: unknown, lo: number, hi: number, d: number) => (Number.isInteger(v) ? clamp(v as number, lo, hi) : d); const l = Array.isArray(o.pick) ? o.pick : []; const c = n(o.ch, 0, CHAPTERS, 0); return { ch: c, on: Math.max(c, n(o.on, 0, CHAPTERS, 0)), pick: [n(l[0], -1, 1, -1), n(l[1], -1, 1, -1)] }; };
+export const newPath = (): Member['path'] => ({ ch: 0, pick: [-1, -1], on: 0 });
 export const kindName = (a: Art) => KINDS[a.kind].name; export const PATH_IDS = PEOPLE.map((p) => p.id);

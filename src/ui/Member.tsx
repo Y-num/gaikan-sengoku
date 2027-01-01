@@ -14,7 +14,7 @@ import { forkAt, pathOf, soloArt } from '../saga/paths';
 import { PathBody, SoloCard } from './Path';
 import { leanText } from '../saga/parley';
 import { sfx } from '../audio/sfx';
-import { ORB_MAX, RANKS, RANK_TOP, bestOpen, keysOf, meritNeed, openSlot, rankFee, rankLock, rankUp, useOrb } from '../saga/rank';
+import { ORB_MAX, RANKS, RANK_TOP, bestOpen, keysOf, meritNeed, openSlot, rankFee, rankLock, rankUp, slotsFull, useOrb } from '../saga/rank';
 import { Bar, Chains, Face, HexBoard, Lp, Mark, Sheet, bonusText, slotName } from './bits';
 import { Pic } from './glyph';
 import { TOWER } from '../saga/spire';
@@ -74,8 +74,8 @@ function Spells({ g, id }: { g: Game; id: string }) {
 function Ranks({ g, id }: { g: Game; id: string }) {
   const m = g.members[id]!; const keys = keysOf(m); const top = m.rank >= RANK_TOP; const need = meritNeed(m); const away = !!g.trip || !!g.dive; const why = away ? '街にいるときに上げられます' : rankLock(g, m);
   const up = () => { if (rankUp(g, m)) { sfx('spark'); toast(`ランク${RANKS[m.rank]}に上がった。スロットを1つ開けられます`); keep(); bump(); } else { sfx('cancel'); toast(why ?? ''); } };
-  const orb = () => { if (useOrb(g, m)) { sfx('spark'); toast('宝珠が光った。スロットを1つ開けられます'); keep(); bump(); } else { sfx('cancel'); toast(m.orbs >= ORB_MAX ? 'この仲間には、もう使えません' : '拡張の宝珠を持っていません'); } };
+  const orb = () => { if (useOrb(g, m)) { sfx('spark'); toast('宝珠が光った。スロットを1つ開けられます'); keep(); bump(); } else { sfx('cancel'); toast(m.orbs >= ORB_MAX || slotsFull(m) ? 'この仲間には、もう使えません' : '拡張の宝珠を持っていません'); } };
   return <section className="ranks"><div className="rank-row"><b className={`rank r${m.rank}`} aria-label={`ランク${RANKS[m.rank]}`}>{RANKS[m.rank]}</b><span><small>冒険者ランク</small>{top ? <small>いちばん上のランクです</small> : <><Bar v={m.merit} max={need} /><small>功績 {m.merit}/{need}</small></>}</span><button className={`btn ${!why ? 'main' : ''}`} disabled={top || away} onClick={up}>ランクアップ<small>{top ? '完了' : `お金${rankFee(m)}`}</small></button></div>
-    <div className="rank-row"><span className="wear-mark orb" style={{ width: 38, height: 38 }}><Pic n="orb" size={30} /></span><span><b>拡張の宝珠</b><small>持っている数 {g.bag.orb}　使った数 {m.orbs}/{ORB_MAX}</small></span><button className="btn" disabled={!g.bag.orb || m.orbs >= ORB_MAX} onClick={orb}>使う</button></div>
+    <div className="rank-row"><span className="wear-mark orb" style={{ width: 38, height: 38 }}><Pic n="orb" size={30} /></span><span><b>拡張の宝珠</b><small>持っている数 {g.bag.orb}　使った数 {m.orbs}/{ORB_MAX}</small></span><button className="btn" disabled={!g.bag.orb || m.orbs >= ORB_MAX || slotsFull(m)} onClick={orb}>使う</button></div>
     {keys > 0 ? <p className="keys"><span>スロットをあと<b>{keys}つ</b>開けられます</span><button className="btn" onClick={() => { const i = bestOpen(m, PERSON[id]!.apt); if (openSlot(m, i)) { if (!g.trip) m.hp = sheetOf(m).max; sfx('panel'); toast(`${slotName(i)}のスロットが開いた`); keep(); bump(); } }}>おまかせ</button></p> : <p className="hint">スキルスロット　{7 + m.open.length}/19</p>}</section>;
 }

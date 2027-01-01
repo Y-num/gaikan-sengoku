@@ -15,9 +15,14 @@ export function rankLock(g: Game, m: Member): string | null { return m.rank >= R
 export function rankUp(g: Game, m: Member): boolean { if (rankLock(g, m)) return false; g.gold -= rankFee(m); m.merit -= meritNeed(m); m.rank += 1; return true; }
 /** 冒険を果たすと功績がたまる。留守番の仲間にも半分入る */
 export function earn(g: Game, n: number) { for (const [id, m] of Object.entries(g.members)) m.merit += g.party.includes(id) ? n : Math.floor(n / 2); }
-export function useOrb(g: Game, m: Member): boolean { if (!g.bag.orb || m.orbs >= ORB_MAX) return false; g.bag.orb -= 1; m.orbs += 1; return true; }
+export function useOrb(g: Game, m: Member): boolean { if (!g.bag.orb || m.orbs >= ORB_MAX || slotsFull(m)) return false; g.bag.orb -= 1; m.orbs += 1; return true; }
+/** 仲間の物語でもらえるスロットの数。果たした話の数ごとの合計 */
+export const PATH_KEYS = [0, 1, 2, 4] as const; export const pathKeys = (ch: number) => PATH_KEYS[ch] ?? 0;
+const given = (m: Member) => Math.min(SLOTS - CORE, m.rank + m.orbs + pathKeys(m.path.ch));
+/** これ以上は増やせない */
+export const slotsFull = (m: Member) => given(m) >= SLOTS - CORE;
 /** まだ開けていないスロットの数 */
-export const keysOf = (m: Member) => Math.max(0, m.rank + m.orbs - m.open.length);
+export const keysOf = (m: Member) => Math.max(0, given(m) - m.open.length);
 export const openSlots = (m: Member) => [0, 1, 2, 3, 4, 5, 6, ...m.open];
 export function openSlot(m: Member, i: number): boolean { if (!keysOf(m) || i < CORE || i >= SLOTS || m.open.includes(i)) return false; m.open.push(i); return true; }
 
