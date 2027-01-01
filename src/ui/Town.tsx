@@ -23,17 +23,19 @@ import { MADE_MAX, madeCost } from '../saga/make';
 import { DEEDS } from '../gm/deeds';
 
 import { Hall } from './Hall';
-import { refresh } from '../saga/game';
+import { rankNow, refresh } from '../saga/game';
 import { BONDS, bondsNow } from '../saga/bonds';
 import { townName } from '../saga/towns';
 import { TOWN } from '../saga/wares';
 import { ready } from '../saga/quests';
 import { honors } from '../play/fame';
 import { came, Trek } from './Trek';
-import { Brand, Market, MapTab, QuestTab, TownShop } from './World';
+import { Brand, Market, MapTab, QuestTab, TownShop, aimAt } from './World';
+import { Voices } from './Voices';
+import { askedToday, canDeep, folkOf, hasRoad } from '../saga/folk';
 
-type Tab = 'go' | 'quest' | 'deep' | 'shop' | 'forge' | 'crew' | 'hall';
-const TABS: [Tab, string][] = [['go', '地図'], ['quest', '依頼'], ['deep', '百層'], ['crew', '仲間'], ['shop', '店'], ['forge', '鍛冶'], ['hall', '記録']];
+type Tab = 'go' | 'talk' | 'quest' | 'deep' | 'shop' | 'forge' | 'crew' | 'hall';
+const TABS: [Tab, string][] = [['go', '地図'], ['talk', '会話'], ['quest', '依頼'], ['deep', '百層'], ['crew', '仲間'], ['shop', '店'], ['forge', '鍛冶'], ['hall', '記録']];
 const owner = (g: Game, wid: number) => Object.values(g.members).find((m) => m.arms.includes(wid) || m.wear.includes(wid))?.id;
 const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); bump(); toast(text); } else { sfx('cancel'); toast('お金が足りません'); } };
 
@@ -47,10 +49,11 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
   return (
     <div className="screen town">
       <div className="view town-view" ref={box}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}の街</h2></div><span className="gold"><small>お金</small>{g.gold}</span><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button><button className="ico" onClick={onSettings} aria-label="設定"><Icon n="gear" /></button></header></div>
-      <nav className="tabs">{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}>{n}{k === 'quest' && g.quests.some((q) => ready(g, q)) && <i className="news-dot" />}{k === 'crew' && bondsNow(g).length > 0 && <i className="news-dot" />}</button>)}</nav>
+      <nav className="tabs">{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}>{n}{k === 'talk' && folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g)))) && <i className="news-dot" />}{k === 'quest' && g.quests.some((q) => ready(g, q)) && <i className="news-dot" />}{k === 'crew' && bondsNow(g).length > 0 && <i className="news-dot" />}</button>)}</nav>
       <div className="town-body" key={tab}>
         {tab === 'quest' && <><QuestTab g={g} busy={busy} /><h3>急ぎの依頼　<small>いまだけ</small></h3>{g.subs.map((t) => <Trek key={t.id} t={t} busy={busy} />)}</>}
-        {tab === 'go' && <><MapTab key={g.at} g={g} busy={busy} />{main && main.place !== g.at && <><h3>物語の続き　<small>{townName(main.place)}</small></h3><Trek t={main} main busy={busy} /></>}{!main && <p className="hint strong">物語は結ばれました。地図の先の土地と、足の下の百層が残っています。</p>}
+        {tab === 'talk' && <Voices key={g.at} g={g} show={(id) => { aimAt(id); setTab('go'); }} />}
+        {tab === 'go' && <><MapTab key={g.at} g={g} busy={busy} chat={() => setTab('talk')} />{main && main.place !== g.at && <><h3>物語の続き　<small>{townName(main.place)}</small></h3><Trek t={main} main busy={busy} /></>}{!main && <p className="hint strong">物語は結ばれました。地図の先の土地と、足の下の百層が残っています。</p>}
           {!g.made.length && <button className="row call" onClick={() => make()}><span><b>自分だけの仲間をつくる</b><small>姿も育ちも得意も選べます。1人目は無料</small></span><em>つくる</em></button>}
           <button className="row call" onClick={() => { sfx('tap'); setTab('deep'); }}><span><b>百層の迷宮</b><small>{g.deep ? `第${g.deep}層まで踏破` : '物語とは別に、いつでも挑めます'}</small></span><em>第{bestDepth(g.deep)}層へ</em></button></>}
         {tab === 'hall' && <><Hall /><button className="row" onClick={() => { sfx('page'); setBook(true); }}><span><b>行動記録</b><small>自由な行動で果たしたことが、ここに残ります</small></span><em>{g.feats.length}/{DEEDS.length + 1}</em></button></>}

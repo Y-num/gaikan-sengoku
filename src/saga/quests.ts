@@ -6,7 +6,7 @@ import { ELEM } from './kinds';
 import { ITEMS } from './goods';
 import { craft, own } from './gear';
 import { dropWare, giveWare, lvOf, siteLv, siteOf, sitesAt, trust } from './towns';
-import { knownTowns } from './sites';
+import { hear, knownTowns } from './sites';
 import { TOWN, WARE } from './wares';
 import { chance, clamp, irand, pick } from './rng';
 
@@ -31,7 +31,8 @@ const FORMS: Form[] = [
   { id: 'floor', from: 1, w: 5, make: (_g, _a, r) => { const n = 1 + Math.floor(r / 2); return { stat: 'floors', need: n, title: '百層のたより', text: `百層の迷宮で、層を${n}つ踏破する`, who: '迷宮の番人', pay: 1.15 }; } },
   { id: 'ware', from: 1, w: 9, make: (g, at, r) => { const q = TOWN[at]!; const known = knownTowns(g).map((t) => t.ware).filter((id) => id !== q.ware); const want = q.wants.filter((id) => known.includes(id)); const x = WARE[want.length && chance(0.65) ? pick(want) : pick(known)]!; const n = 2 + Math.floor(r / 3); return { stat: 'ware', need: n, ware: x.id, title: `${x.name}がほしい`, text: `${x.name}を${n}つ届ける（${PLACES[x.town]!.name}の名産）`, who: pick(['市場の女主人', '旅籠の料理番', '仕立て屋']), pay: 0.5 + (x.price * n) / 90 }; } },
   { id: 'sway', from: 2, w: 3, make: () => ({ stat: 'sway', need: 1, title: '話せばわかる', text: '敵を1組、仲間に引き入れる', who: '物しずかな修道士', pay: 1.2 }) },
-  { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '冒険地を果たして、新しい場所を1つ見つける', who: '測量士の親方', pay: 1.35 }) },
+  { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '街の人に聞くか、道で見つけて、新しい場所を1つ地図に足す', who: '測量士の親方', pay: 1.35 }) },
+  { id: 'chat', from: 1, w: 5, make: () => ({ stat: 'chat', need: 3, title: '街の声を聞く', text: '街の人から、話を3つ聞き出す', who: 'うわさ好きの床屋' }) },
   { id: 'star', from: 1, w: 4, make: () => ({ stat: 'perfect', need: 1, title: '見事な仕事', text: '物語か冒険地を、星3つで果たす', who: 'ギルドの長', pay: 1.2 }) },
 ];
 const MARK: ItemId[] = ['salve', 'elixir', 'whet', 'iron', 'rope', 'food', 'cloth', 'log'];
@@ -43,7 +44,9 @@ export function newQuest(g: Game, at: string, rank: number, not: string[]): Ques
 export const boardSize = (g: Game, at: string) => 3 + (lvOf(g, at) >= 2 ? 1 : 0) + (lvOf(g, at) >= 4 ? 1 : 0);
 /** 掲示板を入れかえる */
 export function pinUp(g: Game, rank: number, towns: string[]) { g.posts = {}; for (const at of towns) { const list: Quest[] = []; for (let i = 0; i < 20 && list.length < boardSize(g, at); i++) { const q = newQuest(g, at, rank, [...list, ...g.quests.filter((x) => x.at === at)].map((x) => x.form)); if (q) list.push(q); } g.posts[at] = list; } }
-export function takeQuest(g: Game, id: string): boolean { if (g.quests.length >= QUEST_MAX) return false; for (const list of Object.values(g.posts)) { const i = list.findIndex((q) => q.id === id); if (i >= 0) { g.quests.push(...list.splice(i, 1)); return true; } } return false; }
+/** 頼まれごとで名の出た場所は、地図に書きこまれる */
+const lead = (g: Game, q: Quest) => { const x = siteOfQuest(q); if (x) hear(g, x.id); };
+export function takeQuest(g: Game, id: string): boolean { if (g.quests.length >= QUEST_MAX) return false; for (const list of Object.values(g.posts)) { const i = list.findIndex((q) => q.id === id); if (i >= 0) { const [x] = list.splice(i, 1); g.quests.push(x!); lead(g, x!); return true; } } return false; }
 export const dropQuest = (g: Game, id: string) => { g.quests = g.quests.filter((q) => q.id !== id); };
 /** 出来事を数える。果たしたクエストを返す */
 export function questStep(g: Game, stat: string, n = 1): Quest[] { const out: Quest[] = []; for (const q of g.quests) { if (q.stat !== stat || q.have >= q.need) continue; q.have = Math.min(q.need, q.have + n); if (q.have >= q.need) out.push(q); } return out; }
@@ -144,5 +147,5 @@ export const SAGAS: Record<string, Saga[]> = {
 };
 /** いま受けられる続きもの */
 export const sagaNow = (g: Game, at: string): Saga | undefined => { const i = g.sagas[at] ?? 0; return g.quests.some((x) => x.at === at && x.saga !== undefined) ? undefined : SAGAS[at]?.[i]; };
-export function takeSaga(g: Game, at: string): Quest | null { const s = sagaNow(g, at); const i = g.sagas[at] ?? 0; if (!s || g.quests.length >= QUEST_MAX) return null; const r = TOWN[at]!.level; g.seq += 1; const x: Quest = { id: `q${g.seq}`, form: 'saga', at, saga: i, stat: s.stat, need: s.need, have: 0, title: s.title, text: s.text, who: s.who, gold: 90 + r * 45 + i * 50, trust: 16 + i * 8, fame: 3 + i * 2, ...(s.ware ? { ware: s.ware } : {}) }; g.quests.push(x); return x; }
+export function takeSaga(g: Game, at: string): Quest | null { const s = sagaNow(g, at); const i = g.sagas[at] ?? 0; if (!s || g.quests.length >= QUEST_MAX) return null; const r = TOWN[at]!.level; g.seq += 1; const x: Quest = { id: `q${g.seq}`, form: 'saga', at, saga: i, stat: s.stat, need: s.need, have: 0, title: s.title, text: s.text, who: s.who, gold: 90 + r * 45 + i * 50, trust: 16 + i * 8, fame: 3 + i * 2, ...(s.ware ? { ware: s.ware } : {}) }; g.quests.push(x); lead(g, x); return x; }
 export const siteOfQuest = (x: Quest) => (x.stat.startsWith('site:') ? siteOf(x.stat.slice(5)) : undefined);

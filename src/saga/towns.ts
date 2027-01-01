@@ -5,13 +5,13 @@ import { FOES } from './foes';
 import { HAPPENINGS } from './happenings';
 import { MODS } from './gear';
 import { SHOP_TOP, TOWN, TOWN_IDS, TRUST_AT, WARE, roadOf, shopLv } from './wares';
-import { REGION, SITE_TOP, extent, farName, knownTowns, regionOpen, siteOf, type Site } from './sites';
+import { SITE_TOP, farName, knownTowns, knows, siteOf, type Site } from './sites';
 import { clamp, pick, shuffle } from './rng';
 
 /* ───── 街 ───── */
 export const townName = (id: string) => PLACES[id]?.name ?? id;
-/** 西の辺境は、隊の力と物語の向かう先で、行ける街がふえる。その外は、土地がひらければどの街へも行ける */
-export const openTowns = (g: Game, rank: number, aim?: string): string[] => TOWN_IDS.filter((id) => (TOWN[id]!.land === 'west' ? TOWN[id]!.level <= rank : regionOpen(g, TOWN[id]!.land)) || id === aim || id === g.at || (g.towns[id] ?? 0) > 0);
+/** 行ける街。話に聞いた街と、物語の向かう先 */
+export const openTowns = (g: Game, aim?: string): string[] => TOWN_IDS.filter((id) => knows(g, id) || id === aim || id === g.at || (g.towns[id] ?? 0) > 0);
 export const trustOf = (g: Game, id = g.at) => g.towns[id] ?? 0;
 export const lvOf = (g: Game, id = g.at) => shopLv(trustOf(g, id));
 /** 信用を積む。店の段が上がったら、その段を返す */
@@ -62,17 +62,13 @@ export { SITE, SITES, SITE_TOP, sitesAt, sitesOf, siteOf, type Site } from './si
 /** 次に挑める段。1からはじまり、果たすと1つ上がる */
 export const siteLv = (g: Game, id: string) => clamp((g.sites[id]?.lv ?? 0) + 1, 1, SITE_TOP);
 /** 札に書く土地の名 */
-export const landName = (x: Site) => (x.far ? farName({ sites: {}, seed: x.id.split(':')[1]! }, x.far) : x.n !== undefined ? `${townName(x.at)}の近く` : townName(x.at));
+export const landName = (x: Site) => (x.far ? farName({ sites: {}, seed: x.id.split(':')[1]!, heard: [] }, x.far) : x.n !== undefined ? `${townName(x.at)}の近く` : townName(x.at));
 /** 冒険地の1回ぶん。段が上がるほど広く、敵が強く、お礼も多い。盤は行くたびに変わる */
 export function siteTale(id: string, lv: number): Tale {
   const x = siteOf(id)!; const q = TOWN[x.at]!; const place = x.place ?? x.at; const p = PLACES[place]!; const rank = clamp(q.level + Math.floor((lv - 1) * 0.75), 1, 6); const size = Math.min(11, x.size + Math.floor((lv - 1) / 3)); const lead = x.lead ?? pick(p.foes); const mate = pick(p.foes.filter((f) => f !== lead && FOES[f])); const k = x.kind === 'gather' ? 1.25 : x.kind === 'reach' ? 1.02 : 1.12;
   const need = lv >= 5 ? 3 : 2; return { id: `site:${id}`, site: id, lv, title: `${x.name}　${lv}段`, place, land: landName(x), rank, size, turns: Math.round((size * 6.6 + 12) * k), brief: x.desc, open: [], close: [], events: shuffle(HAPPENINGS).slice(0, 1), goal: { kind: x.kind, text: x.what, ...(x.kind === 'gather' ? { need } : {}), ...(x.kind === 'boss' ? { foes: lv >= 6 ? [lead, mate, mate, lead] : lv >= 3 ? [lead, mate, lead] : [lead, mate] } : {}) }, main: false, gold: Math.round((50 + rank * 30 + lv * 14) * (x.kind === 'gather' ? 1.1 : 1)), power: 1 + (lv - 1) * 0.13 + (x.far ? 0.1 + x.far * 0.12 : 0), ...(x.twist ? { twist: x.twist } : {}), ...(lv >= 7 ? { fierce: true } : {}) };
 }
-/** 冒険で広がった世界。新しくひらけた土地と、見つけた場所 */
-export interface Spread { lands: { name: string; say: string }[]; found: string[] }
-/** 冒険地を果たした。はじめての段なら、特産品が多くもらえ、近くに新しい場所が見つかることもある */
-export function clearSite(g: Game, tale: Tale, stars: number, seen: number): { ware: string; n: number; fresh: boolean; up: number | null; spread: Spread } {
-  const id = tale.site!; const x = siteOf(id)!; const was = g.sites[id]; const old = extent(g); const fresh = tale.lv! > (was?.lv ?? 0); g.sites[id] = { lv: Math.max(was?.lv ?? 0, tale.lv!), n: (was?.n ?? 0) + 1, stars: Math.max(was?.stars ?? 0, stars), seen: Math.max(was?.seen ?? 0, seen) }; const n = (fresh ? 2 : 1) + Number(stars >= 3) + Number(!!x.far); const ware = x.ware ?? TOWN[x.at]!.ware; giveWare(g, ware, n);
-  const now = extent(g); const lands = now.regions.filter((k) => !old.regions.includes(k)).map((k) => ({ name: REGION[k]!.name, say: REGION[k]!.say })); for (let k = old.far + 1; k <= now.far; k++) lands.push({ name: farName(g, k), say: k === 1 ? '黄昏の門の先に、まだ土地がつづいていた。だれの地図にも、ここから先は無い。' : '地平の向こうに、また新しい土地が見えた。' });
-  const found: string[] = []; for (let i = old.wild[x.at] ?? 0; i < (now.wild[x.at] ?? 0); i++) found.push(siteOf(`wild:${g.seed}:${x.at}:${i}`)!.name); return { ware, n, fresh, up: trust(g, x.at, 5 + tale.lv! + (fresh ? 4 : 0)), spread: { lands, found } };
+/** 冒険地を果たした。はじめての段なら、特産品が多くもらえる */
+export function clearSite(g: Game, tale: Tale, stars: number, seen: number): { ware: string; n: number; fresh: boolean; up: number | null } {
+  const id = tale.site!; const x = siteOf(id)!; const was = g.sites[id]; const fresh = tale.lv! > (was?.lv ?? 0); g.sites[id] = { lv: Math.max(was?.lv ?? 0, tale.lv!), n: (was?.n ?? 0) + 1, stars: Math.max(was?.stars ?? 0, stars), seen: Math.max(was?.seen ?? 0, seen) }; const n = (fresh ? 2 : 1) + Number(stars >= 3) + Number(!!x.far); const ware = x.ware ?? TOWN[x.at]!.ware; giveWare(g, ware, n); return { ware, n, fresh, up: trust(g, x.at, 5 + tale.lv! + (fresh ? 4 : 0)) };
 }

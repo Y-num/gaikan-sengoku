@@ -202,6 +202,8 @@ export interface Game {
   towns: Record<string, number>; goods: Record<string, number>; costs: Record<string, { n: number; sum: number }>; market: Record<string, number>;
   /** 見つかる場所と果ての地の並びを決める種。冒険ごとに世界がちがう */
   seed: string;
+  /** 話に聞いた街・場所・果ての地 / 街の人とのなじみ / その人に最後に教わった日 */
+  heard: string[]; folk: Record<string, number>; spoke: Record<string, number>;
   /** 冒険地ごとの、果たした段・回数・星・めくった割合 */
   sites: Record<string, { lv: number; n: number; stars: number; seen: number }>;
   /** 引き受けたクエスト / 街の掲示板 / 街の続きものの進み / 報告した数 */

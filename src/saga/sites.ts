@@ -34,8 +34,8 @@ export const SITE: Record<string, Site> = Object.fromEntries(SITES.map((x) => [x
 export const sitesOf = (at: string) => SITES.filter((x) => x.at === at);
 
 /* ───── 土地 ───── */
-/** 世界の大きな区切り。果たした冒険地の数でひらける */
-export interface Region { id: string; name: string; /** ひらけるのに要る、果たした冒険地の数 */ need: number; say: string; /** 地図の上の形 */ x: number; y: number; rx: number; ry: number; /** 名を書く場所 */ label: [number, number] }
+/** 世界の大きな区切り。そこの街の話を、だれかから聞くとひらける */
+export interface Region { id: string; name: string; /** そこの街の話をしてもらうのに要る、果たした冒険地の数 */ need: number; say: string; /** 地図の上の形 */ x: number; y: number; rx: number; ry: number; /** 名を書く場所 */ label: [number, number] }
 export const REGIONS: Region[] = [
   { id: 'west', name: '西の辺境', need: 0, say: '', x: 252, y: 388, rx: 240, ry: 168, label: [238, 336] },
   { id: 'north', name: '北の氷原', need: 3, say: '霧が晴れ、北の海の向こうに、白い岸が見えた。', x: 292, y: 126, rx: 190, ry: 92, label: [292, 70] },
@@ -44,10 +44,16 @@ export const REGIONS: Region[] = [
   { id: 'high', name: '雲と影の高地', need: 18, say: '雲が切れて、あるはずのない高さに、灯が見えた。', x: 712, y: 164, rx: 168, ry: 98, label: [716, 92] },
 ];
 export const REGION: Record<string, Region> = Object.fromEntries(REGIONS.map((x) => [x.id, x]));
-type Log = Record<string, { lv: number }>; type Seen = { sites: Log; seed: string };
+type Log = Record<string, { lv: number }>; type Seen = { sites: Log; seed: string; heard: string[] };
+/** 知っているか。街・場所・果ての地の名を、聞いた順に書きとめてある */
+export const knows = (g: Seen, id: string) => g.heard.includes(id);
+export const hear = (g: Seen, id: string) => { if (!knows(g, id)) g.heard.push(id); };
 /** 1度でも果たした冒険地の数 */
 export const cleared = (g: Seen) => Object.values(g.sites).filter((x) => x.lv > 0).length;
-export const regionOpen = (g: Seen, id: string) => cleared(g) >= REGION[id]!.need;
+export const regionOpen = (g: Seen, id: string) => id === 'west' || TOWNS.some((t) => t.land === id && knows(g, t.id));
+/** 街の話をしてもらえるまでの数。西の辺境は、物語が進んでいれば数が足りなくてもよい */
+const WEST = [0, 0, 2, 4, 7, 10]; export const townNeed = (id: string) => { const t = TOWN[id]!; return t.land === 'west' ? WEST[t.level]! : REGION[t.land]!.need; };
+export const townReady = (g: Seen, id: string, rank: number) => cleared(g) >= townNeed(id) || (TOWN[id]!.land === 'west' && TOWN[id]!.level <= rank);
 /** 品の行き来がある街。まだ見ぬ土地の品は、話にも出ない */
 export const knownTowns = (g: Seen) => TOWNS.filter((t) => regionOpen(g, t.land));
 
@@ -80,16 +86,14 @@ function shape(id: string, at: string, place: string, n: number, taken: Set<stri
 }
 /** 決まった冒険地も、見つけた場所も、名から引く */
 export function siteOf(id: string): Site | undefined { const x = SITE[id] ?? made.get(id); if (x) return x; const y = build(id); if (y) made.set(id, y); return y; }
-/** その街のまわりで果たした段をぜんぶ足した数 */
-const walked = (g: Seen, at: string) => Object.entries(g.sites).reduce((n, [id, x]) => n + (id.startsWith(`${at}:`) || (id.startsWith('wild:') && id.split(':')[2] === at) ? x.lv : 0), 0);
-/** 3段ぶん果たすごとに、街の近くで新しい場所が1つ見つかる。はじめの1つだけは2段で */
-export const WILD_MAX = 300; export const wildCount = (g: Seen, at: string) => Math.min(WILD_MAX, Math.floor((walked(g, at) + 1) / 3)); export const wildLeft = (g: Seen, at: string) => 3 - ((walked(g, at) + 1) % 3);
-export const wildsOf = (g: Seen, at: string): Site[] => Array.from({ length: wildCount(g, at) }, (_, i) => siteOf(`wild:${g.seed}:${at}:${i}`)!);
-/** 街のまわりで、いま行ける場所 */
-export const sitesAt = (g: Seen, at: string): Site[] => [...sitesOf(at), ...wildsOf(g, at)];
+/** 街の近くで、話に聞いたり、道で見つけたりした場所 */
+export const wildsOf = (g: Seen, at: string): Site[] => g.heard.flatMap((id) => { const x = id.startsWith('wild:') ? siteOf(id) : undefined; return x?.at === at ? [x] : []; });
+/** 街のまわりで、いま行ける場所。1つ目の冒険地は、だれでも知っている */
+export const baseSites = (g: Seen, at: string): Site[] => sitesOf(at).filter((x, i) => i === 0 || knows(g, x.id) || !!g.sites[x.id]);
+export const sitesAt = (g: Seen, at: string): Site[] => [...baseSites(g, at), ...wildsOf(g, at)];
 
 /* ───── 果ての地 ───── */
-/** 果ての地は、いちばん遠い街から先につづく。土地ごとに6か所、うち3か所を果たすと次がひらく */
+/** 果ての地は、いちばん遠い街から先につづく。土地ごとに6か所、うち3か所を果たすと次の話が聞ける */
 export const FAR_TOWN = 'dusk'; export const FAR_NEED = 24; export const FAR_SITES = 6; export const FAR_STEP = 3; export const FAR_MAX = 300;
 const FAR_LOOK = ['z6', 'oasis', 'z3', 'ember', 'z9', 'z2', 'z7', 'tomb', 'z8', 'z1', 'whale', 'z5']; const FAR_A = ['灰', '銀', '朽ち葉', '赤い月', '白夜', '鉄の雨', '千の塔', '眠り', '琥珀', '逆風', '名なし', '三つ星', '黒い麦', '鏡', '遠雷', '忘却']; const FAR_B: Record<Terrain, string> = { plain: 'の原', swamp: 'の湿原', port: 'の入り江', cathedral: 'の聖域', forest: 'の樹海', mine: 'の山脈', castle: 'の廃都', gorge: 'の大地溝', snow: 'の雪原', abyss: 'の深淵', desert: 'の砂漠' };
 const LORDS = ['B:bear', 'B:drake', 'B:alpha', 'B:king', 'B:golem', 'B:treant'];
@@ -98,15 +102,19 @@ export const farName = (g: Seen, k: number) => FAR_A[(k - 1 + (hashStr(`${g.seed
 export const farTerrain = (g: Seen, k: number): Terrain => PLACES[farPlace(g.seed, k)]!.terrain;
 export const farSites = (g: Seen, k: number): Site[] => Array.from({ length: FAR_SITES }, (_, i) => siteOf(`far:${g.seed}:${k}:${i}`)!);
 export const farDone = (g: Seen, k: number) => Array.from({ length: FAR_SITES }, (_, i) => Number((g.sites[`far:${g.seed}:${k}:${i}`]?.lv ?? 0) > 0)).reduce((a, b) => a + b, 0);
-/** ひらけた果ての地の数。次の土地は、いつも1つ先に影だけ見えている */
-export function farOpen(g: Seen): number { if (cleared(g) < FAR_NEED) return 0; let k = 1; while (k < FAR_MAX && farDone(g, k) >= FAR_STEP) k++; return k; }
+/** 話に聞いた果ての地の数。次の土地は、いつも1つ先に影だけ見えている */
+export function farOpen(g: Seen): number { let k = 0; while (k < FAR_MAX && knows(g, `far:${k + 1}`)) k++; return k; }
+export const farReady = (g: Seen) => { const k = farOpen(g); return k ? farDone(g, k) >= FAR_STEP : cleared(g) >= FAR_NEED; };
 /** 6か所すべて果たした果ての地の数。1つごとに、隊がずっと少しだけ強くなる */
 export function farHeld(g: Seen): number { const n = new Map<string, number>(); for (const [id, x] of Object.entries(g.sites)) if (x.lv > 0 && id.startsWith('far:')) { const k = id.split(':')[2]!; n.set(k, (n.get(k) ?? 0) + 1); } return [...n.values()].filter((c) => c >= FAR_SITES).length; }
-export const FAR_GIFT = 20; export const farMods = (sites: Log | undefined): Mod[] => { const n = sites ? Math.min(FAR_GIFT, farHeld({ sites, seed: '' })) : 0; return n ? [{ id: 'hpp', n }, { id: 'dmg', n }] : []; };
+export const FAR_GIFT = 20; export const farMods = (sites: Log | undefined): Mod[] => { const n = sites ? Math.min(FAR_GIFT, farHeld({ sites, seed: '', heard: [] })) : 0; return n ? [{ id: 'hpp', n }, { id: 'dmg', n }] : []; };
 /** 世界がどこまでひらけたか。冒険の前と後をくらべて、広がった分を知らせる */
-export const extent = (g: Seen) => ({ regions: REGIONS.filter((r) => regionOpen(g, r.id)).map((r) => r.id), far: farOpen(g), wild: Object.fromEntries(TOWNS.map((t) => [t.id, wildCount(g, t.id)])) as Record<string, number> });
-/** 次に土地がひらけるまでの数 */
-export function nextLand(g: Seen): { name: string; left: number } { const n = cleared(g); const r = REGIONS.find((x) => x.need > n); if (r) return { name: r.name, left: r.need - n }; const k = farOpen(g); return k ? { name: '次の果ての地', left: Math.max(1, FAR_STEP - farDone(g, k)) } : { name: '果ての地', left: FAR_NEED - n }; }
+export const extent = (g: Seen) => ({ regions: REGIONS.filter((r) => regionOpen(g, r.id)).map((r) => r.id), far: farOpen(g), wild: g.heard.filter((id) => id.startsWith('wild:')).length });
+/** 会話で見つける前の版のセーブ。果たした数で開いていた土地と場所を、そのまま知っていることにする */
+export function recall(g: Seen, rank: number) {
+  const n = cleared(g); for (const t of TOWNS) { if (t.land === 'west' ? t.level <= rank || Object.keys(g.sites).some((id) => id.startsWith(`${t.id}:`)) : n >= REGION[t.land]!.need) { hear(g, t.id); for (const x of sitesOf(t.id)) hear(g, x.id); } const sum = Object.entries(g.sites).reduce((a, [id, x]) => a + (id.startsWith(`${t.id}:`) || (id.startsWith('wild:') && id.split(':')[2] === t.id) ? x.lv : 0), 0); for (let i = 0; i < Math.min(300, Math.floor((sum + 1) / 3)); i++) hear(g, `wild:${g.seed}:${t.id}:${i}`); }
+  if (n >= FAR_NEED) { let k = 1; hear(g, 'far:1'); while (k < FAR_MAX && farDone(g, k) >= FAR_STEP) hear(g, `far:${++k}`); }
+}
 
 /* ───── 地図の上の場所 ───── */
 export const MAP_W = 920; export const MAP_H = 740; export const FAR_W = 240;

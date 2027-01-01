@@ -1,10 +1,11 @@
 /** 地図と街。行き先をえらび、依頼を受け、特産品を商う */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Game, Quest, Tale } from '../saga/types';
 import { MOD, modText } from '../saga/gear';
 import { brandPrice, echoOf, gearOf, heroOf, mainTale, moveTo, rankNow, refresh, stamp, townsOpen } from '../saga/game';
-import { BRAND_WARES, PERKS, SITE_TOP, brandMods, buyRate, buyWare, carried, carryTop, invest, investCost, lvOf, nextTrust, onSale, rateOf, sellRate, sellWare, siteLv, siteTale, sitesOf, townName, trustOf } from '../saga/towns';
-import { FAR_GIFT, FAR_SITES, FAR_STEP, FAR_TOWN, cleared, farDone, farHeld, farName, farOpen, farSites, nextLand, wildLeft, wildsOf, type Site } from '../saga/sites';
+import { BRAND_WARES, PERKS, SITE_TOP, brandMods, buyRate, buyWare, carried, carryTop, invest, investCost, lvOf, nextTrust, onSale, rateOf, sellRate, sellWare, siteLv, siteTale, townName, trustOf } from '../saga/towns';
+import { FAR_GIFT, FAR_SITES, FAR_STEP, FAR_TOWN, baseSites, cleared, farDone, farHeld, farName, farOpen, farSites, siteOf, wildsOf, type Site } from '../saga/sites';
+import { omen, roadTips, waiting } from '../saga/folk';
 import { SHOP_TOP, TOWN, TRUST_AT, WARE, WARES, wareTier } from '../saga/wares';
 import { QUEST_MAX, dropQuest, giftText, haveOf, ready, report, sagaNow, siteOfQuest, takeQuest, takeSaga, SAGAS } from '../saga/quests';
 import { RELIC, earn } from '../saga/meta';
@@ -26,25 +27,28 @@ const risen = (g: Game, at: string, up: number | null) => { if (!up) return ''; 
 /** 最後に見ていた果ての地。旅から帰っても、同じ所から続ける */
 let camp = '';
 const SHOW = 5;
-export function MapTab({ g, busy }: { g: Game; busy: boolean }) {
-  const [at, setAt] = useState(() => (camp && g.at === FAR_TOWN && Number(camp.slice(4)) <= farOpen(g) ? camp : g.at)); const [look, setLook] = useState<string | null>(null); const [all, setAll] = useState(false); const open = townsOpen(g); const far = at.startsWith('far:') ? Number(at.slice(4)) : 0; const main = mainTale(g); const n = cleared(g); const next = nextLand(g);
+/** 会話で聞いた所を、地図で開く */
+let aim = ''; export const aimAt = (id: string) => { aim = id; };
+export function MapTab({ g, busy, chat }: { g: Game; busy: boolean; chat: () => void }) {
+  const [goal] = useState(() => { const id = aim; const x = siteOf(id); return { at: x ? (x.far ? `far:${x.far}` : x.at) : id, look: x ? id : null }; }); useEffect(() => { aim = ''; }, []);
+  const [at, setAt] = useState(() => goal.at || (camp && g.at === FAR_TOWN && Number(camp.slice(4)) <= farOpen(g) ? camp : g.at)); const [look, setLook] = useState<string | null>(goal.look); const [all, setAll] = useState(!!goal.look); const open = townsOpen(g); const far = at.startsWith('far:') ? Number(at.slice(4)) : 0; const main = mainTale(g); const n = cleared(g); const next = omen(g, open, rankNow(g)); const fresh = open.reduce((a, id) => a + waiting(g, id).length, 0);
   const go = (id: string) => { camp = id.startsWith('far:') ? id : ''; setAt(id); }; const pick = (id: string) => { sfx('tap'); go(id); setLook(null); setAll(false); }; const site = (x: Site) => { sfx('tap'); go(x.far ? `far:${x.far}` : x.at); setAll(true); setLook(x.id); };
   const row = (x: Site) => { const top = siteLv(g, x.id); const had = g.sites[x.id]; const on = look === x.id; return <div key={x.id}><button className="row site" aria-expanded={on} onClick={() => { sfx('tap'); setLook(on ? null : x.id); }}><span><b>{x.name}</b><small>{x.what}{had ? `　踏破${Math.round(had.seen * 100)}%　${had.n}回` : '　まだ行っていない'}</small></span><em>{had ? <Stars n={had.stars} /> : null}<small>{(had?.lv ?? 0) >= SITE_TOP ? '最高の段' : `${top}段`}</small></em></button>{on && <SiteCard id={x.id} top={top} busy={busy} />}</div>; };
-  return <><Tip id="map3">地図は指で動かせます。街か印を押すと、行き先が出ます。冒険地を果たすほど新しい場所が見つかり、土地そのものも広がります。赤い旗が、物語の続きです。</Tip>
-    <Chart g={g} at={at} look={look} onPick={pick} onSite={site}><p>果たした冒険地 <b>{n}</b>か所</p><p>あと<b>{next.left}</b>か所で「{next.name}」がひらける</p></Chart>
-    {far ? <FarLand g={g} k={far} row={row} /> : open.includes(at) ? <Around key={at} g={g} at={at} main={main} row={row} all={all} setAll={setAll} look={look} setLook={setLook} busy={busy} /> : <div className="town-card"><b>まだ行けない街</b><p>物語を進めると、道がひらけます。</p></div>}</>;
+  return <><Tip id="map3">地図は指で動かせます。街か印を押すと、行き先が出ます。新しい場所やよその街は、街の「会話」で聞くと見つかります。赤い旗が、物語の続きです。</Tip>
+    <Chart g={g} at={at} look={look} onPick={pick} onSite={site}><p>果たした冒険地 <b>{n}</b>か所　まだの所 <b>{fresh}</b></p><p>{next.towns.length ? <><b>{next.towns.slice(0, 2).map(townName).join('・')}</b>で新しい土地や街の話が聞ける</> : next.left ? <>あと<b>{next.left}</b>か所果たすと、新しい街の話が聞ける</> : '街で会話すると、新しい場所が見つかる'}</p></Chart>
+    {far ? <FarLand g={g} k={far} row={row} /> : open.includes(at) ? <Around key={at} g={g} at={at} main={main} row={row} all={all} setAll={setAll} look={look} setLook={setLook} busy={busy} chat={chat} /> : <div className="town-card"><b>名前も知らない街</b><p>だれかからこの街への道を聞くと、行けるようになります。{(() => { const l = open.filter((id) => roadTips(g, id, rankNow(g)).includes(at)); return l.length ? `いま、${l.map(townName).join('・')}の会話で聞けます。` : 'いまはまだ、だれも話してくれません。'; })()}</p></div>}</>;
 }
 /** 果ての地。6か所をすべて果たすと、隊がずっと少し強くなる */
 function FarLand({ g, k, row }: { g: Game; k: number; row: (x: Site) => React.ReactNode }) {
   const done2 = farDone(g, k); const held = Math.min(FAR_GIFT, farHeld(g));
-  return <><div className="town-card"><header><b>{farName(g, k)}</b><em>果ての地　{k}つ目</em></header><p>{done2 >= FAR_SITES ? 'すみずみまで果たした土地。' : done2 >= FAR_STEP ? `あと${FAR_SITES - done2}か所で、すみずみまで果たせます。隊の最大HPと与える傷が、ずっと1%ずつ上がります。` : `あと${FAR_STEP - done2}か所果たすと、次の果ての地がひらけます。`}{held > 0 && `いまの上乗せは${held}%。`}</p></div><h3>冒険地　<small>{done2}/{FAR_SITES}</small></h3>{farSites(g, k).map(row)}</>;
+  return <><div className="town-card"><header><b>{farName(g, k)}</b><em>果ての地　{k}つ目</em></header><p>{done2 >= FAR_SITES ? 'すみずみまで果たした土地。' : done2 >= FAR_STEP ? `あと${FAR_SITES - done2}か所で、すみずみまで果たせます。隊の最大HPと与える傷が、ずっと1%ずつ上がります。` : `あと${FAR_STEP - done2}か所果たすと、${townName(FAR_TOWN)}で次の果ての地の話が聞けます。`}{held > 0 && `いまの上乗せは${held}%。`}</p></div><h3>冒険地　<small>{done2}/{FAR_SITES}</small></h3>{farSites(g, k).map(row)}</>;
 }
-function Around({ g, at, main, row, all, setAll, look, setLook, busy }: { g: Game; at: string; main: Tale | undefined; row: (x: Site) => React.ReactNode; all: boolean; setAll: (x: boolean) => void; look: string | null; setLook: (x: string | null) => void; busy: boolean }) {
-  const q = TOWN[at]!; const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const left = wildLeft(g, at); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
+function Around({ g, at, main, row, all, setAll, look, setLook, busy, chat }: { chat: () => void; g: Game; at: string; main: Tale | undefined; row: (x: Site) => React.ReactNode; all: boolean; setAll: (x: boolean) => void; look: string | null; setLook: (x: string | null) => void; busy: boolean }) {
+  const q = TOWN[at]!; const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
   return <><div className="town-card"><header><b>{townName(at)}</b><Level n={lvOf(g, at)} />{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。{q.level > rankNow(g) + 1 && 'まわりの冒険地は、いまの隊にはまだ手ごわい。'}</p></div>
     {main?.place === at && <Trek t={main} main busy={busy} />}
-    <h3>冒険地　<small>何度でも行ける</small></h3>{sitesOf(at).map(row)}
-    <h3>見つけた場所　<small>{wilds.length}か所</small></h3><p className="hint">このまわりの冒険地で、新しい段をあと{left}つ果たすと、次の場所が見つかります。</p>{(all ? wilds : wilds.slice(0, SHOW)).map(row)}{!all && wilds.length > SHOW && <button className="btn" onClick={() => { sfx('tap'); setAll(true); }}>ほかの{wilds.length - SHOW}か所も見る</button>}
+    <h3>冒険地　<small>何度でも行ける</small></h3>{baseSites(g, at).map(row)}
+    <h3>見つけた場所　<small>{wilds.length}か所</small></h3>{g.at === at ? <button className="row call" onClick={() => { sfx('tap'); chat(); }}><span><b>街の人に聞く</b><small>知らない場所や、よその街が見つかります</small></span><em>会話へ</em></button> : <p className="hint">この街へ移って会話すると、このあたりの新しい場所が見つかります。</p>}<p className="hint">盤を8割めくって新しい段を果たすと、道でも見つかります。</p>{(all ? wilds : wilds.slice(0, SHOW)).map(row)}{!all && wilds.length > SHOW && <button className="btn" onClick={() => { sfx('tap'); setAll(true); }}>ほかの{wilds.length - SHOW}か所も見る</button>}
     {told.length > 0 && <><h3>語り直し　<small>終えた物語に、もう一度</small></h3>{told.map(({ t, i }) => <Echo key={t.id} g={g} t={t} i={i} on={look === t.id} flip={() => { sfx('tap'); setLook(look === t.id ? null : t.id); }} busy={busy} />)}</>}</>;
 }
 function Echo({ g, t, i, on, flip, busy }: { g: Game; t: Tale; i: number; on: boolean; flip: () => void; busy: boolean }) { const { meta } = useUI(); return <div><button className="row" aria-expanded={on} onClick={flip}><span><b>第{i + 1}話　{t.title}</b><small>レリック「{RELIC[t.id]?.name}」　目標{(g.medals[t.id] ?? []).length}/3</small></span><em><Stars n={meta.relics[t.id] ?? 0} /></em></button>{on && <Trek t={echoOf(g, i)} busy={busy} />}</div>; }
