@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
+/** どの場面も、晴れた空の色を背にする */
+export const SKY = '#c6e8f3';
+export const AIR = ['#f4fbff', '#f6d9cf'] as const;
 export function makeRenderer(alpha: boolean): THREE.WebGLRenderer {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha, powerPreference: 'high-performance' });
   r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; return r;

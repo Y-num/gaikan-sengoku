@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Builder, toGroup } from './kit';
 import { figure } from './figures';
-import { keyLight } from './light';
+import { AIR, SKY, keyLight } from './light';
 import { damp, fit, type View } from './stage';
 import { LAND, Puffs, SITES, freeGroup } from './world';
 import { THICK, back, decor, freeSheet, mapSheet, scatter, slab } from './tiles';
@@ -16,8 +16,8 @@ const GROUND: readonly Hex[] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, -0.05],
 export function ground(b: Builder, t: Terrain, seed: number, hexes: readonly Hex[] = GROUND, bare = false) { hexes.forEach(([q, r, h], i) => { const p = spot({ q, r }); b.origin = [p.x, h, p.z]; slab(b, t, seed + i * 5, 0); if (!bare && r <= 0 && i > 2) scatter(b, t, seed + i, 3); else if (!bare) scatter(b, t, seed + i, 1); }); b.origin = [0, 0, 0]; }
 
 export class Diorama implements View {
-  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80); shadowStep = 2; private sheet = mapSheet(); private set: THREE.Group | null = null; private men: { g: THREE.Group; size: number }[] = []; private puffs = new Puffs(50); private sun: THREE.DirectionalLight; private fill = new THREE.HemisphereLight('#c9d6ea', '#3a3444', 0.8); private dist = 14; private w = 1; private h = 1; private cards: { g: THREE.Group; phase: number }[] = []; private inTop = 0.2; private inBottom = 0.36; private rise = 1; private lift = 0.5;
-  constructor(private o: { up?: number; spread?: number; cards?: boolean } = {}) { const s = this.scene; s.background = new THREE.Color('#151c2b'); s.fog = new THREE.Fog('#151c2b', 18, 34); s.environmentIntensity = 0.32; this.sun = keyLight('#ffe8c8', 2.9, [-4.5, 6.5, 5], 6, 2048); const rim = new THREE.DirectionalLight('#8fb0ff', 1.1); rim.position.set(4, 4, -6); s.add(this.sun, this.sun.target, this.fill, rim, this.sheet, this.puffs.mesh); if (o.cards) this.deal(); }
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80); shadowStep = 2; private sheet = mapSheet(); private set: THREE.Group | null = null; private men: { g: THREE.Group; size: number }[] = []; private puffs = new Puffs(50); private sun: THREE.DirectionalLight; private fill = new THREE.HemisphereLight(...AIR, 1.5); private dist = 14; private w = 1; private h = 1; private cards: { g: THREE.Group; phase: number }[] = []; private inTop = 0.2; private inBottom = 0.36; private rise = 1; private lift = 0.5;
+  constructor(private o: { up?: number; spread?: number; cards?: boolean } = {}) { const s = this.scene; s.background = new THREE.Color(SKY); s.fog = new THREE.Fog(SKY, 18, 34); s.environmentIntensity = 0.32; this.sun = keyLight('#ffe8c8', 2.9, [-4.5, 6.5, 5], 6, 2048); const rim = new THREE.DirectionalLight('#8fb0ff', 1.1); rim.position.set(4, 4, -6); s.add(this.sun, this.sun.target, this.fill, rim, this.sheet, this.puffs.mesh); if (o.cards) this.deal(); }
   /** 題字の場面で、まわりに浮かぶ札 */
   private deal() { const T: Terrain[] = ['forest', 'swamp', 'mine', 'cathedral', 'castle', 'port']; ([[-3.1, -2.9], [3.2, -2.2], [-3.4, 0.6], [3.5, 0.9], [-1.6, -4.6], [1.9, -4.7]] as const).forEach(([x, z], i) => { const b = new Builder(0.1); slab(b, T[i]!, i * 9); back(b); decor(b, T[i]!, 'goal', i); const g = toGroup(b.merged()); g.position.set(x, 0.4, z); this.cards.push({ g, phase: i * 1.1 }); this.scene.add(g); }); }
   /** 上下に重なる部品の割合 */

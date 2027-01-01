@@ -9,7 +9,7 @@ import { sfx } from '../audio/sfx';
 import { ground } from './diorama';
 import { figure } from './figures';
 import { Builder, ball, rod, toGroup } from './kit';
-import { keyLight } from './light';
+import { AIR, SKY, keyLight } from './light';
 import { portrait } from './portrait';
 import { damp, fit, pin, type View } from './stage';
 import { freeSheet, mapSheet } from './tiles';
@@ -32,11 +32,11 @@ const el = (cls: string, text = '') => { const e = document.createElement('div')
 export class BattleView implements View {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80); speed = 1; onPick: (uid: string) => void = () => {};
   private pieces = new Map<string, Piece>(); private puffs = new Puffs(300); private shots: Shot[] = []; private rings: Ring[] = []; private sheet = mapSheet(); private sets: THREE.Group[] = []; private disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private aimRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private sun: THREE.DirectionalLight; private wash = 0; private alive = true; private active: string | null = null; private focus: string | null = null; private quake = 0; private dist = 16; private zoom = 1; private zoomTo = 1; private look = new THREE.Vector3(); private lookTo = new THREE.Vector3(); private w = 1; private h = 1; private ready = false; private inTop = 60; private inBottom = 40; private hemi = new THREE.HemisphereLight('#c9d6ea', '#3a3444', 0.9);
+  private sun: THREE.DirectionalLight; private wash = 0; private alive = true; private active: string | null = null; private focus: string | null = null; private quake = 0; private dist = 16; private zoom = 1; private zoomTo = 1; private look = new THREE.Vector3(); private lookTo = new THREE.Vector3(); private w = 1; private h = 1; private ready = false; private inTop = 60; private inBottom = 40; private hemi = new THREE.HemisphereLight(...AIR, 0.9);
   private arrow = rod(0.018, 0.018, 0.4, 5).rotateX(Math.PI / 2); private orb = ball(0.12, 12); private torus = new THREE.TorusGeometry(1, 0.05, 6, 40); private arcGeo = new THREE.TorusGeometry(0.62, 0.05, 5, 24, Math.PI * 1.1);
 
   constructor(private ui: HTMLElement) {
-    const s = this.scene; s.background = new THREE.Color('#151c2b'); s.fog = new THREE.Fog('#151c2b', 18, 34); s.environmentIntensity = 0.32; this.sun = keyLight('#ffe8c8', 2.8, [-4, 7, 5], 6, 2048); const rim = new THREE.DirectionalLight('#8fb0ff', 0.9); rim.position.set(4, 4, -6);
+    const s = this.scene; s.background = new THREE.Color(SKY); s.fog = new THREE.Fog(SKY, 18, 34); s.environmentIntensity = 0.32; this.sun = keyLight('#ffe8c8', 2.8, [-4, 7, 5], 6, 2048); const rim = new THREE.DirectionalLight('#8fb0ff', 0.9); rim.position.set(4, 4, -6);
     const flat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, toneMapped: false, depthWrite: false }); this.disc = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.56, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ffe2a0')); this.aimRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ff6a4a')); this.disc.visible = this.aimRing.visible = false; s.add(this.sun, this.sun.target, this.hemi, rim, this.sheet, this.puffs.mesh, this.disc, this.aimRing);
   }
   private build(b: Battle) {

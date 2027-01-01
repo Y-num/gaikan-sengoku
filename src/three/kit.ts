@@ -16,12 +16,21 @@ export interface Put { at?: V3; rot?: V3; size?: V3 | number }
 
 export const mixColor = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 
+const HSL = { h: 0, s: 0, l: 0 }; const MELLOW = new Map<string, THREE.Color>();
+/** どの色も、少し明るく甘くしてから塗る。黒だけは、目や線のために黒のまま残す */
+export function mellow(color: string): THREE.Color {
+  let c = MELLOW.get(color); if (c) return c; c = new THREE.Color(color); c.getHSL(HSL, THREE.SRGBColorSpace); const k = Math.min(1, Math.max(0, (HSL.l - 0.14) / 0.16));
+  c.setHSL(HSL.h, HSL.s < 0.04 ? HSL.s : Math.min(0.95, HSL.s * 1.12 + 0.03), HSL.l + (0.93 - HSL.l) * 0.17 * k, THREE.SRGBColorSpace); MELLOW.set(color, c); return c;
+}
+
 /** 育つ部品の印。root=根元、birth=生える育ち具合(0〜1)、isle=島の番号、kind=種類。読むのは terrarium.ts の質感だけ */
 export interface Tag { root: V3; birth: number; isle: number; kind: number; sway?: number; extra?: number; alt?: V3 }
 export class Builder {
   tag: Tag | null = null;
   /** 組んだものを置く場所と大きさ */
   origin: V3 = [0, 0, 0]; zoom = 1;
+  /** 組んだ形を置く前に曲げる。コマの頭身を変えるのに使う */
+  warp: ((g: THREE.BufferGeometry) => void) | null = null;
   private parts: Record<Finish, THREE.BufferGeometry[]> = { matte: [], gloss: [], metal: [], glow: [] };
   /** 足元ほど暗くして、接地感を出す高さ */
   constructor(readonly shadeTo = 0) {}
@@ -30,7 +39,7 @@ export class Builder {
     const own = color === '' ? (g.attributes.color as THREE.BufferAttribute) : null; // 形そのものに塗ってある色を使う
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     const s = put.size ?? 1; const m = new THREE.Matrix4().compose(new THREE.Vector3(...(put.at ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(put.rot ?? [0, 0, 0]), 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
-    const p = g.attributes.position as THREE.BufferAttribute; const n = p.count; const col = new Float32Array(n * 3); const a = new THREE.Color(color || '#ffffff'); const b = new THREE.Color(tip ?? color);
+    const p = g.attributes.position as THREE.BufferAttribute; const n = p.count; const col = new Float32Array(n * 3); const a = color ? mellow(color) : new THREE.Color('#ffffff'); const b = tip ? mellow(tip) : a;
     g.computeBoundingBox(); const y0 = g.boundingBox!.min.y; const h = Math.max(1e-6, g.boundingBox!.max.y - y0); const ks = Array.from({ length: tip ? n : 0 }, (_, i) => (p.getY(i) - y0) / h);
     g.applyMatrix4(m); if (m.determinant() < 0) for (let i = 0; i < n; i += 3) for (const at of [g.attributes.position, g.attributes.normal] as THREE.BufferAttribute[]) { const x = at.getX(i); const y = at.getY(i); const z = at.getZ(i); at.setXYZ(i, at.getX(i + 1), at.getY(i + 1), at.getZ(i + 1)); at.setXYZ(i + 1, x, y, z); }
     const c = new THREE.Color();
@@ -38,16 +47,10 @@ export class Builder {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); this.settle(g); this.parts[finish].push(g); return this;
   }
   private settle(g: THREE.BufferGeometry) {
-    const [x, y, z] = this.origin; const k = this.zoom; if (k !== 1) g.scale(k, k, k); if (x || y || z) g.translate(x, y, z); const t = this.tag; if (!t) return;
+    this.warp?.(g); const [x, y, z] = this.origin; const k = this.zoom; if (k !== 1) g.scale(k, k, k); if (x || y || z) g.translate(x, y, z); const t = this.tag; if (!t) return;
     const n = g.attributes.position!.count; const pv = new Float32Array(n * 4); const mt = new Float32Array(n * 4); const al = new Float32Array(n * 3); const a = t.alt ?? [0, 0, 0];
     for (let i = 0; i < n; i++) { pv.set([t.root[0] * k + x, t.root[1] * k + y, t.root[2] * k + z, t.birth], i * 4); mt.set([t.isle, t.sway ?? 0, t.kind, t.extra ?? 0], i * 4); al.set(a, i * 3); }
     g.setAttribute('pv', new THREE.BufferAttribute(pv, 4)); g.setAttribute('mt', new THREE.BufferAttribute(mt, 4)); g.setAttribute('alt', new THREE.BufferAttribute(al, 3));
-  }
-  /** 別に組んだものを、色を混ぜて取り込む */
-  graft(o: Builder, color: string, k: number) {
-    const t = new THREE.Color(color); const c = new THREE.Color();
-    for (const f of Object.keys(o.parts) as Finish[]) for (const g of o.parts[f]) { if (f !== 'glow') { const a = g.attributes.color as THREE.BufferAttribute; for (let i = 0; i < a.count; i++) { c.setRGB(a.getX(i), a.getY(i), a.getZ(i)); const l = 0.5 + (c.r + c.g + c.b) * 0.7; c.lerp(new THREE.Color(t.r * Math.min(1, l), t.g * Math.min(1, l), t.b * Math.min(1, l)), k); a.setXYZ(i, c.r, c.g, c.b); } } this.parts[f].push(g); }
-    return this;
   }
   /** 属性まで自分で用意した形をそのまま足す */
   raw(g: THREE.BufferGeometry, finish: Finish = 'matte') { this.parts[finish].push(g); return this; }

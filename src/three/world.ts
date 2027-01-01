@@ -7,16 +7,16 @@ type B = Builder;
 /** 地面2色、崖、その地の光 */
 export interface Land { a: string; b: string; rock: string; sky: string; mist: string; sun: string; sunK: number; from: V3; fill: string; fillK: number }
 export const LAND: Record<Terrain, Land> = {
-  plain: { a: '#8fa06a', b: '#a9ad74', rock: '#8c857c', sky: '#cfd9d9', mist: '#eef1ee', sun: '#fff0d8', sunK: 2.3, from: [-4, 8, 5], fill: '#dfeaf0', fillK: 1.0 },
-  swamp: { a: '#75896f', b: '#8b9a7c', rock: '#6f7670', sky: '#b9c9c6', mist: '#dfe8e4', sun: '#eef4e6', sunK: 1.8, from: [-3, 9, 4], fill: '#cfe2e0', fillK: 1.1 },
-  port: { a: '#b9a888', b: '#a89a80', rock: '#8a7f78', sky: '#3f4a68', mist: '#8b93b4', sun: '#ffd2a0', sunK: 1.9, from: [5, 6, 5], fill: '#7f8fc4', fillK: 1.05 },
-  forest: { a: '#5e8a5c', b: '#79a064', rock: '#6f6a5c', sky: '#a9c4b4', mist: '#d8e8da', sun: '#fff3c8', sunK: 2.2, from: [-5, 8, 3], fill: '#bfe0c8', fillK: 0.95 },
-  mine: { a: '#8f8a92', b: '#a39c9c', rock: '#6f6a76', sky: '#b4b6c2', mist: '#dcdce4', sun: '#fff0e2', sunK: 1.9, from: [4, 8, 4], fill: '#ccd0e4', fillK: 0.95 },
-  gorge: { a: '#c08a62', b: '#cf9f74', rock: '#a35c40', sky: '#e6c3a4', mist: '#f6e2cc', sun: '#ffe0b0', sunK: 2.3, from: [5, 7, 3], fill: '#ffe2cc', fillK: 0.9 },
-  cathedral: { a: '#d5c9b4', b: '#c4b89f', rock: '#a89684', sky: '#e8a682', mist: '#f8d8bc', sun: '#ffc890', sunK: 2.4, from: [-6, 5, 4], fill: '#f0b8b0', fillK: 0.95 },
-  castle: { a: '#6d6a80', b: '#7d7890', rock: '#4c4860', sky: '#2c2c48', mist: '#6c6a96', sun: '#cfd4ff', sunK: 2.0, from: [-4, 9, 3], fill: '#6f68a8', fillK: 1.1 },
-  snow: { a: '#dfe7ee', b: '#cbd8e4', rock: '#7f8c9c', sky: '#b8c8da', mist: '#eaf1f8', sun: '#eef4ff', sunK: 2.0, from: [-5, 7, 4], fill: '#c4d6f0', fillK: 1.05 },
-  abyss: { a: '#4a3f5c', b: '#594a68', rock: '#33283f', sky: '#1c1628', mist: '#5c4472', sun: '#ffcfd8', sunK: 2.0, from: [4, 9, 3], fill: '#8a5aa8', fillK: 1.15 },
+  plain: { a: '#a6d97c', b: '#bde58e', rock: '#d9b088', sky: '#cfd9d9', mist: '#eef1ee', sun: '#fff0d8', sunK: 2.3, from: [-4, 8, 5], fill: '#dfeaf0', fillK: 1.0 },
+  swamp: { a: '#8fcdb0', b: '#a6d9bc', rock: '#b09c88', sky: '#b9c9c6', mist: '#dfe8e4', sun: '#eef4e6', sunK: 1.8, from: [-3, 9, 4], fill: '#cfe2e0', fillK: 1.1 },
+  port: { a: '#f0d9aa', b: '#f5e2ba', rock: '#d0a078', sky: '#3f4a68', mist: '#8b93b4', sun: '#ffd2a0', sunK: 1.9, from: [5, 6, 5], fill: '#7f8fc4', fillK: 1.05 },
+  forest: { a: '#7ec78c', b: '#94d494', rock: '#b88f6a', sky: '#a9c4b4', mist: '#d8e8da', sun: '#fff3c8', sunK: 2.2, from: [-5, 8, 3], fill: '#bfe0c8', fillK: 0.95 },
+  mine: { a: '#c6bedd', b: '#d4cde8', rock: '#a396c2', sky: '#b4b6c2', mist: '#dcdce4', sun: '#fff0e2', sunK: 1.9, from: [4, 8, 4], fill: '#ccd0e4', fillK: 0.95 },
+  gorge: { a: '#f2b98c', b: '#f7c89e', rock: '#d98a6a', sky: '#e6c3a4', mist: '#f6e2cc', sun: '#ffe0b0', sunK: 2.3, from: [5, 7, 3], fill: '#ffe2cc', fillK: 0.9 },
+  cathedral: { a: '#fae3cc', b: '#f6d8c0', rock: '#e0b090', sky: '#e8a682', mist: '#f8d8bc', sun: '#ffc890', sunK: 2.4, from: [-6, 5, 4], fill: '#f0b8b0', fillK: 0.95 },
+  castle: { a: '#b3abe0', b: '#c3bcea', rock: '#8b80c2', sky: '#2c2c48', mist: '#6c6a96', sun: '#cfd4ff', sunK: 2.0, from: [-4, 9, 3], fill: '#6f68a8', fillK: 1.1 },
+  snow: { a: '#eef6ff', b: '#dfecfa', rock: '#a4c0e0', sky: '#b8c8da', mist: '#eaf1f8', sun: '#eef4ff', sunK: 2.0, from: [-5, 7, 4], fill: '#c4d6f0', fillK: 1.05 },
+  abyss: { a: '#ab8cd0', b: '#bb9cdc', rock: '#7a5ea8', sky: '#1c1628', mist: '#5c4472', sun: '#ffcfd8', sunK: 2.0, from: [4, 9, 3], fill: '#8a5aa8', fillK: 1.15 },
 };
 
 /* ───── 部品 ───── */

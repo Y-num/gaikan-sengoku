@@ -24,7 +24,7 @@ const PATHS: Record<string, string> = {
 export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={PATHS[n]} /></svg>;
 
 /** 技能のしるし。札と同じ六角 */
-export const Mark = ({ k, size = 24 }: { k: Kind; size?: number }) => <svg className="mark" width={size} height={size} viewBox="-12 -12 24 24" aria-hidden><polygon points={hex(11.4)} fill={GROUP[KINDS[k].group].color} /><text y="4.400" textAnchor="middle" fontSize="12.500">{KINDS[k].mark}</text></svg>;
+export const Mark = ({ k, size = 24 }: { k: Kind; size?: number }) => <svg className="mark" width={size} height={size} viewBox="-12 -12 24 24" aria-hidden><polygon points={hex(9.6)} fill={GROUP[KINDS[k].group].color} stroke={GROUP[KINDS[k].group].color} strokeWidth="3.600" strokeLinejoin="round" /><text y="4.400" textAnchor="middle" fontSize="12.500">{KINDS[k].mark}</text></svg>;
 export const Bar = ({ v, max, cls = '' }: { v: number; max: number; cls?: string }) => <span className={`bar ${cls}`}><i style={{ width: `${Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))}%` }} /></span>;
 export const Lp = ({ v, max }: { v: number; max: number }) => <span className={`lp ${v <= 2 ? 'low' : ''}`} aria-label={`LP${v}`}>{Array.from({ length: max }, (_, i) => <i key={i} className={i < v ? 'on' : ''} />)}</span>;
 
@@ -41,7 +41,7 @@ export function HexBoard({ board, ghost, onPick, pick, size = 220 }: { board: (P
         <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} className={`${onPick ? 'can' : ''} ${pick === i ? 'pick' : ''} ${lit.has(i) ? 'lit' : ''}`} onClick={() => onPick?.(i)} role={onPick ? 'button' : undefined} tabIndex={onPick ? 0 : undefined} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(i); } }} aria-label={`${slotName(i)}の穴。${p ? `${KINDS[p.kind].name}${p.lv}` : '空き'}`}>
           <polygon points={hex(R)} className="cell" style={g ? { fill: g.color } : undefined} />
           {p ? <><text y="4" textAnchor="middle" className="km">{KINDS[p.kind].mark}</text><text y="20" textAnchor="middle" className="kl">{'●'.repeat(p.lv)}</text>{p.mod && <circle cx={R * 0.62} cy="0" r="3.4" className="seal" />}</> : <text y="5" textAnchor="middle" className="empty">空き</text>}
-          <text y="-17" textAnchor="middle" className="sn">{slotName(i)}</text>
+          <text y="-17" textAnchor="middle" className={p ? 'sn in' : 'sn'}>{slotName(i)}</text>
         </g>); })}
       {bonus.lines.map((l) => { const [a, , c] = l; const [x1, y1] = at(a!); const [x2, y2] = at(c!); return <line key={l.join()} x1={x1} y1={y1} x2={x2} y2={y2} className="bonus" />; })}
     </svg>

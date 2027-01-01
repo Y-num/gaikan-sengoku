@@ -1,8 +1,7 @@
 import { createRoot } from 'react-dom/client';
-import '@fontsource/shippori-mincho/600.css';
-import '@fontsource/shippori-mincho/800.css';
-import '@fontsource/zen-kaku-gothic-new/500.css';
-import '@fontsource/zen-kaku-gothic-new/700.css';
+import '@fontsource/zen-maru-gothic/500.css';
+import '@fontsource/zen-maru-gothic/700.css';
+import '@fontsource/zen-maru-gothic/900.css';
 import './styles.css';
 import { App } from './App';
 import { unlockAudio } from './audio/sfx';

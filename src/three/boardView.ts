@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Builder, toGroup } from './kit';
 import { figure } from './figures';
 import { SEAT } from './monsters';
-import { keyLight } from './light';
+import { AIR, SKY, keyLight } from './light';
 import { damp, pin, type View } from './stage';
 import { LAND, Puffs, freeGroup } from './world';
 import { THICK, back, decor, freeSheet, mapSheet, slab, trapMark } from './tiles';
@@ -26,7 +26,7 @@ export class BoardView implements View {
   private tiles = new Map<number, Tile>(); private tokens = new Map<number, Piece>(); private hero: Piece | null = null; /** 別に動く、もう1つの隊 */ private mate: Piece | null = null; private shot: { m: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; t: number } | null = null; private hum: { ring: THREE.Mesh; el: HTMLElement; at: number } | null = null; private humMat = new THREE.MeshBasicMaterial({ color: '#8fd0ff', transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide }); private trip: Trip | null = null; private sheet = mapSheet(); private puffs = new Puffs(160); private rings: THREE.Mesh[] = []; private ringMat = new THREE.MeshBasicMaterial({ color: '#ffe2a0', transparent: true, toneMapped: false, depthWrite: false }); private ringGeo = new THREE.RingGeometry(0.83, 0.93, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2);
   private look = new THREE.Vector3(); private pan = new THREE.Vector2(); private wide = 0; private wideTo = 0; private w = 1; private h = 1; private sun: THREE.DirectionalLight; private alive = true; private picks = new Set<number>(); private box = { x0: 0, x1: 0, z0: 0, z1: 0 }; private drag: { x: number; y: number; px: number; py: number; moved: boolean } | null = null; private quake = 0; private bottom = 190; private top = 90;
   constructor(private ui: HTMLElement, private host: HTMLElement) {
-    const s = this.scene; s.background = new THREE.Color('#151c2b'); s.fog = new THREE.Fog('#151c2b', 20, 40); s.environmentIntensity = 0.3; this.sun = keyLight('#fff1da', 2.7, [-4, 8, 4], 8, 2048); s.add(this.sun, this.sun.target, new THREE.HemisphereLight('#c9d6ea', '#3a3444', 0.85), this.sheet, this.puffs.mesh);
+    const s = this.scene; s.background = new THREE.Color(SKY); s.fog = new THREE.Fog(SKY, 20, 40); s.environmentIntensity = 0.3; this.sun = keyLight('#fff1da', 2.7, [-4, 8, 4], 8, 2048); s.add(this.sun, this.sun.target, new THREE.HemisphereLight(...AIR, 1.55), this.sheet, this.puffs.mesh);
     host.addEventListener('pointerdown', this.down); host.addEventListener('pointermove', this.move); host.addEventListener('pointerup', this.up); host.addEventListener('pointercancel', this.cancel);
   }
   /** 上下に重なる部品の高さ(px) */
