@@ -3,7 +3,7 @@ import type { Arms, BlockType, Craft, Elem, Kind, Stat, Trait } from './types';
 
 export type Group = 'arms' | 'craft' | 'spell' | 'trait';
 export const GROUP: Record<Group, { name: string; color: string }> = {
-  arms: { name: '武', color: '#e4607a' }, craft: { name: '技', color: '#4a94cc' }, spell: { name: '術', color: '#9a74d6' }, trait: { name: '体', color: '#4ba374' },
+  arms: { name: '武', color: '#c8573d' }, craft: { name: '技', color: '#4a86b8' }, spell: { name: '術', color: '#8b6cc0' }, trait: { name: '体', color: '#5c9a68' },
 };
 export interface KindDef { name: string; mark: string; group: Group; stat: Stat; desc: string }
 export const KINDS: Record<Kind, KindDef> = {

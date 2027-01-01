@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "@fontsource/zen-maru-gothic": "^6.0.1",
+    "@fontsource/shippori-mincho": "^6.0.1",
+    "@fontsource/zen-kaku-gothic-new": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0"

@@ -2,82 +2,63 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { GRAIN } from './sculpt';
+import { SKIN, Surface, type Skin } from './surface';
 
 export type V3 = readonly [number, number, number];
-/** 布や石 / 磁器や漆 / 金属 / 光るもの */
-export type Finish = 'matte' | 'gloss' | 'metal' | 'glow';
-export const FINISH: Record<Finish, THREE.Material> = {
-  matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide }),
-  gloss: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.25, side: THREE.DoubleSide }),
-  metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.85, side: THREE.DoubleSide }),
-  glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
-};
+/** 光るもののほかは、質感の名前（surface.ts） */
+export type Finish = Skin | 'glow' | 'mist';
+/** 組んだ立体。光る所とそれ以外の2枚にまとまる */
+export type Parts = { solid?: THREE.BufferGeometry; glow?: THREE.BufferGeometry; /** ふちが透ける霧や煙 */ mist?: THREE.BufferGeometry };
+export const FINISH = { solid: new Surface(), glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }), mist: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }) };
 export interface Put { at?: V3; rot?: V3; size?: V3 | number }
 
 export const mixColor = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
+const HSL = { h: 0, s: 0, l: 0 };
+/** 色から素材を見立てる。灰は石、茶は木、緑は葉、明るい灰は漆喰 */
+const guess = (c: THREE.Color): Skin => { c.getHSL(HSL, THREE.SRGBColorSpace); const d = HSL.h * 360; if (HSL.s < 0.16) return HSL.l > 0.8 ? 'plaster' : 'stone'; if (d > 12 && d < 50) return HSL.l > 0.72 ? 'plaster' : HSL.s < 0.62 ? 'wood' : 'matte'; return d > 58 && d < 165 && HSL.s < 0.6 ? 'leaf' : 'matte'; };
 
-const HSL = { h: 0, s: 0, l: 0 }; const MELLOW = new Map<string, THREE.Color>();
-/** どの色も、少し明るく甘くしてから塗る。黒だけは、目や線のために黒のまま残す */
-export function mellow(color: string): THREE.Color {
-  let c = MELLOW.get(color); if (c) return c; c = new THREE.Color(color); c.getHSL(HSL, THREE.SRGBColorSpace); const k = Math.min(1, Math.max(0, (HSL.l - 0.14) / 0.16));
-  c.setHSL(HSL.h, HSL.s < 0.04 ? HSL.s : Math.min(0.95, HSL.s * 1.12 + 0.03), HSL.l + (0.93 - HSL.l) * 0.17 * k, THREE.SRGBColorSpace); MELLOW.set(color, c); return c;
-}
-
-/** 育つ部品の印。root=根元、birth=生える育ち具合(0〜1)、isle=島の番号、kind=種類。読むのは terrarium.ts の質感だけ */
-export interface Tag { root: V3; birth: number; isle: number; kind: number; sway?: number; extra?: number; alt?: V3 }
 export class Builder {
-  tag: Tag | null = null;
   /** 組んだものを置く場所と大きさ */
-  origin: V3 = [0, 0, 0]; zoom = 1;
-  /** 組んだ形を置く前に曲げる。コマの頭身を変えるのに使う */
-  warp: ((g: THREE.BufferGeometry) => void) | null = null;
-  private parts: Record<Finish, THREE.BufferGeometry[]> = { matte: [], gloss: [], metal: [], glow: [] };
+  origin: V3 = [0, 0, 0]; zoom = 1; /** 置く前にかける変形。頭だけ小さくする時などに使う */ warp: THREE.Matrix4 | null = null;
+  /** matte と書いた時の素材。auto は色から見立てる */
+  base: Skin | 'auto' = 'auto'; /** 色を落ち着かせる度合いと、全体の明るさ */ mute = 0.26; dim = 1; /** 模様をずらす種 */ seed = 0;
+  private parts: { solid: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[]; mist: THREE.BufferGeometry[] } = { solid: [], glow: [], mist: [] };
   /** 足元ほど暗くして、接地感を出す高さ */
   constructor(readonly shadeTo = 0) {}
+  /** 色を '' にすると、形そのものに塗ってある色を使う */
   add(geo: THREE.BufferGeometry, color: string, put: Put = {}, finish: Finish = 'matte', tip?: string) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    const own = color === '' ? (g.attributes.color as THREE.BufferAttribute) : null; // 形そのものに塗ってある色を使う
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const g = geo.clone(); const own = color === '' ? (g.attributes.color as THREE.BufferAttribute) : null; const shade = g.attributes.shade as THREE.BufferAttribute | undefined;
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); const p = g.attributes.position as THREE.BufferAttribute; const n = p.count; if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
     const s = put.size ?? 1; const m = new THREE.Matrix4().compose(new THREE.Vector3(...(put.at ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(put.rot ?? [0, 0, 0]), 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
-    const p = g.attributes.position as THREE.BufferAttribute; const n = p.count; const col = new Float32Array(n * 3); const a = color ? mellow(color) : new THREE.Color('#ffffff'); const b = tip ? mellow(tip) : a;
-    g.computeBoundingBox(); const y0 = g.boundingBox!.min.y; const h = Math.max(1e-6, g.boundingBox!.max.y - y0); const ks = Array.from({ length: tip ? n : 0 }, (_, i) => (p.getY(i) - y0) / h);
-    g.applyMatrix4(m); if (m.determinant() < 0) for (let i = 0; i < n; i += 3) for (const at of [g.attributes.position, g.attributes.normal] as THREE.BufferAttribute[]) { const x = at.getX(i); const y = at.getY(i); const z = at.getZ(i); at.setXYZ(i, at.getX(i + 1), at.getY(i + 1), at.getZ(i + 1)); at.setXYZ(i + 1, x, y, z); }
-    const c = new THREE.Color();
-    for (let i = 0; i < n; i++) { c.copy(a); if (own) c.setRGB(own.getX(i), own.getY(i), own.getZ(i)); if (tip) c.lerp(b, ks[i]!); if (this.shadeTo && finish !== 'glow') c.multiplyScalar(0.62 + 0.38 * Math.min(1, Math.max(0, p.getY(i) / this.shadeTo))); col.set([c.r, c.g, c.b], i * 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); this.settle(g); this.parts[finish].push(g); return this;
+    const col = new Float32Array(n * 3); const a = new THREE.Color(color || '#ffffff'); const b = new THREE.Color(tip ?? color); const skin: Finish = finish !== 'matte' ? finish : (geo.userData.skin as Skin | undefined) ?? (this.base === 'auto' ? guess(a) : this.base);
+    g.computeBoundingBox(); const y0 = g.boundingBox!.min.y; const h = Math.max(1e-6, g.boundingBox!.max.y - y0); const ks = Array.from({ length: tip ? n : 0 }, (_, i) => (p.getY(i) - y0) / h); g.boundingBox = null;
+    if (this.warp) m.premultiply(this.warp); g.applyMatrix4(m); if (m.determinant() < 0) { const x = g.index!; for (let i = 0; i < x.count; i += 3) { const t = x.getX(i); x.setX(i, x.getX(i + 1)); x.setX(i + 1, t); } }
+    const c = new THREE.Color(); const calm = skin === 'glow' || skin === 'mist' ? 0 : this.mute * (skin === 'leaf' ? 0.25 : 1);
+    for (let i = 0; i < n; i++) { c.copy(a); if (own) c.setRGB(own.getX(i), own.getY(i), own.getZ(i)); if (tip) c.lerp(b, ks[i]!); if (calm) { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; c.setRGB(c.r + (l - c.r) * calm, c.g + (l - c.g) * calm, c.b + (l - c.b) * calm); } if (skin !== 'glow' && skin !== 'mist') c.multiplyScalar((shade ? shade.getX(i) : 1) * this.dim); if (this.shadeTo && skin !== 'glow' && skin !== 'mist') c.multiplyScalar(0.55 + 0.45 * Math.min(1, Math.max(0, p.getY(i) / this.shadeTo))); col.set([c.r, c.g, c.b], i * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const [x, y, z] = this.origin; const k = this.zoom; if (k !== 1) g.scale(k, k, k); if (x || y || z) g.translate(x, y, z);
+    if (skin === 'mist') { const al = geo.attributes.alpha as THREE.BufferAttribute | undefined; const c4 = new Float32Array(n * 4); for (let j = 0; j < n; j++) c4.set([col[j * 3]!, col[j * 3 + 1]!, col[j * 3 + 2]!, al ? al.getX(j) : 0.5], j * 4); g.setAttribute('color', new THREE.BufferAttribute(c4, 4)); this.parts.mist.push(g); return this; }
+    if (skin === 'glow') { this.parts.glow.push(g); return this; } const q = SKIN[skin]; const f = new Float32Array(n * 4); for (let i = 0; i < n; i++) { f[i * 4] = q[0]; f[i * 4 + 1] = q[1]; f[i * 4 + 2] = q[2]; f[i * 4 + 3] = this.seed; } g.setAttribute('sfc', new THREE.BufferAttribute(f, 4)); this.parts.solid.push(g); return this;
   }
-  private settle(g: THREE.BufferGeometry) {
-    this.warp?.(g); const [x, y, z] = this.origin; const k = this.zoom; if (k !== 1) g.scale(k, k, k); if (x || y || z) g.translate(x, y, z); const t = this.tag; if (!t) return;
-    const n = g.attributes.position!.count; const pv = new Float32Array(n * 4); const mt = new Float32Array(n * 4); const al = new Float32Array(n * 3); const a = t.alt ?? [0, 0, 0];
-    for (let i = 0; i < n; i++) { pv.set([t.root[0] * k + x, t.root[1] * k + y, t.root[2] * k + z, t.birth], i * 4); mt.set([t.isle, t.sway ?? 0, t.kind, t.extra ?? 0], i * 4); al.set(a, i * 3); }
-    g.setAttribute('pv', new THREE.BufferAttribute(pv, 4)); g.setAttribute('mt', new THREE.BufferAttribute(mt, 4)); g.setAttribute('alt', new THREE.BufferAttribute(al, 3));
-  }
-  /** 属性まで自分で用意した形をそのまま足す */
-  raw(g: THREE.BufferGeometry, finish: Finish = 'matte') { this.parts[finish].push(g); return this; }
   /** 左右対称に2つ置く */
   pair(geo: THREE.BufferGeometry, color: string, put: Put = {}, finish: Finish = 'matte', tip?: string) {
     this.add(geo, color, put, finish, tip); const [x, y, z] = put.at ?? [0, 0, 0]; const [rx, ry, rz] = put.rot ?? [0, 0, 0]; const s = put.size ?? 1; const [a, b, c] = typeof s === 'number' ? [s, s, s] : s;
     return this.add(geo, color, { at: [-x, y, z], rot: [rx, -ry, -rz], size: [-a, b, c] }, finish, tip);
   }
-  merged(): Partial<Record<Finish, THREE.BufferGeometry>> {
-    const out: Partial<Record<Finish, THREE.BufferGeometry>> = {};
-    for (const f of Object.keys(this.parts) as Finish[]) if (this.parts[f].length) { out[f] = mergeGeometries(this.parts[f])!; this.parts[f].forEach((g) => g.dispose()); }
-    return out;
-  }
+  merged(): Parts { const out: Parts = {}; for (const f of ['solid', 'glow', 'mist'] as const) if (this.parts[f].length) { out[f] = mergeGeometries(this.parts[f])!; this.parts[f].forEach((g) => g.dispose()); } return out; }
 }
-export function toGroup(parts: Partial<Record<Finish, THREE.BufferGeometry>>, shadow = true): THREE.Group {
-  const g = new THREE.Group();
-  for (const f of Object.keys(parts) as Finish[]) { const m = new THREE.Mesh(parts[f]!, FINISH[f]); m.castShadow = shadow && f !== 'glow'; m.receiveShadow = shadow && f !== 'glow'; g.add(m); }
-  return g;
+export function toGroup(parts: Parts, shadow = true): THREE.Group {
+  const g = new THREE.Group(); for (const f of ['solid', 'glow', 'mist'] as const) { if (!parts[f]) continue; const m = new THREE.Mesh(parts[f]!, FINISH[f]); m.castShadow = m.receiveShadow = shadow && f === 'solid'; if (f === 'mist') m.renderOrder = 4; g.add(m); } return g;
 }
 
 /* ───── 形 ───── */
-export const ball = (r = 1, seg = 16) => new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7));
+const coarse = (seg: number, min: number) => (GRAIN.k > 1 ? Math.max(Math.min(seg, min), Math.round(seg / GRAIN.k)) : seg);
+export const ball = (r = 1, seg = 16) => new THREE.SphereGeometry(r, coarse(seg, 8), Math.round(coarse(seg, 8) * 0.7));
 export const box = (w: number, h: number, d: number, r = 0.03) => new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 export const rod = (r0: number, r1: number, h: number, seg = 14) => new THREE.CylinderGeometry(r1, r0, h, seg).translate(0, h / 2, 0);
 export const cone = (r: number, h: number, seg = 16) => new THREE.ConeGeometry(r, h, seg).translate(0, h / 2, 0);
 export const pill = (r: number, h: number) => new THREE.CapsuleGeometry(r, h, 5, 12);
-export const ring = (r: number, t: number, arc = Math.PI * 2, seg = 30) => new THREE.TorusGeometry(r, t, 8, seg, arc);
+export const ring = (r: number, t: number, arc = Math.PI * 2, seg = 30) => new THREE.TorusGeometry(r, t, GRAIN.k > 1 ? 5 : 8, coarse(seg, 12), arc);
 /** 輪郭を回した形。open を付けると背中側だけの外套になる */
 export function turned(pts: readonly (readonly [number, number])[], open?: { from: number; arc: number }, seg = 28, fine = 4) {
   const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(Math.max(0, x), y))).getPoints(pts.length * fine).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
@@ -102,6 +83,32 @@ export function horn(path: readonly V3[], r: number, opt: { tip?: number; flat?:
   for (let j = 0; j < rad; j++) { idx.push(e0, j, (j + 1) % rad); idx.push(e0 + 1, n * rad + ((j + 1) % rad), n * rad + j); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+/** 布。輪郭を回し、裾へ向かって深くなるひだを付ける。正面は角度0 */
+export function drape(pts: readonly (readonly [number, number])[], o: { folds?: number; depth?: number; from?: number; arc?: number; seg?: number; rows?: number; squash?: number; seed?: number; hem?: number; /** 裾の帯だけを作る時、全体のうち何割の高さか */ span?: number } = {}) {
+  const from = o.from ?? 0; const arc = o.arc ?? Math.PI * 2; const shut = arc > 6.28; const n = o.seg ?? Math.round(18 * arc); const m = o.rows ?? 18; const s = o.seed ?? 1; const nf = o.folds ?? 11; const dp = o.depth ?? 0.16; const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))); const pos: number[] = []; const sh: number[] = []; const idx: number[] = []; const w = shut ? n : n + 1;
+  for (let j = 0; j <= m; j++) { const u = j / m; const t = u * (o.span ?? 1); const p = c.getPoint(u); const k = (1 - t) ** 0.9 * 0.85 + 0.15 * (1 - t); for (let i = 0; i < w; i++) { const a = from + (arc * i) / n; const A = a * nf + Math.sin(a * 2 + s) * 1.5 + Math.sin(a * 3 + s * 2.1) * 0.9 + t * Math.sin(a * 2 + s * 3) * 1.4; const f = Math.abs(Math.sin(A / 2)) ** 0.75 - 0.58 + 0.16 * Math.sin(A * 1.6 + s + t * 2); const r = Math.max(0, p.x) * (1 + dp * k * f); pos.push(Math.sin(a) * r, p.y + (o.hem ?? 0) * (1 - t) ** 3 * Math.sin(a * 5 + s), Math.cos(a) * r * (o.squash ?? 1)); sh.push(0.96 + Math.min(0.1, f * 0.9 * Math.min(1, k * 1.5 + 0.1) * Math.min(1, dp * 7))); } }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * w + i; const b = j * w + ((i + 1) % w); idx.push(a, b, a + w, b, b + w, a + w); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shade', new THREE.Float32BufferAttribute(sh, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** 口の開いた布の筒。広い袖に使う。点は [x, y, z, 太さ] */
+export function sleeve(pts: readonly (readonly [number, number, number, number])[], o: { folds?: number; depth?: number; flat?: number; seed?: number } = {}) {
+  const n = 12; const q = 30; const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]))); const f = c.computeFrenetFrames(n); const R = new THREE.SplineCurve(pts.map((p, i) => new THREE.Vector2(i / (pts.length - 1), p[3]))); const pos: number[] = []; const sh: number[] = []; const idx: number[] = []; const s = o.seed ?? 1;
+  for (let j = 0; j <= n; j++) { const t = j / n; const p = c.getPoint(t); const r = R.getPoint(t).y; for (let i = 0; i < q; i++) { const a = (i / q) * Math.PI * 2; const e = Math.sin(a * (o.folds ?? 5) + s + Math.sin(a * 2) + t * 3) * (o.depth ?? 0.12) * (0.4 + 0.6 * t); const k = r * (1 + e); const u = Math.cos(a) * k; const v = Math.sin(a) * k * (o.flat ?? 1); const N = f.normals[j]!; const B = f.binormals[j]!; pos.push(p.x + N.x * u + B.x * v, p.y + N.y * u + B.y * v, p.z + N.z * u + B.z * v); sh.push(0.86 + e * 1.5); } }
+  for (let j = 0; j < n; j++) for (let i = 0; i < q; i++) { const a = j * q + i; const b = j * q + ((i + 1) % q); idx.push(a, a + q, b, b, a + q, b + q); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shade', new THREE.Float32BufferAttribute(sh, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** 細い穂や毛をまとめて植える。1本は先のとがった細い板。at は i 番目の根元・向き・長さ・太さ */
+export function blades(n: number, at: (i: number) => { p: V3; d: V3; l: number; w: number; bend?: number; c: THREE.Color; root?: number }) {
+  const pos = new Float32Array(n * 15); const nor = new Float32Array(n * 15); const col = new Float32Array(n * 15); const idx: number[] = []; const D = new THREE.Vector3(); const S = new THREE.Vector3(); const Y = new THREE.Vector3(0, 1, 0); const N = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { const e = at(i); D.set(...e.d).normalize(); S.crossVectors(D, Y); if (S.lengthSq() < 1e-4) S.set(1, 0, 0); S.normalize().applyAxisAngle(D, rnd(i, 91) * 3.1); N.crossVectors(S, D).normalize(); if (N.y < 0) N.negate(); N.y += 0.7; N.normalize(); const b = e.bend ?? 0.25; const o = i * 15; const v = i * 5; for (let k = 0; k < 5; k++) { const t = k < 2 ? 0 : k < 4 ? 0.52 : 1; const w = (k === 4 ? 0 : k % 2 ? 1 : -1) * e.w * (k < 2 ? 1 : 0.72); const q = b * t * t * e.l; pos.set([e.p[0] + D.x * e.l * t + S.x * w, e.p[1] + D.y * e.l * t + S.y * w - q, e.p[2] + D.z * e.l * t + S.z * w], o + k * 3); nor.set([N.x, N.y, N.z], o + k * 3); const z = (e.root ?? 0.45) + (1 - (e.root ?? 0.45)) * t; col.set([e.c.r * z, e.c.g * z, e.c.b * z], o + k * 3); } idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); return g;
+}
+/** 彫った形の表面に毛を植える。色は下地に合わせ、flow の向きへ寝かせる */
+export function coat(t: THREE.BufferGeometry, n: number, l: number, flow: V3, o: { w?: number; seed?: number; stand?: number } = {}) {
+  const P = t.attributes.position as THREE.BufferAttribute; const N = t.attributes.normal as THREE.BufferAttribute; const C = t.attributes.color as THREE.BufferAttribute; const S = t.attributes.shade as THREE.BufferAttribute | undefined; const k = o.stand ?? 0.5;
+  return blades(n, (i) => { const j = Math.floor(rnd(i, (o.seed ?? 0) + 3) * P.count); const z = (1.2 + rnd(i, 8) * 0.7) * (S ? S.getX(j) : 1); return { p: [P.getX(j), P.getY(j), P.getZ(j)], d: [N.getX(j) * k + flow[0] + (rnd(i, 5) - 0.5) * 0.35, N.getY(j) * k + flow[1] + (rnd(i, 6) - 0.5) * 0.35, N.getZ(j) * k + flow[2]], l: l * (0.55 + rnd(i, 2) * 0.8), w: o.w ?? 0.006, bend: 0.1, c: new THREE.Color(C.getX(j) * z, C.getY(j) * z, C.getZ(j) * z), root: 0.55 }; });
+}
+/** 霧・煙・灯りのにじみ。中心が濃く、ふちで消える円。見下ろすカメラへ向けて寝かせてある */
+export function haze(r: number, a: number, lean = 0.75) { const n = 20; const pos = [0, 0, 0]; const idx: number[] = []; const al = [a]; for (const [k, v] of [[0.3, 0.86], [0.6, 0.42], [1, 0]] as const) for (let i = 0; i < n; i++) { const q = (i / n) * Math.PI * 2; pos.push(Math.cos(q) * r * k, Math.sin(q) * r * k, 0); al.push(a * v); } for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(0, 1 + i, 1 + j); for (let k = 0; k < 2; k++) { const o = 1 + k * n; idx.push(o + i, o + n + i, o + j, o + j, o + n + i, o + n + j); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('alpha', new THREE.Float32BufferAttribute(al, 1)); g.setIndex(idx); g.rotateX(-lean); g.computeVertexNormals(); return g; }
 /** 板を押し出す。羽根・刃・紋に使う */
 export function plate(pts: readonly (readonly [number, number])[], depth = 0.03, bevel = 0.008, smooth = false) {
   const s = new THREE.Shape(); if (smooth) { const c = new THREE.SplineCurve([...pts, pts[0]!].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(30); s.setFromPoints(c); } else s.setFromPoints(pts.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -119,12 +126,12 @@ export class MaskForm {
   }
   /** 面の本体。cut より下を開ける（半面） */
   shell(cut = -1, top = 0.86, side = 0.93) {
-    const n = 26; const m = 30; const pos: number[] = []; const idx: number[] = [];
+    const n = 44; const m = 50; const sh: number[] = []; const pos: number[] = []; const idx: number[] = [];
     for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
-      const v = cut + (top - cut) * (j / m); const w = Math.sqrt(Math.max(0, 1 - v * v)) * side; const x = this.rx * w * ((i / n) * 2 - 1); const y = this.ry * v; pos.push(x, y, this.z(x, y) + 0.018);
+      const v = cut + (top - cut) * (j / m); const w = Math.sqrt(Math.max(0, 1 - v * v)) * side; const x = this.rx * w * ((i / n) * 2 - 1); const y = this.ry * v; pos.push(x, y, this.z(x, y) + 0.018); const q = 0.045; sh.push(Math.max(0.42, Math.min(1.08, 1 - 7 * ((this.z(x + q, y) + this.z(x - q, y) + this.z(x, y + q) + this.z(x, y - q)) / 4 - this.z(x, y) + 0.008)) - 0.25 * Math.max(0, Math.abs((i / n) * 2 - 1) - 0.72) * 3));
     }
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('shade', new THREE.Float32BufferAttribute(sh, 1)); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
   }
   /** 面の上に筆を置く。幅は中ほどが最も太い */
   stroke(pts: readonly (readonly [number, number])[], w: number, lift = 0.024, taper: 'both' | 'end' | 'none' = 'both') {

@@ -48,7 +48,7 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
       <div className="view town-view" ref={box}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}の町</h2></div><span className="gold"><small>お金</small>{g.gold}</span><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button><button className="ico" onClick={onSettings} aria-label="設定"><Icon n="gear" /></button></header></div>
       <nav className="tabs">{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}>{n}</button>)}</nav>
       <div className="town-body" key={tab}>
-        {tab === 'go' && <>{main && <Tip id="town">桃色の札が物語の続きです。手ごわいと感じたら、寄り道や百層の迷宮で強くなってから進みましょう。町にいる間に、HPとLPはすべてもどります。</Tip>}{main ? <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。まだ、足の下に百層が残っています。</p>}
+        {tab === 'go' && <>{main && <Tip id="town">赤い札が物語の続きです。手ごわいと感じたら、寄り道や百層の迷宮で強くなってから進みましょう。町にいる間に、HPとLPはすべてもどります。</Tip>}{main ? <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。まだ、足の下に百層が残っています。</p>}
           {!g.made.length && <button className="row call" onClick={() => make()}><span><b>自分だけの仲間をつくる</b><small>姿も育ちも得意も選べます。1人目は無料</small></span><em>つくる</em></button>}
           <button className="row call" onClick={() => { sfx('tap'); setTab('deep'); }}><span><b>百層の迷宮</b><small>{g.deep ? `第${g.deep}層まで踏破` : '物語とは別に、いつでも挑めます'}</small></span><em>第{bestDepth(g.deep)}層へ</em></button><h3>寄り道</h3>{g.subs.map((t) => <Trek key={t.id} t={t} busy={busy} />)}{g.chapter > 0 && <Echoes g={g} busy={busy} />}</>}
         {tab === 'hall' && <><Hall /><button className="row" onClick={() => { sfx('page'); setBook(true); }}><span><b>行いの手帖</b><small>自由な行動で果たしたことが、ここに残ります</small></span><em>{g.feats.length}/{DEEDS.length + 1}</em></button></>}
@@ -95,7 +95,7 @@ export function Trek({ t, main = false, busy }: { t: Tale; main?: boolean; busy:
   const p = PLACES[t.place]!; const top = [...ELEMS].sort((a, b) => p.elems[b] - p.elems[a]).slice(0, 2);
   return (
     <article className={`trek ${main ? 'main' : ''}`}><header><small>{t.floor ? '百層の迷宮' : main ? '物語' : t.echo ? '語り直し' : '寄り道'}　{p.name}</small><h2>{t.title}</h2></header><p>{t.brief}</p>
-      <dl><div><dt>目的</dt><dd>{t.goal.text}</dd></div><div><dt>期限</dt><dd>{t.turns}ターン</dd></div><div><dt>手ごわさ</dt><dd>{t.floor ? <Danger n={Math.round(hardOf(t))} max={10} /> : <Danger n={t.rank} />}</dd></div><div><dt>強い術</dt><dd>{top.map((e) => <i key={e} className="el" style={{ color: `color-mix(in srgb, ${ELEM[e].color} 62%, #4a2440)` }}>{ELEM[e].name}</i>)}</dd></div><div><dt>お礼</dt><dd>{t.gold}</dd></div>{(t.main || t.echo) && <div className="wide"><dt>星</dt><dd>目的を果たす、期限を3割残す、だれも倒れない</dd></div>}</dl>
+      <dl><div><dt>目的</dt><dd>{t.goal.text}</dd></div><div><dt>期限</dt><dd>{t.turns}ターン</dd></div><div><dt>手ごわさ</dt><dd>{t.floor ? <Danger n={Math.round(hardOf(t))} max={10} /> : <Danger n={t.rank} />}</dd></div><div><dt>強い術</dt><dd>{top.map((e) => <i key={e} className="el" style={{ color: ELEM[e].color }}>{ELEM[e].name}</i>)}</dd></div><div><dt>お礼</dt><dd>{t.gold}</dd></div>{(t.main || t.echo) && <div className="wide"><dt>星</dt><dd>目的を果たす、期限を3割残す、だれも倒れない</dd></div>}</dl>
       <button className={`btn ${main ? 'main' : ''}`} disabled={busy} onClick={() => { sfx('confirm'); lastFloor = !!t.floor; void setOut(t); }}><b>旅立つ</b></button></article>
   );
 }

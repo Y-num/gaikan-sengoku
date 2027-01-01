@@ -1,7 +1,7 @@
 /** 3Dの舞台。描画装置は1つだけ作り、画面ごとに見せる場面を差し替える */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { makeRenderer } from './light';
+import { makeRenderer, skyMap } from './light';
+import { CLOCK } from './surface';
 
 export interface View { scene: THREE.Scene; camera: THREE.PerspectiveCamera; resize(w: number, h: number): void; frame(dt: number, t: number): void; dispose(): void; /** 影を何コマに1回描き直すか */ shadowStep?: number }
 
@@ -10,7 +10,7 @@ class Stage {
   private view: View | null = null; private host: HTMLElement | null = null; private raf = 0; private last = 0; private slow = 0; private ratio = 2; private size = [0, 0]; private count = 0;
   private ensure() {
     if (this.r || this.failed) return;
-    try { this.r = makeRenderer(false); const c = this.r.domElement; c.className = 'gl'; c.setAttribute('aria-hidden', 'true'); const p = new THREE.PMREMGenerator(this.r); this.env = p.fromScene(new RoomEnvironment(), 0.04).texture; p.dispose(); this.ratio = Math.min(2, window.devicePixelRatio || 1); }
+    try { this.r = makeRenderer(false); const c = this.r.domElement; c.className = 'gl'; c.setAttribute('aria-hidden', 'true'); this.env = skyMap(this.r); this.ratio = Math.min(2, window.devicePixelRatio || 1); }
     catch { this.failed = true; } // 使えないことは題字の画面で伝える
   }
   show(host: HTMLElement, view: View) {
@@ -25,7 +25,7 @@ class Stage {
     const raw = this.last ? now - this.last : 16; this.last = now; const dt = Math.min(0.05, raw / 1000);
     // 重い端末では解像度を下げて動きを守る
     if (raw < 250) this.slow = raw > 30 ? this.slow + 1 : Math.max(0, this.slow - 0.5); if (this.slow > 50 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.4); this.slow = 0; this.size = [0, 0]; }
-    v.frame(dt, now / 1000); if (!this.r) return; const n = (v.shadowStep ?? 1) + (this.ratio < 1.7 ? 1 : 0); this.r.shadowMap.autoUpdate = false; if (this.count++ % n === 0) this.r.shadowMap.needsUpdate = true; this.r.render(v.scene, v.camera);
+    CLOCK.value = (now / 1000) % 600; v.frame(dt, now / 1000); if (!this.r) return; const n = (v.shadowStep ?? 1) + (this.ratio < 1.7 ? 1 : 0); this.r.shadowMap.autoUpdate = false; if (this.count++ % n === 0) this.r.shadowMap.needsUpdate = true; this.r.render(v.scene, v.camera);
   };
   get broken() { return this.failed; }
   info() { return this.r ? { ...this.r.info.render, geometries: this.r.info.memory.geometries, textures: this.r.info.memory.textures, ratio: this.ratio } : null; }

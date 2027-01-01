@@ -9,7 +9,7 @@ import { sfx } from '../audio/sfx';
 import { ground } from './diorama';
 import { figure } from './figures';
 import { Builder, ball, rod, toGroup } from './kit';
-import { AIR, SKY, keyLight } from './light';
+import { keyLight } from './light';
 import { portrait } from './portrait';
 import { damp, fit, pin, type View } from './stage';
 import { freeSheet, mapSheet } from './tiles';
@@ -20,8 +20,8 @@ const FX: Record<string, string[]> = {
   fire: ['#ffd36a', '#ff8a3c', '#e2452a'], earth: ['#f0cf8a', '#cf9f4c', '#7d6038'], metal: ['#ffffff', '#c9d2dc', '#8aa0b8'], water: ['#e6f8ff', '#8fc8f0', '#4f86c8'], wood: ['#d8f0a8', '#7dbb62', '#3f7a48'], dark: ['#d9b4ff', '#8a5ad0', '#4a2f80'], poison: ['#c6e06a', '#7da83c', '#8a6fbf'], charm: ['#ffd6ea', '#ff8ac0'], heal: ['#e6ffd8', '#8fdc8a'],
 };
 const tone = (fx: string) => FX[fx] ?? FX.slash!;
-const TILT = 0.62; const SIZE = 0.78;
-const seat = (side: Fighter['side'], i: number, n: number) => side === 'ally' ? new THREE.Vector3((i - (n - 1) / 2) * 1.16, 0, 1.55 + (i % 2) * 0.62) : new THREE.Vector3((i - (n - 1) / 2) * (n > 3 ? 1.25 : 1.6), 0, -1.35 - (i % 2) * 0.6);
+const TILT = 0.62; const SIZE = 0.8;
+const seat = (side: Fighter['side'], i: number, n: number) => side === 'ally' ? new THREE.Vector3((i - (n - 1) / 2) * 1.16, 0, 1.78 + (i % 2) * 0.6) : new THREE.Vector3((i - (n - 1) / 2) * (n > 3 ? 1.25 : 1.6), 0, -1.5 - (i % 2) * 0.6);
 const facing = (s: Fighter['side']) => (s === 'ally' ? Math.PI - 0.4 : 0.22);
 
 interface Piece { f: Fighter; key: string; root: THREE.Group; man: THREE.Group; mats: THREE.MeshStandardMaterial[]; size: number; home: THREE.Vector3; goal: THREE.Vector3; pos: THREE.Vector3; hp: number; lp: number; shown: number; flash: number; jolt: number; lunge: number; hop: number; out: number; gone: boolean; ail: Set<Ail>; el: HTMLButtonElement; bar: HTMLElement; num: HTMLElement; life: HTMLElement; marks: HTMLElement }
@@ -32,16 +32,16 @@ const el = (cls: string, text = '') => { const e = document.createElement('div')
 export class BattleView implements View {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80); speed = 1; onPick: (uid: string) => void = () => {};
   private pieces = new Map<string, Piece>(); private puffs = new Puffs(300); private shots: Shot[] = []; private rings: Ring[] = []; private sheet = mapSheet(); private sets: THREE.Group[] = []; private disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private aimRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private sun: THREE.DirectionalLight; private wash = 0; private alive = true; private active: string | null = null; private focus: string | null = null; private quake = 0; private dist = 16; private zoom = 1; private zoomTo = 1; private look = new THREE.Vector3(); private lookTo = new THREE.Vector3(); private w = 1; private h = 1; private ready = false; private inTop = 60; private inBottom = 40; private hemi = new THREE.HemisphereLight(...AIR, 0.9);
+  private sun: THREE.DirectionalLight; private wash = 0; private alive = true; private active: string | null = null; private focus: string | null = null; private quake = 0; private dist = 16; private zoom = 1; private zoomTo = 1; private look = new THREE.Vector3(); private lookTo = new THREE.Vector3(); private w = 1; private h = 1; private ready = false; private inTop = 60; private inBottom = 40; private hemi = new THREE.HemisphereLight('#c3d0e2', '#3b3026', 0.45);
   private arrow = rod(0.018, 0.018, 0.4, 5).rotateX(Math.PI / 2); private orb = ball(0.12, 12); private torus = new THREE.TorusGeometry(1, 0.05, 6, 40); private arcGeo = new THREE.TorusGeometry(0.62, 0.05, 5, 24, Math.PI * 1.1);
 
   constructor(private ui: HTMLElement) {
-    const s = this.scene; s.background = new THREE.Color(SKY); s.fog = new THREE.Fog(SKY, 18, 34); s.environmentIntensity = 0.32; this.sun = keyLight('#ffe8c8', 2.8, [-4, 7, 5], 6, 2048); const rim = new THREE.DirectionalLight('#8fb0ff', 0.9); rim.position.set(4, 4, -6);
+    const s = this.scene; s.background = new THREE.Color('#10131a'); s.fog = new THREE.Fog('#10131a', 18, 34); s.environmentIntensity = 0.5; this.sun = keyLight('#ffe2bc', 3.3, [-5, 6.2, 4.2], 6, 2048); const rim = new THREE.DirectionalLight('#9dbcff', 1.7); rim.position.set(4, 4, -6); const face = new THREE.DirectionalLight('#f4e4cc', 1.7); face.position.set(3, 3.4, 9); s.add(face);
     const flat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, toneMapped: false, depthWrite: false }); this.disc = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.56, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ffe2a0')); this.aimRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ff6a4a')); this.disc.visible = this.aimRing.visible = false; s.add(this.sun, this.sun.target, this.hemi, rim, this.sheet, this.puffs.mesh, this.disc, this.aimRing);
   }
   private build(b: Battle) {
-    const t = PLACES[b.place]!.terrain; const l = LAND[t]; this.sun.color.set('#ffe8c8').lerp(new THREE.Color(l.sun), 0.6); const hexes: [number, number, number][] = []; for (let r = -2; r <= 2; r++) for (let q = -4; q <= 4; q++) { const x = q + r / 2; if (Math.abs(x) <= 2.1) hexes.push([q, r, 0]); }
-    const base = new Builder(0.1); ground(base, t, b.place.length * 7, hexes, true); const back = new Builder(0.1); ground(back, t, 31, [[2, -3, 0.12], [1, -3, 0.18], [0, -3, 0.12], [3, -3, 0.08], [-1, -3, 0.1]]); back.origin = [0, 0.16, -4.6]; back.zoom = 2.1; SITES[t](back); for (const x of [base, back]) { const g = toGroup(x.merged()); this.sets.push(g); this.scene.add(g); } this.ready = true;
+    const t = PLACES[b.place]!.terrain; const l = LAND[t]; this.sun.color.set('#ffe2bc').lerp(new THREE.Color(l.sun), 0.6); const hexes: [number, number, number][] = []; for (let r = -2; r <= 2; r++) for (let q = -4; q <= 4; q++) { const x = q + r / 2; if (Math.abs(x) <= 2.1) hexes.push([q, r, 0]); }
+    const base = new Builder(0.1); ground(base, t, b.place.length * 7, hexes, true, 0.55); const back = new Builder(0.1); ground(back, t, 31, [[2, -3, 0.12], [1, -3, 0.18], [0, -3, 0.12], [3, -3, 0.08], [-1, -3, 0.1]]); back.origin = [0, 0.16, -4.6]; back.zoom = 2.1; SITES[t](back); for (const x of [base, back]) { const g = toGroup(x.merged()); this.sets.push(g); this.scene.add(g); } this.ready = true;
   }
   private add(f: Fighter, home: THREE.Vector3) {
     const def = f.side === 'foe' ? FOES[f.ref]! : null; const key = def ? def.fig : f.ref; const size = SIZE * (def ? Math.min(1.5, def.size) : 1); const man = figure(key, '#5a5470', { plinth: f.side === 'ally' ? '#c9a45c' : f.boss ? '#c8402f' : '#7d879c' }); man.scale.setScalar(size); const mats: THREE.MeshStandardMaterial[] = [];
@@ -61,7 +61,7 @@ export class BattleView implements View {
   /* ───── 再生 ───── */
   private wait(ms: number) { return new Promise<void>((r) => setTimeout(r, this.alive ? ms / this.speed : 0)); }
   private float(cls: string, node: HTMLElement, ms: number) { node.className = cls; node.style.animationDuration = `${ms / this.speed}ms`; this.ui.append(node); setTimeout(() => node.remove(), ms / this.speed); }
-  private pop(p: Piece, text: string, cls = '', up = 0) { const n = el('pop'); const i = document.createElement('span'); i.textContent = text; i.className = cls; i.style.animationDuration = `${950 / this.speed}ms`; n.append(i); this.ui.append(n); pin(n, p.pos.x + (Math.random() - 0.5) * 0.35, 1.15 + up, p.pos.z, this.camera, this.w, this.h, 30); setTimeout(() => n.remove(), 950 / this.speed); }
+  private pop(p: Piece, text: string, cls = '', up = 0) { const n = el('pop'); const i = document.createElement('span'); i.textContent = text; i.className = cls; i.style.animationDuration = `${950 / this.speed}ms`; n.append(i); this.ui.append(n); pin(n, p.pos.x + (Math.random() - 0.5) * 0.35, 1.35 + up, p.pos.z, this.camera, this.w, this.h, 30); setTimeout(() => n.remove(), 950 / this.speed); }
   private cut(p: Piece, text: string, cls: string, ms: number) { this.ui.querySelector('.cut')?.remove(); const n = el(''); const src = portrait(p.key, 'body'); const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0); const t = el('cut-text'); const s = document.createElement('small'); s.textContent = p.f.name; const b = document.createElement('b'); b.textContent = text; t.append(s, b); n.append(el('cut-band'), c, t); this.float(`cut ${p.f.side} ${cls}`, n, ms); }
   private burst(p: Piece, fx: string, n: number, k = 1) { const soft = ['fire', 'heal', 'poison', 'dark', 'charm'].includes(fx); this.puffs.emit(p.pos.x, 0.6, p.pos.z, tone(fx), n, { spread: 0.45, speed: 1.5 * k, up: soft ? 1.5 : 1.9 * k, g: soft ? 0.4 : 5, r: 0.075, life: 0.65, grow: 0.2 }); }
   private ring(p: { x: number; z: number }, color: string, r = 1, y = 0.06) { const m = new THREE.Mesh(this.torus, new THREE.MeshBasicMaterial({ color, transparent: true, toneMapped: false, depthWrite: false })); m.rotation.x = Math.PI / 2; m.position.set(p.x, y, p.z); m.scale.setScalar(0.01); this.scene.add(m); this.rings.push({ mesh: m, t: 0, life: 0.45, r, slash: false }); }
@@ -102,15 +102,15 @@ export class BattleView implements View {
   /* ───── 毎コマ ───── */
   resize(w: number, h: number) {
     this.w = w; this.h = h; const n = [...this.pieces.values()].filter((p) => p.f.side === 'ally').length; const x = Math.max(1.9, ((n - 1) / 2) * 1.16 + 0.62); const tall = Math.max(1.3, ...[...this.pieces.values()].filter((p) => p.f.side === 'foe').map((p) => p.size * 1.85));
-    this.dist = fit(this.camera, w, h, [[-1.4, tall, -1.6], [1.4, tall, -1.6], [-x, 0, 1.6], [x, 0, 1.6], [-x, 0, 2.5], [x, 0, 2.5]], { top: this.inTop, bottom: this.inBottom, side: 4 }, (d) => this.aim(d, 0, 0)); const f = this.scene.fog as THREE.Fog; f.near = this.dist + 2; f.far = this.dist + 13;
+    this.dist = fit(this.camera, w, h, [[-1.4, tall, -1.6], [1.4, tall, -1.6], [-x, 0, 1.6], [x, 0, 1.6], [-x, 0, 2.72], [x, 0, 2.72]], { top: this.inTop, bottom: this.inBottom, side: 4 }, (d) => this.aim(d, 0, 0)); const f = this.scene.fog as THREE.Fog; f.near = this.dist + 2; f.far = this.dist + 13;
   }
   private aim(d: number, x: number, z: number) { this.camera.position.set(x, Math.sin(TILT) * d, z + Math.cos(TILT) * d); this.camera.lookAt(x, 0.4, z); }
   frame(dt: number, t: number) {
     const sp = dt * this.speed; this.quake = Math.max(0, this.quake - dt * 2.6); this.wash = Math.max(0, this.wash - sp * 0.9); this.zoom = damp(this.zoom, this.zoomTo, 6 * this.speed, dt); this.look.lerp(this.lookTo, 1 - Math.exp(-5 * this.speed * dt)); const d = this.dist / this.zoom; const q = this.quake * 0.12;
-    this.camera.position.set(this.look.x + Math.sin(t * 0.15) * 0.2 + Math.sin(t * 60) * q, Math.sin(TILT) * d + Math.cos(t * 51) * q, this.look.z + Math.cos(TILT) * d); this.camera.lookAt(this.look.x, 0.4, this.look.z); this.camera.updateMatrixWorld(); this.hemi.intensity = 0.9 - this.wash * 0.55; this.sun.intensity = 2.8 + this.wash * 0.9;
+    this.camera.position.set(this.look.x + Math.sin(t * 0.15) * 0.2 + Math.sin(t * 60) * q, Math.sin(TILT) * d + Math.cos(t * 51) * q, this.look.z + Math.cos(TILT) * d); this.camera.lookAt(this.look.x, 0.4, this.look.z); this.camera.updateMatrixWorld(); this.hemi.intensity = 0.45 - this.wash * 0.3; this.sun.intensity = 3.3 + this.wash * 0.9;
     for (const [id, p] of this.pieces) {
       p.pos.lerp(p.goal, 1 - Math.exp(-11 * sp)); p.shown = damp(p.shown, p.hp, 7, dt); p.flash = Math.max(0, p.flash - sp * 5); p.jolt = Math.max(0, p.jolt - sp * 4); p.lunge = Math.max(0, p.lunge - sp * 3.6); p.hop = Math.max(0, p.hop - sp * 3.4); p.out = p.gone ? Math.min(1, p.out + sp * 1.7) : Math.max(0, p.out - sp * 3); const act = id === this.active;
-      p.root.position.set(p.pos.x + Math.sin(t * 55) * p.jolt * 0.07, Math.sin(p.hop * Math.PI) * 0.55, p.pos.z); p.root.rotation.y = damp(p.root.rotation.y, facing(p.f.side), 7, dt); p.man.position.y = -p.out * 0.3 + (act ? Math.abs(Math.sin(t * 4.2)) * 0.07 : 0); p.man.rotation.x = Math.sin(p.lunge * Math.PI) * 0.42 - p.jolt * 0.16 - p.out * 1.35; const sc = p.size * (1 - Math.max(0, p.out - 0.55) * 2.2); p.man.scale.set(Math.max(0.001, sc), Math.max(0.001, sc * (1 + Math.sin(t * 1.8 + p.home.x) * 0.01)), Math.max(0.001, sc)); for (const m of p.mats) m.emissiveIntensity = p.flash * 0.65; p.root.visible = p.out < 1;
+      p.root.position.set(p.pos.x + Math.sin(t * 55) * p.jolt * 0.07, Math.sin(p.hop * Math.PI) * 0.55, p.pos.z); p.root.rotation.y = damp(p.root.rotation.y, facing(p.f.side), 7, dt); p.man.position.y = 0.09 * p.size - p.out * 0.3 + (act ? Math.abs(Math.sin(t * 4.2)) * 0.07 : 0); p.man.rotation.x = Math.sin(p.lunge * Math.PI) * 0.42 - p.jolt * 0.16 - p.out * 1.35; const sc = p.size * (1 - Math.max(0, p.out - 0.55) * 2.2); p.man.scale.set(Math.max(0.001, sc), Math.max(0.001, sc * (1 + Math.sin(t * 1.8 + p.home.x) * 0.01)), Math.max(0.001, sc)); for (const m of p.mats) m.emissiveIntensity = p.flash * 0.65; p.root.visible = p.out < 1;
       if (p.ail.has('poison') && Math.random() < dt * 2.4) this.puffs.emit(p.pos.x, 0.5, p.pos.z, FX.poison!, 1, { spread: 0.8, speed: 0.1, up: 0.5, g: 0, r: 0.05, life: 1 });
       const w = `${Math.max(0, Math.min(100, (p.shown / Math.max(1, p.f.max)) * 100)).toFixed(0)}%`; if (p.bar.style.width !== w) p.bar.style.width = w; const n = `${Math.round(p.shown)}`; if (p.num.textContent !== n) p.num.textContent = n; p.el.style.opacity = `${1 - p.out}`; p.el.disabled = p.gone; pin(p.el, p.home.x, 0, p.home.z + 0.5, this.camera, this.w, this.h, 36);
     }
