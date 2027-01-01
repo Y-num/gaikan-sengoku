@@ -13,7 +13,7 @@ import { bump, keep, toast } from '../play/store';
 import { leanText } from '../saga/parley';
 import { sfx } from '../audio/sfx';
 import { ORB_MAX, RANKS, RANK_TOP, bestOpen, keysOf, meritNeed, openSlot, rankFee, rankLock, rankUp, useOrb } from '../saga/rank';
-import { Bar, Face, HexBoard, Lp, Mark, Sheet, bonusText, slotName } from './bits';
+import { Bar, Chains, Face, HexBoard, Lp, Mark, Sheet, bonusText, slotName } from './bits';
 import { Pic } from './glyph';
 import { GearRow, GiftCard } from './Gear';
 
@@ -29,7 +29,7 @@ export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: 
       <div className="vital"><span>HP</span><Bar v={m.hp} max={s.max} /><b>{Math.round(m.hp)}<small>/{s.max}</small></b><span>LP</span><Lp v={m.lp} max={s.maxLp} /><b>{m.lp}<small>/{s.maxLp}</small></b></div>
       <Ranks g={g} id={id} />
       <div className={`board-row ${m.open.length || keysOf(m) ? 'tall' : ''}`}><HexBoard board={m.board} open={m.open} onOpen={keysOf(m) ? pry : undefined} size={m.open.length || keysOf(m) ? 320 : 196} /><dl className="stats">{STATS.map((k) => <div key={k}><dt title={STAT[k].desc}>{STAT[k].name}</dt><dd>{s.stats[k]}</dd><small>のび{APT[p.apt[k]]}</small></div>)}</dl></div>
-      {more && <p className="bonus-text">{more}</p>}
+      <Chains board={m.board} />{more && <p className="bonus-text">{more}</p>}
       <ul className="skill-list">{skills.map((k) => <li key={k}><Mark k={k} size={20} />{KINDS[k].name}<b>{s.skills[k]}</b>{!!m.know[k] && <i>習得</i>}</li>)}</ul>
       <p className="hint">「習得」の印は、身についたスキルです。パネルを替えても残ります。</p>
       {near.length > 0 && <><h3>たまっている熟練度</h3><ul className="near">{near.map((x) => <li key={x.k}><Mark k={x.k} size={22} /><span>{KINDS[x.k].name}</span><Bar v={x.have} max={x.need} /><small>{x.have >= x.need ? '果たせば身につく' : `あと${x.need - x.have}`}</small></li>)}</ul></>}

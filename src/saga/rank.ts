@@ -25,7 +25,8 @@ export function openSlot(m: Member, i: number): boolean { if (!keysOf(m) || i < 
 const DIR = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]] as const;
 /** 六角の座標。0=中央 1〜6=上から時計回り 7〜12=その外がわ 13〜18=外がわの間 */
 export const SPOT: [number, number][] = [[0, 0], ...DIR.map(([q, r]): [number, number] => [q, r]), ...DIR.map(([q, r]): [number, number] => [q * 2, r * 2]), ...DIR.map(([q, r], i): [number, number] => { const [a, b] = DIR[(i + 1) % 6]!; return [q + a, r + b]; })];
-const touch = (a: number, b: number) => { const [q, r] = SPOT[a]!; const [s, t] = SPOT[b]!; return DIR.some(([x, y]) => q + x === s && r + y === t); };
+/** となりあうスロットか */
+export const touch = (a: number, b: number) => { const [q, r] = SPOT[a]!; const [s, t] = SPOT[b]!; return DIR.some(([x, y]) => q + x === s && r + y === t); };
 const inner = (s: number[]) => s.every((i) => i < CORE); const all = Array.from({ length: SLOTS }, (_, i) => i);
 /** まっすぐ並ぶ3つ。まん中が2番め */
 export const LINES: number[][] = [[1, 0, 4], [2, 0, 5], [3, 0, 6], ...all.flatMap((b) => DIR.slice(0, 3).flatMap(([x, y]) => { const [q, r] = SPOT[b]!; const a = SPOT.findIndex(([s, t]) => s === q - x && t === r - y); const c = SPOT.findIndex(([s, t]) => s === q + x && t === r + y); return a >= 0 && c >= 0 ? [[a, b, c]] : []; })).filter((l) => !inner(l))];

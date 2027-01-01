@@ -6,6 +6,7 @@ import * as R from '../saga/ways';
 import { JOBS, jobsNow } from '../saga/squad';
 import * as L from '../saga/parley';
 import * as N from '../saga/noise';
+import * as M from '../saga/spells';
 import { crewNow } from '../saga/band';
 import { chestHands, tricks } from '../saga/hands';
 import { BLOCK, KINDS } from '../saga/kinds';
@@ -36,8 +37,12 @@ function deeds(g: Game, shop: () => void): Deed[] {
   const t = g.trip!; const c = T.here(t); const out: Deed[] = []; const b = c.chest;
   if (b && !b.open) { if (!b.locked) out.push({ id: 'open', name: '宝箱を開ける', note: b.read ? (b.trap ? '罠がある' : '罠はない') : '罠があるかも', hot: true, run: () => void P.doChest('open') }); if (b.locked) out.push({ id: 'lock', name: '錠を開ける', check: T.chestCheck(g, 'lock'), hot: true, run: () => void P.doChest('lock') }); if (!b.read || b.trap) out.push({ id: 'trap', name: '箱の罠を外す', check: T.chestCheck(g, 'trap'), hot: true, run: () => void P.doChest('trap') }); if (!b.read) out.push({ id: 'look', name: '中身を見きわめる', check: T.chestCheck(g, 'look'), hot: true, run: () => void P.doChest('look') }); if (b.locked) out.push({ id: 'smash', name: 'たたき割る', check: T.chestCheck(g, 'smash'), hot: true, run: () => void P.doChest('smash') }); for (const h of chestHands(g)) out.push({ id: `h${h.id}`, name: h.name, check: h.check, run: () => void P.doChestHand(h) }); }
   for (const x of P.nearBlocks(g)) if (T.rideOver(t, x)) out.push({ id: `b${x.id}`, name: `${T.riding(t)!.name}で越える`, note: `${BLOCK[x.block!.type].name}の先へ`, hot: true, run: () => P.tapCell(x.id) }); else { const on = x.block!.type; const n = R.openWays(g, on).length; const boat = on === 'water' && R.boatReady(g); out.push({ id: `b${x.id}`, name: boat ? '舟で川を渡る' : `${BLOCK[on].name}を越える`, note: boat ? '判定なしで渡れる' : n ? `使える手 ${n}つ` : '合うスキルがない', hot: true, run: () => (boat ? void P.rowOver(x.id) : P.openRiver(x.id)) }); }
+  if (T.canLight(t)) out.push({ id: 'lit', name: '灯をともす', note: T.shutDoor(t) ? `奥の扉まで、あと${T.shutDoor(t)}つ` : 'まわりが見えるようになる', hot: true, run: () => void P.doLight() });
+  if (c.kind === 'engine' && !c.done) out.push({ id: 'fix', name: '装置を直す', check: T.engineCheck(g), hot: true, run: () => void P.doFix() });
+  if (T.nearDoor(t)) out.push({ id: 'pry', name: '奥の扉をこじ開ける', check: T.doorCheck(g), hot: true, run: () => void P.doPry() });
   const trap = P.nearTrap(g); if (trap) out.push({ id: 'dis', name: `${trap.name}を外す`, check: T.disarmCheck(g, t.cells[trap.id]!.trap!), hot: true, run: () => void P.doDisarm(trap.id) });
   if (c.kind === 'shop') out.push({ id: 'shop', name: '品物を見る', note: 'ターンはすぎない', hot: true, run: shop }); for (const q of P.quicks(g)) out.push({ id: `q${q.name}`, name: q.name, check: q.check, hot: true, run: () => void P.doQuick(q) });
+  const own = M.schools(g); if (own.length) { const n = own.reduce((s, el) => s + M.aims(g, el).length, 0); if (n) out.push({ id: 'cast', name: '魔法を使う', note: `${own.map((el) => M.elemName(el)).join('・')}　ねらえるマス${n}`, run: () => P.startCast() }); }
   if (N.farthest(g) && N.inSight(t).length) out.push({ id: 'toss', name: '石を投げて気をそらす', note: t.noise ? `いまの音は、あと${t.noise.left}ターン` : `${N.farthest(g)}枚先までとどく`, run: P.startToss });
   const spring = c.kind === 'spring' && !c.done; const camp = c.kind === 'camp' && !c.done; if (spring || camp) out.push({ id: 'rest', name: spring ? 'わき水で休む' : '火をおこして休む', note: spring ? 'HP大回復 LP+1' : 'HP大回復と、温かい食事', hot: true, run: () => void P.doRest() });
   return out;
@@ -69,24 +74,32 @@ function Shop({ g, onClose }: { g: Game; onClose: () => void }) {
 
 export function Field({ onSettings, onHelp }: { onSettings: () => void; onHelp: () => void }) {
   const st = useUI(); const g = st.game!; const t = g.trip!; const root = useRef<HTMLDivElement>(null); const tags = useRef<HTMLDivElement>(null); const top = useRef<HTMLDivElement>(null); const foot = useRef<HTMLDivElement>(null); const [wide, setWide] = useState(false); const [bag, setBag] = useState(false); const [who, setWho] = useState<string | null>(null); const [shop, setShop] = useState(false);
-  useEffect(() => { const v = new BoardView(tags.current!, root.current!); views.board = v; v.onTap = (id) => { setWide(false); v.setWide(false); P.tapCell(id); }; v.sync(g.trip!, ...P.leads(g)); stage.show(root.current!, v); void P.resume(); return () => { views.board = null; stage.hide(v); }; }, []); // eslint-disable-line
+  useEffect(() => { const v = new BoardView(tags.current!, root.current!); views.board = v; v.onTap = (id) => { setWide(false); v.setWide(0); P.tapCell(id); }; v.sync(g.trip!, ...P.leads(g)); stage.show(root.current!, v); void P.resume(); return () => { views.board = null; stage.hide(v); }; }, []); // eslint-disable-line
   useInset(top, foot, (a, b) => views.board?.inset(a, b));
-  const meet = T.meeting(t); const free = !st.busy && !st.event && !st.over && !st.propose && !st.river && !st.squad && !st.parley && !t.draft; useEffect(() => { views.board?.setPicks(st.toss && free ? N.targets(g) : free && !meet ? neighbors(t.cells, T.here(t)).filter((c) => c.seen).map((c) => c.id) : [], st.toss); });
+  const aiming = !!st.cast || st.toss; useEffect(() => { if (aiming) { views.board?.setWide(0.55); setWide(false); } else views.board?.setWide(0); }, [aiming]);
+  const meet = T.meeting(t); const free = !st.busy && !st.event && !st.over && !st.propose && !st.river && !st.squad && !st.parley && !t.draft; useEffect(() => { views.board?.setPicks(st.cast && free ? M.aims(g, st.cast.el, st.cast.only).map((a) => a.cell) : st.toss && free ? N.targets(g) : free && !meet ? neighbors(t.cells, T.here(t)).filter((c) => c.seen).map((c) => c.id) : [], st.cast ? M.SPELL_COLOR[st.cast.el][0] : st.toss ? '#8fd0ff' : undefined); });
   const left = T.left(t); const need = t.tale.goal.need;
   return (
     <div className="screen field" ref={root}><div className="tags" ref={tags} />
-      <div className="hud field-hud" ref={top}><div className="hud-row"><div><small>{t.tale.title}</small><h2>{t.tale.goal.text}{need && t.tale.goal.kind === 'gather' ? `（${t.got}/${need}）` : ''}</h2></div><button className="ico" onClick={() => { sfx('tap'); views.board?.setWide(!wide); setWide(!wide); }} aria-label={wide ? '近くを見る' : '全体を見る'}><Icon n={wide ? 'in' : 'map'} /></button><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button><button className="ico" onClick={onSettings} aria-label="設定"><Icon n="gear" /></button></div>
-        <div className={`clock ${left <= 6 ? 'low' : ''}`}><span className="bar"><i style={{ width: `${(left / t.tale.turns) * 100}%` }} /></span><b>あと{left}<small>ターン</small></b></div><XpBar g={g} /><Boons g={g} /></div>
+      <div className="hud field-hud" ref={top}><div className="hud-row"><div><small>{t.tale.title}</small><h2>{t.tale.goal.text}{need && t.tale.goal.kind === 'gather' ? `（${t.got}/${need}）` : ''}</h2></div><button className="ico" onClick={() => { sfx('tap'); views.board?.setWide(wide ? 0 : 1); setWide(!wide); }} aria-label={wide ? '近くを見る' : '全体を見る'}><Icon n={wide ? 'in' : 'map'} /></button><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button><button className="ico" onClick={onSettings} aria-label="設定"><Icon n="gear" /></button></div>
+        <div className={`clock ${left <= 6 ? 'low' : ''}`}><span className="bar"><i style={{ width: `${(left / t.tale.turns) * 100}%` }} /></span><b>あと{left}<small>ターン</small></b></div>{t.door && <p className={`door-line ${T.shutDoor(t) ? '' : 'open'}`}><span>{Array.from({ length: t.door.need }, (_, i) => <i key={i} className={i < t.door!.lit ? 'on' : ''} />)}</span>{T.shutDoor(t) ? `奥の扉は閉じている。消えた灯を探して、あと${T.shutDoor(t)}つともす` : '奥の扉はひらいた'}</p>}<XpBar g={g} /><Boons g={g} /></div>
       <div className="foot" ref={foot}>
         <Tip id="field">光っているマスを押すと1つ進み、1ターンすぎます。敵のコマも動きます。伏せたマスは、となりまで行くとめくれます。</Tip>
         {st.note && <p key={st.note.key} className={`note ${st.note.tone}`} role="status">{st.note.text}</p>}
         <div className="crewline">{g.party.map((id) => <Who key={id} m={g.members[id]!} away={!present(t, id)} onClick={() => { sfx('tap'); setWho(id); }} />)}<button className="bagbtn" onClick={() => { sfx('tap'); setBag(true); }}>道具<small>{ITEM_IDS.reduce((s, i) => s + g.bag[i], 0)}</small></button></div>
         {t.band && !meet && <Bands g={g} off={!free} />}
-        {st.toss ? <div className="tossing"><p><b>どのマスへ投げますか</b><small>青く光るマスを押すと、そこで音が鳴ります。近いほど、うまくいきます。音を聞いた敵は、そちらへ向かいます</small></p><button className="btn" onClick={P.stopToss}>やめる</button></div> : meet ? <Meet g={g} off={!free} /> : <><Where g={g} /><div className="deeds">{deeds(g, () => { sfx('page'); setShop(true); }).map((d) => <DeedButton key={d.id} d={d} off={!free} />)}</div><div className="deeds basics">{basics(g).map((d) => <DeedButton key={d.id} d={d} off={!free} />)}</div><Ideas g={g} off={!free} /><FreeText hint="思いついたことを何でも書く" off={!free} /></>}
+        {st.cast && !meet ? <Casting g={g} off={!free} /> : st.toss ? <div className="tossing"><p><b>どのマスへ投げますか</b><small>青く光るマスを押すと、そこで音が鳴ります。近いほど、うまくいきます。音を聞いた敵は、そちらへ向かいます</small></p><button className="btn" onClick={P.stopToss}>やめる</button></div> : meet ? <Meet g={g} off={!free} /> : <><Where g={g} /><div className="deeds">{deeds(g, () => { sfx('page'); setShop(true); }).map((d) => <DeedButton key={d.id} d={d} off={!free} />)}</div><div className="deeds basics">{basics(g).map((d) => <DeedButton key={d.id} d={d} off={!free} />)}</div><Ideas g={g} off={!free} /><FreeText hint="思いついたことを何でも書く" off={!free} /></>}
       </div>
       {shop && <Shop g={g} onClose={() => setShop(false)} />}{bag && <Bag g={g} onClose={() => setBag(false)} />}{who && <MemberSheet g={g} id={who} go={setWho} onClose={() => setWho(null)} />}
     </div>
   );
+}
+/** 盤の魔法。属性を選び、光ったマスか、並んだ使い道を押す */
+function Casting({ g, off }: { g: Game; off: boolean }) {
+  const c = useUI().cast!; const own = M.schools(g); const list = M.aims(g, c.el, c.only); const t = g.trip!; const where = (id: number) => { const x = t.cells[id]!; return !x.seen ? '伏せたマス' : t.tokens.some((k) => k.at === id && T.shown(t, k)) && ['scorch', 'stun', 'hold', 'push', 'wall'].includes(list.find((a) => a.cell === id)!.use.id) ? FOES[t.tokens.find((k) => k.at === id)!.foes[0]!]!.name : x.block ? BLOCK[x.block.type].name : CELL[x.kind].name; };
+  return <div className="casting"><header><b>どの魔法を、どこへ</b><small>1ターンと、唱えた者のHP{M.TOLL}を使います</small><button className="btn" onClick={P.stopCast}>やめる</button></header>
+    <div className="schools">{own.map((el) => { const n = M.aims(g, el).length; return <button key={el} className={c.el === el ? 'on' : ''} style={{ '--c': M.SPELL_COLOR[el][0] } as React.CSSProperties} onClick={() => P.startCast(el)}><Mark k={el} size={24} /><b>{M.elemName(el)}</b><small>{n}</small></button>; })}</div>
+    <div className="uses">{list.length ? list.slice(0, 14).map((a) => <button key={a.cell} className="use" disabled={off} onMouseEnter={() => views.board?.point(a.cell)} onClick={() => void P.castAt(a.cell)}><span><b>{a.use.name}</b><small>{where(a.cell)}　{a.use.gives}</small></span><em className={a.check.rate < 40 ? 'low' : a.check.rate >= 65 ? 'high' : ''}>{a.check.rate}<small>%</small></em></button>) : <p className="hint">いまとどく所に、この魔法で変えられる物がありません。</p>}</div></div>;
 }
 /** 2つの隊のうち、どちらを動かしているか */
 function Bands({ g, off }: { g: Game; off: boolean }) {

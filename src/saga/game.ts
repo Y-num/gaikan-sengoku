@@ -54,7 +54,7 @@ const LEVEL: Record<string, number> = { fort: 1, ferry: 1, forest: 2, port: 3, m
 export function restock(g: Game) {
   const r = rankNow(g); const goods = goodsRank(g); const ok = Object.keys(LEVEL).filter((p) => LEVEL[p]! <= r && LEVEL[p]! >= r - 2); const places = shuffle(ok.length ? ok : ['fort']);
   g.subs = shuffle(SUBS).slice(0, 2).map((s, i) => { const place = places[i % places.length]!; const name = PLACES[place]!.name; const rank = clamp(r - (i === 0 ? 1 : 0), 1, 5); const size = 5 + Math.floor(rank / 2); const pool = PLACES[place]!.foes; const lead = pick(pool);
-    return { id: `s${g.record.tales}-${i}`, title: pick(s.titles), place, rank, size, turns: Math.round((size * 4 + 6) * s.turns), brief: s.brief(name), open: [[null, s.open]], events: shuffle(HAPPENINGS).slice(0, 1), goal: { kind: s.goal, text: s.text, need: 2, ...(s.goal === 'boss' ? { foes: [lead, pick(pool), lead].slice(0, rank < 2 ? 2 : 3) } : {}) }, close: [[null, s.close]], main: false, gold: 70 + rank * 40 }; });
+    return { id: `s${g.record.tales}-${i}`, title: pick(s.titles), place, rank, size, turns: Math.round((size * 6.4 + 10) * s.turns), brief: s.brief(name), open: [[null, s.open]], events: shuffle(HAPPENINGS).slice(0, 1), goal: { kind: s.goal, text: s.text, need: 2, ...(s.goal === 'boss' ? { foes: [lead, pick(pool), lead].slice(0, rank < 2 ? 2 : 3) } : {}) }, close: [[null, s.close]], main: false, gold: 70 + rank * 40 }; });
   g.shelf = shuffle(ALL_KINDS).slice(0, 3);
   // 武器4つと、防具・飾り4つ。同じ名の品でも、出来と効果は毎回ちがう
   const luck = bestMod(g, 'luck'); const rank = Math.max(1, goods - 1); g.stock = Array.from({ length: 8 }, (_, i) => ({ ...find(rank, goodsHard(g), { luck, only: i < 4 ? 'w' : 'x', min: i % 4 === 3 ? 1 : 0 }), id: -1 - i })).sort((a, b) => Number(isWear(a)) - Number(isWear(b)) || valueOf(a) - valueOf(b));
@@ -93,7 +93,7 @@ export function finish(g: Game): Fin {
   const joined = (tale.join ?? []).filter((id) => join(g, id)); restore(g); restock(g); return { tale, joined, last, prize: null, stars, fame: 0 };
 }
 /** 終えた物語を語り直す。いまの話数との差だけ、敵が強くなる */
-export const echoOf = (g: Game, i: number): Tale => { const { join: _, ...t } = heroOf(g).tales[i]!; return { ...t, main: false, echo: true, gold: Math.round(t.gold * 0.6), power: 1 + 0.3 * (g.chapter - i) }; };
+export const echoOf = (g: Game, i: number): Tale => { const { join: _, ...t } = heroOf(g).tales[i]!; return { ...t, main: false, echo: true, gold: Math.round(t.gold * 0.6), power: (t.power ?? 1) + 0.3 * (g.chapter - i) }; };
 /** 失敗。拾った物と覚えた技は残り、町へ帰る。連続踏破の分け前は、一部だけ持ち帰れる */
 export function retreat(g: Game): { fame: number; gold: number } | null { const c = g.dive; const r = salvageRate(g); g.trip = null; g.camp = null; delete g.dive; restore(g); if (!c?.n) return null; const gold = Math.round(c.gold * r); g.gold += gold; return { fame: Math.floor(c.fame * r), gold }; }
 /** 石碑やレリックの力を、隊に写す */

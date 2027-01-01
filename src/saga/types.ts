@@ -115,7 +115,7 @@ export interface Tale {
   /** 試練の段 / エリートが多い層 / 終えた物語の語り直し */
   trial?: number; fierce?: boolean; echo?: boolean;
 }
-export type Twist = 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | 'ice' | 'trap' | 'warp' | 'calm';
+export type Twist = 'wood' | 'storm' | 'flood' | 'dark' | 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | 'ice' | 'trap' | 'warp' | 'calm';
 
 /* ───── 盤 ───── */
 export type BlockType = 'water' | 'cliff' | 'thorn' | 'ward' | 'gate';
@@ -132,7 +132,8 @@ export type Thanks = { t: 'gear'; w: Weapon } | { t: 'book'; k: Kind } | { t: 'g
 export type JobId = 'scout' | 'gather' | 'fetch' | 'lure' | 'lay' | 'pincer' | 'decoy';
 export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block'
   | 'herb' | 'beast' | 'camp' | 'shop' | 'shrine' | 'pool' | 'ore'
-  | 'mire' | 'burn' | 'fog' | 'miasma' | 'warp' | 'nest' | 'ice';
+  | 'mire' | 'burn' | 'fog' | 'miasma' | 'warp' | 'nest' | 'ice'
+  | 'lamp' | 'engine' | 'wood' | 'ash';
 export interface Cell { id: number; q: number; r: number; h: number; kind: CellKind; look: number; seen: boolean; been: boolean; trap?: Trap; chest?: Chest; block?: { type: BlockType; diff: number; open: boolean; by?: WayId }; event?: number; done?: boolean;
   /** 難度1〜5。奥のマスほど、深い冒険ほど高い */
   lv: number;
@@ -142,7 +143,7 @@ export interface Cell { id: number; q: number; r: number; h: number; kind: CellK
   beast?: string;
   /** このマスで果たした自由な行動 */
   did?: string[] }
-export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** エリートの敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean }
+export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** エリートの敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean; /** 魔法で足を止められている、のこりターン */ hold?: number }
 export interface Trip {
   tale: Tale; turn: number; cells: Cell[]; at: number; tokens: Token[]; elems: Record<Elem, number>;
   got: number; seq: number; wins: number;
@@ -175,6 +176,10 @@ export interface Trip {
   masters?: number;
   /** 建てたもの。古い順 */
   works?: Work[];
+  /** 奥の扉。灯を need までともすとひらく */
+  door?: { need: number; lit: number };
+  /** この旅でしたことの回数。追加の目標に使う */
+  did?: Record<string, number>;
 }
 export interface Draft { cards: { who: string | null; gift: Gift }[]; again: number }
 

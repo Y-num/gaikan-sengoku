@@ -1,35 +1,49 @@
 /** 人の強さ。スロットにはめたパネルの種類・レベル・場所で決まる */
 import { present } from './crew';
 import type { Game, Kind, Member, Mod, Panel, Stat, Weapon } from './types';
-import { LINES, SLOTS, TRIS, openSlots, slotStat } from './rank';
-import { ALL_KINDS, ARMS, KINDS, STATS, isArms, isElem } from './kinds';
+import { LINES, SLOTS, TRIS, openSlots, slotStat, touch } from './rank';
+import { ALL_KINDS, ARMS, KINDS, STATS, isArms, isElem, type Group } from './kinds';
 import { addUp, craft, isWear, localMods, modWorth, modsOf, own, refit, rollMod, weaponName, weaponPower, WEAR } from './gear';
 import { PERSON, PEOPLE } from './people';
 import { ARTS, artsOf, baseArt } from './arts';
 import { WEAPON } from './goods';
 import { chance, clamp, pick, rnd, shuffle } from './rng';
 
-export interface Bonus { lines: number[][]; tris: number[][] }
+/** となりあう同じ組のパネルのつながり。2枚からはじまり、長いほど強い */
+export interface Chain { group: Group; slots: number[] }
+/** links は、つながっているスロットの組。twins は、同じスキルどうしがとなりあう所 */
+export interface Bonus { lines: number[][]; tris: number[][]; chains: Chain[]; links: [number, number][]; twins: number[] }
+/** 連結で得る効果。組ごとにちがう */
+export function chainMods(c: Chain): Mod[] { const n = Math.min(8, c.slots.length) - 1; return c.group === 'arms' ? [{ id: 'dmg', n: n * 3 }] : c.group === 'spell' ? [{ id: 'spell', n: n * 4 }] : c.group === 'trait' ? [{ id: 'hpp', n: n * 3 }] : [{ id: 'learn', n: n * 5 }, ...(n >= 2 ? [{ id: 'aim', n: Math.floor(n / 2) }] : [])]; }
+/** となりあうスロットの組。盤の形は変わらないので、1度だけ調べる */
+let pairs: [number, number][] | null = null; const PAIRS = () => (pairs ??= Array.from({ length: SLOTS }, (_, a) => a).flatMap((a) => Array.from({ length: SLOTS - a - 1 }, (_, i) => a + 1 + i).filter((b) => touch(a, b)).map((b): [number, number] => [a, b])));
+/** 同じ並びの盤は、覚えておいた答えを返す。種類の並びだけで決まる */
+const known = new Map<string, Bonus>();
 /** 同じ組のパネルが一列・三角にそろった所 */
-export function bonusOf(board: (Panel | null)[]): Bonus {
+export function bonusOf(board: (Panel | null)[]): Bonus { let key = ''; for (const x of board) key += `${x?.kind ?? ''},`; let b = known.get(key); if (!b) { if (known.size > 400) known.clear(); b = findBonus(board); known.set(key, b); } return b; }
+function findBonus(board: (Panel | null)[]): Bonus {
   const same = (s: number[]) => { const g = s.map((i) => (board[i] ? KINDS[board[i]!.kind].group : null)); return g[0] !== null && g.every((x) => x === g[0]); };
-  return { lines: LINES.filter(same), tris: TRIS.filter(same) };
+  const group = (i: number) => (board[i] ? KINDS[board[i]!.kind].group : null); const links = PAIRS().filter(([a, b]) => !!board[a] && group(a) === group(b));
+  const chains: Chain[] = []; const seen = new Set<number>(); for (const [s] of links) { if (seen.has(s)) continue; const slots = [s]; seen.add(s); for (const x of slots) for (const [a, b] of links) { const o = a === x ? b : b === x ? a : -1; if (o >= 0 && !seen.has(o)) { seen.add(o); slots.push(o); } } chains.push({ group: group(s)!, slots: slots.sort((a, b) => a - b) }); }
+  const twins = [...new Set(links.filter(([a, b]) => board[a]!.kind === board[b]!.kind).flat())];
+  return { lines: LINES.filter(same), tris: TRIS.filter(same), chains: chains.sort((a, b) => b.slots.length - a.slots.length), links, twins };
 }
+const KEY = Object.fromEntries(ALL_KINDS.map((k) => [k, `k:${k}`])) as Record<Kind, string>;
 export interface Sheet { stats: Record<Stat, number>; max: number; maxLp: number; skills: Partial<Record<Kind, number>>; bonus: Bonus; /** 装備・パネルの付加効果・タレントの効果の合計 */ mod: Record<string, number> }
 export function sheetOf(m: Member, board = m.board): Sheet {
   const p = PERSON[m.id]!; const bonus = bonusOf(board); const stats = { ...p.base }; const skills: Partial<Record<Kind, number>> = {}; let max = p.hp + m.grown;
-  const line = new Set(bonus.lines.flat()); const tri = new Set(bonus.tris.flat());
+  const line = new Set(bonus.lines.flat()); const tri = new Set(bonus.tris.flat()); const twin = new Set(bonus.twins);
   board.forEach((x, i) => {
     if (!x) return; const slot = slotStat(i); const k = KINDS[x.kind]; const boost = line.has(i) ? 1.5 : tri.has(i) ? 1.25 : 1;
     if (slot === 'hp') max += Math.round(x.lv * 9 * boost); else { stats[slot] += Math.round(x.lv * (0.5 + p.apt[slot] * 0.42) * boost); if (k.stat === slot) stats[slot] += x.lv; }
     if (x.kind === 'tough') max += x.lv * 11;
-    skills[x.kind] = Math.min(6, Math.max(skills[x.kind] ?? 0, x.lv + (line.has(i) ? 1 : 0)));
+    skills[x.kind] = Math.min(6, Math.max(skills[x.kind] ?? 0, x.lv + (line.has(i) || twin.has(i) ? 1 : 0)));
   });
   // 身についたスキル。同じスキルのパネルをはめると、さらに1段高くなる
   for (const k of ALL_KINDS) { const n = m.know?.[k]; if (!n) continue; skills[k] = Math.min(6, Math.max(skills[k] ?? 0, n) + (skills[k] ? 1 : 0)); if (k === 'tough') max += n * 8; }
-  const mod = addUp([...(m.gear ?? []), ...board.flatMap((x) => (x?.mod ? [x.mod] : [])), ...(m.gifts ?? []).flatMap((x) => x.mods), ...(m.boost ?? []).flatMap((x) => x.mods)]);
+  const mod = addUp([...(m.gear ?? []), ...board.flatMap((x) => (x?.mod ? [x.mod] : [])), ...bonus.chains.flatMap(chainMods), ...(m.gifts ?? []).flatMap((x) => x.mods), ...(m.boost ?? []).flatMap((x) => x.mods)]);
   for (const s of STATS) if (mod[s]) stats[s] = Math.max(1, stats[s] + mod[s]);
-  for (const k of ALL_KINDS) { const n = mod[`k:${k}`]; if (n) skills[k] = clamp((skills[k] ?? 0) + n, 1, 6); } max = Math.max(20, Math.round((max + (mod.hp ?? 0)) * Math.max(0.4, 1 + (mod.hpp ?? 0) / 100)));
+  for (const k of ALL_KINDS) { const n = mod[KEY[k]]; if (n) skills[k] = clamp((skills[k] ?? 0) + n, 1, 6); } max = Math.max(20, Math.round((max + (mod.hp ?? 0)) * Math.max(0.4, 1 + (mod.hpp ?? 0) / 100)));
   return { stats, max, maxLp: p.lp + (mod.lpmax ?? 0), skills, bonus, mod };
 }
 export const skillOf = (m: Member, k: Kind) => sheetOf(m).skills[k] ?? 0;

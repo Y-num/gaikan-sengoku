@@ -8,7 +8,8 @@ import type { Kind, Member, Panel } from '../saga/types';
 import { GROUP, KINDS, STAT } from '../saga/kinds';
 import { CORE, SPOT, slotStat } from '../saga/rank';
 import { Glyph } from './glyph';
-import { bonusOf, sheetOf } from '../saga/grow';
+import { bonusOf, chainMods, sheetOf } from '../saga/grow';
+import { modText } from '../saga/gear';
 import { told, useUI } from '../play/store';
 
 function Photo({ id, shot, cls }: { id: string; shot: Shot; cls: string }) {
@@ -35,8 +36,10 @@ function hex(r: number) { return Array.from({ length: 6 }, (_, i) => { const a =
 const R = 33; const GAP = Math.sqrt(3) * R + 3;
 const at = (i: number): [number, number] => { const [q, r] = SPOT[i]!; return [(q * Math.sqrt(3) * GAP) / 2, (r + q / 2) * GAP]; };
 export const slotName = (i: number) => { const s = slotStat(i); return s === 'hp' ? '最大HP' : STAT[s].name; };
+/** スロットごとの予告。はめたときに、そこで増える分と、つながる枚数 */
+export interface Omen { text: string; up: boolean; chain: number }
 /** open は開けた外がわのスロット。onOpen があると、まだ開いていない所も押せる */
-export function HexBoard({ board, open = [], ghost, onPick, onOpen, pick, size = 220 }: { board: (Panel | null)[]; open?: number[]; ghost?: { slot: number; panel: Panel } | null; onPick?: (i: number) => void; onOpen?: (i: number) => void; pick?: number | null; size?: number }) {
+export function HexBoard({ board, open = [], ghost, onPick, onOpen, pick, size = 220, omens }: { board: (Panel | null)[]; open?: number[]; ghost?: { slot: number; panel: Panel } | null; onPick?: (i: number) => void; onOpen?: (i: number) => void; pick?: number | null; size?: number; omens?: (Omen | null)[] }) {
   const b = board.map((x, i) => (ghost?.slot === i ? ghost.panel : x)); const bonus = bonusOf(b); const lit = new Set([...bonus.lines, ...bonus.tris].flat()); const wide = open.length > 0 || !!onOpen; const w = (GAP * (wide ? 2 : 1) + R) * 2 + 6; const live = (i: number) => i < CORE || open.includes(i); const cells = SPOT.map((_, i) => i).filter((i) => i < CORE || wide);
   return (
     <svg className={`hexboard ${wide ? 'wide' : ''}`} width={size} height={size} viewBox={`${-w / 2} ${-w / 2} ${w} ${w}`} role="group" aria-label="スキルボード">
@@ -44,13 +47,19 @@ export function HexBoard({ board, open = [], ghost, onPick, onOpen, pick, size =
         <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} className={`${act ? 'can' : ''} ${pick === i ? 'pick' : ''} ${lit.has(i) ? 'lit' : ''} ${on ? '' : onOpen ? 'ready' : 'shut'}`} onClick={press} role={act ? 'button' : undefined} tabIndex={act ? 0 : undefined} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); } }} aria-label={`${slotName(i)}のスロット。${!on ? 'まだ開いていない' : p ? `${KINDS[p.kind].name}${p.lv}` : '空き'}`}>
           <polygon points={hex(R)} className="cell" style={g ? { fill: g.color } : undefined} />
           {!on ? <Glyph n={onOpen ? 'plus' : 'tough'} s={onOpen ? 1.3 : 0.9} w={onOpen ? 2 : 1.3} /> : p ? <><Glyph n={p.kind} s={1.15} w={1.8} /><text y="21" textAnchor="middle" className="kl">{'●'.repeat(p.lv)}</text>{p.mod && <circle cx={R * 0.68} cy="0" r="3.4" className="seal" />}</> : <text y="5" textAnchor="middle" className="empty">空き</text>}
-          <text y="-17" textAnchor="middle" className="sn">{slotName(i)}</text>
+          {omens?.[i] ? <text y="-17" textAnchor="middle" className={`sn omen ${omens[i]!.up ? 'up' : 'down'}`}>{omens[i]!.text}</text> : <text y="-17" textAnchor="middle" className="sn">{slotName(i)}</text>}{omens?.[i] && omens[i]!.chain > 1 && <g className="omen-chain" transform={`translate(${R * 0.62} ${R * 0.5})`}><circle r="8.5" /><text y="3.4" textAnchor="middle">{omens[i]!.chain}</text></g>}
         </g>); })}
+      {bonus.links.filter(([a, c]) => wide || (a < CORE && c < CORE)).map(([a, c]) => { const [x1, y1] = at(a); const [x2, y2] = at(c); const t = R * 0.72 / Math.hypot(x2 - x1, y2 - y1); return <g key={`k${a}-${c}`} className="chain-link"><line x1={x1 + (x2 - x1) * t} y1={y1 + (y2 - y1) * t} x2={x2 - (x2 - x1) * t} y2={y2 - (y2 - y1) * t} className="under" /><line x1={x1 + (x2 - x1) * t} y1={y1 + (y2 - y1) * t} x2={x2 - (x2 - x1) * t} y2={y2 - (y2 - y1) * t} /></g>; })}
       {bonus.lines.map((l) => { const [a, , c] = l; const [x1, y1] = at(a!); const [x2, y2] = at(c!); return <line key={l.join()} x1={x1} y1={y1} x2={x2} y2={y2} className="bonus" />; })}
     </svg>
   );
 }
 export const bonusText = (board: (Panel | null)[]) => { const b = bonusOf(board); return [b.lines.length ? `ライン×${b.lines.length}` : '', b.tris.length ? `トライアングル×${b.tris.length}` : ''].filter(Boolean).join('　'); };
+/** 連結の一覧。組、枚数、効き目。was を渡すと、前とくらべる */
+export function Chains({ board, was }: { board: (Panel | null)[]; was?: (Panel | null)[] }) {
+  const now = bonusOf(board); const old = was ? bonusOf(was) : null; const size = (b: typeof now | null, g: string) => b?.chains.find((c) => c.group === g)?.slots.length ?? 0; const fresh = now.twins.filter((i) => !old?.twins.includes(i)).map((i) => KINDS[board[i]!.kind].name); if (!now.chains.length && !old?.chains.length) return <p className="chains none">同じ色のパネルをとなりに並べると、連結ボーナスがつきます</p>;
+  return <ul className="chains">{now.chains.map((c, i) => { const first = now.chains.findIndex((x) => x.group === c.group) === i; const more = old && first ? c.slots.length - size(old, c.group) : 0; return <li key={i} className={more > 0 ? 'up' : more < 0 ? 'down' : ''} style={{ '--c': GROUP[c.group].color } as React.CSSProperties}><b>{GROUP[c.group].name}{c.slots.length}連結</b><span>{chainMods(c).map(modText).join('　')}</span>{more !== 0 && <em>{more > 0 ? '▲' : '▼'}{Math.abs(more)}</em>}</li>; })}{old?.chains.filter((c, i) => old.chains.findIndex((x) => x.group === c.group) === i && !size(now, c.group)).map((c) => <li key={`x${c.group}`} className="down" style={{ '--c': GROUP[c.group].color } as React.CSSProperties}><b>{GROUP[c.group].name}の連結が切れる</b></li>)}{now.twins.length > 0 && <li className={old && fresh.length ? 'up' : ''} style={{ '--c': '#c9a45c' } as React.CSSProperties}><b>共鳴</b><span>{[...new Set(now.twins.map((i) => KINDS[board[i]!.kind].name))].join('・')}のスキル+1</span></li>}</ul>;
+}
 
 /** マスの難度 */
 export const Level = ({ n }: { n: number }) => <span className="lv-pips" aria-label={`難度${n}`}>{Array.from({ length: n }, (_, i) => <i key={i} style={{ background: LV_COLOR[n] }} />)}</span>;

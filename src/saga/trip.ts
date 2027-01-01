@@ -31,7 +31,11 @@ export const left = (t: Trip) => Math.max(0, t.tale.turns - t.turn);
 export const here = (t: Trip) => t.cells[t.at]!;
 export const tokenAt = (t: Trip, id: number) => t.tokens.find((k) => k.at === id && shown(t, k));
 /** 集める冒険では、品物がそろうまで番人は姿を見せない */
-export const shown = (t: Trip, k: Token) => !(k.boss && t.tale.goal.kind === 'gather' && t.got < (t.tale.goal.need ?? 0));
+export const shown = (t: Trip, k: Token) => !(k.boss && shutDoor(t)) && !(k.boss && t.tale.goal.kind === 'gather' && t.got < (t.tale.goal.need ?? 0));
+/** 奥の扉が、まだ閉じているか。のこりの灯の数 */
+export const shutDoor = (t: Trip) => (t.door ? Math.max(0, t.door.need - t.door.lit) : 0);
+/** この旅でしたことを数える */
+export const did = (t: Trip, k: string, n = 1) => { (t.did ??= {})[k] = (t.did[k] ?? 0) + n; };
 export const meeting = (t: Trip) => t.tokens.find((k) => k.id === t.meet) ?? null;
 export { mark };
 
@@ -69,7 +73,7 @@ export function tick(g: Game, n = 1): Tick {
     const spots = [t.at, ...(t.band ? [t.band.at] : [])].map((at) => ({ at, d: steps(t.cells, at), hid: veil || t.cells[at]!.kind === 'cover' })); const open = spots.filter((s) => !s.hid); const reach = (id: number) => Math.min(99, ...open.map((s) => s.d.get(id) ?? 99)); const hum = t.noise ? steps(t.cells, t.noise.at) : null; for (const w of [...(t.works ?? [])]) { w.wait -= 1; if (w.wait <= 0) news.push(yieldOf(g, w)); }
     if (t.away) { t.away.left -= 1; if (t.away.left <= 0) news.push(comeBack(g)); }
     for (const k of t.tokens) {
-      if (k.boss || t.meet) continue; const c = t.cells[k.at]!; const far = reach(k.at); const heard = hum && (hum.get(k.at) ?? 99) <= t.noise!.ear; if (k.mode === 'guard' && !heard) continue;
+      if (k.boss || t.meet) continue; if (k.hold) { k.hold -= 1; if (!k.hold) delete k.hold; continue; } const c = t.cells[k.at]!; const far = reach(k.at); const heard = hum && (hum.get(k.at) ?? 99) <= t.noise!.ear; if (k.mode === 'guard' && !heard) continue;
       let to: Cell | undefined; const free = neighbors(t.cells, c).filter((x) => (!x.block || x.block.open) && x.id !== 0 && x.kind !== 'goal' && !t.tokens.some((o) => o !== k && o.at === x.id));
       // 音を聞いた敵は、番を離れてでも見に行き、鳴りやむまでそこを調べる
       if (heard) { const n = hum.get(k.at)!; if (n > 0 && chance(0.92)) to = free.filter((x) => !spots.some((s) => s.at === x.id)).find((x) => (hum.get(x.id) ?? 99) < n); }
@@ -96,13 +100,14 @@ function raise(g: Game, e: NonNullable<Effect['work']>, fine: boolean): string[]
 }
 
 /* ───── 移動 ───── */
-export const canStep = (t: Trip, id: number) => { const c = t.cells[id]; return !!c && t.meet === null && near(here(t), c) && (!c.block || c.block.open); };
+export const canStep = (t: Trip, id: number) => { const c = t.cells[id]; return !!c && t.meet === null && near(here(t), c) && (!c.block || c.block.open) && !(c.kind === 'goal' && shutDoor(t)); };
 export interface Step { flips: number[]; trap: Trap | null; met: boolean; notes: Note[]; slide: number | null; warped: boolean }
 export function step(g: Game, id: number): Step {
   const t = g.trip!; const from = here(t); if (!t.cells[id]!.been) gain(g, 1); const flips = arrive(t, id); const met = joinUp(t); const c = here(t); const k = tokenAt(t, id); if (k) engage(t, k); const ride = riding(t); const fly = flies(ride?.fig); const out: Step = { flips, trap: null, met: !!k, notes: [], slide: null, warped: false }; if (met) out.notes.push(note(`${met.map(nameOf).join('と')}と合流した。`, 'good')); if (k) return out;
   if (c.trap?.live && !fly && chance((c.trap.known ? 0.35 : 0.62) * (ride ? 0.55 : 1))) { if (spendBoon(t, 'guard')) { c.trap.live = false; out.notes.push(note(`お守りが砕け、${TRAP_NAME[c.trap.type]}がそれた。`, 'good')); } else out.trap = c.trap; }
   const lv = c.lv; const all = (n: number) => { for (const m of alive(g)) m.hp = Math.max(1, Math.round(m.hp - n)); };
-  if (c.kind === 'mire' && !ride) { t.turn += 1; out.notes.push(note('ぬかるみに足を取られた。1ターンよけいにすぎた。', 'bad')); }
+  if (c.kind === 'wood' && !ride) { t.turn += 1; out.notes.push(note('枝をかきわけて進んだ。1ターンよけいにすぎた。', 'bad')); }
+  else if (c.kind === 'mire' && !ride) { t.turn += 1; out.notes.push(note('ぬかるみに足を取られた。1ターンよけいにすぎた。', 'bad')); }
   else if ((c.kind === 'burn' || c.kind === 'miasma') && !fly) {
     if (spendBoon(t, 'guard')) out.notes.push(note(`お守りが${c.kind === 'burn' ? '炎' : '瘴気'}を払った。`, 'good'));
     else if (c.kind === 'burn') { const n = 4 + lv * 4; all(n); out.notes.push(note(`足もとが燃えている。全員のHP-${n}`, 'bad')); }
@@ -136,6 +141,20 @@ export function rest(g: Game): Note {
   if (c.kind === 'camp' && !c.done) { c.done = true; for (const m of alive(g)) heal(m, sheetOf(m).max * 0.42); addBoon(t, { id: 'feast', name: '温かい食事', left: 1 }); return note('残っていた薪に火を入れ、鍋をかけた。全員のHPが大きくもどり、腹もふくれた。', 'good'); }
   for (const m of alive(g)) heal(m, 10 + sheetOf(m).max * 0.03 + sheetOf(m).stats.vit * 0.7); return note('ひと息ついた。全員のHPが少しもどった。', 'good');
 }
+/* ───── 灯と装置 ───── */
+/** 灯をともす。まわりがめくれ、数がそろうと奥の扉がひらく */
+export function kindle(g: Game, id: number, wide = 0): { text: string; flips: number[]; opened: boolean } {
+  const t = g.trip!; const c = t.cells[id]!; c.done = true; c.seen = true; did(t, 'lamp'); gain(g, 3); const r = (c.kind === 'engine' ? 4 : 3) + wide; const d = steps(t.cells, id, true); const o = t.cells.filter((x) => !x.seen && (d.get(x.id) ?? 99) <= r); o.forEach((x) => { x.seen = true; }); const flips = o.map((x) => x.id); const was = shutDoor(t); if (t.door) t.door.lit += 1; const now = shutDoor(t); const opened = was > 0 && !now; if (opened) { const e = t.cells.find((x) => x.kind === 'goal')!; if (!e.seen) { e.seen = true; flips.push(e.id); } }
+  return { text: `${c.kind === 'engine' ? '装置がうなり、線をつたって明かりがともった。' : '灯がともり、あたりが照らされた。'}${flips.length ? `マスが${flips.length}枚めくれた。` : ''}${opened ? '\n遠くで、重い扉のひらく音がした。奥への道がひらけた！' : now ? `\n奥の扉まで、あと${now}つ` : ''}`, flips, opened };
+}
+/** 立っている所の灯は、判定なしでともせる */
+export const canLight = (t: Trip) => here(t).kind === 'lamp' && !here(t).done;
+export const engineCheck = (g: Game) => { const a = check(g, 'build', 3 + Math.floor(hardness(g.trip!) / 4), '装置を直す'); const b = check(g, 'lock', 3 + Math.floor(hardness(g.trip!) / 4), '装置を直す'); return b.rate > a.rate ? b : a; };
+export function fixEngine(g: Game, grade: Grade, c: Check): Note & { flips: number[] } { mark(g.members[c.who]!, c.kind, grade); if (isOk(grade)) { const k = kindle(g, g.trip!.at, grade === 'great' ? 1 : 0); return { ...note(k.text, 'good'), flips: k.flips }; } if (grade === 'bomb') { const n = call(g.trip!, 6); return { ...note(`歯車がはじけとんだ。${hurt(g.members[c.who]!, 12)}${n ? '　音で敵に気づかれた' : ''}`, 'bad'), flips: [] }; } return { ...note('歯車は回りかけて、止まった。'), flips: [] }; }
+/** 灯が足りないまま、奥の扉をこじ開ける */
+export const nearDoor = (t: Trip) => (shutDoor(t) ? neighbors(t.cells, here(t)).find((c) => c.kind === 'goal') : undefined);
+export const doorCheck = (g: Game) => { const d = Math.min(6, 4 + Math.floor(hardness(g.trip!) / 3)); return (['lock', 'heavy', 'build'] as const).map((k) => check(g, k, d, '奥の扉をこじ開ける')).sort((a, b) => b.rate - a.rate)[0]!; };
+export function pryDoor(g: Game, grade: Grade, c: Check): Note { const t = g.trip!; mark(g.members[c.who]!, c.kind, grade); if (isOk(grade)) { t.door!.lit = t.door!.need; did(t, 'pry'); return note('きしむ音とともに、扉がわずかに開いた。通るには、それで足りる。', 'good'); } const n = grade === 'bomb' ? call(t, 8) : 0; return note(grade === 'bomb' ? `扉はびくともせず、音だけが遠くまでひびいた。${n ? '敵がこちらへ向かってくる' : ''}` : '扉は動かない。灯を探したほうが早そうだ。', grade === 'bomb' ? 'bad' : 'info'); }
 export const scoutCheck = (g: Game) => check(g, 'lore', Math.min(4, 1 + Math.floor(g.trip!.tale.rank / 2) - (hasBoon(g.trip!, 'torch') ? 1 : 0)), 'あたりを調べる');
 export function scout(g: Game, grade: Grade, who: string): Note & { flips: number[] } {
   const t = g.trip!; mark(g.members[who]!, 'lore', grade); if (grade === 'bomb') { const n = call(t, 6); return { ...note(n ? '枝を踏み折った。敵に気づかれた。' : '枝を踏み折った。あたりは静まりかえっている。', 'bad'), flips: [] }; } if (grade === 'miss') return { ...note('手がかりは見つからなかった。'), flips: [] };
@@ -197,7 +216,7 @@ export const eventCheck = (g: Game, c: Choice) => choiceCheck(g, { ...c, diff: M
 /** 武器の行動は、いちばん得意な武器で挑める */
 function bestArms(g: Game, k: Kind, diff: number): Kind { const o = (['sword', 'spear', 'heavy', 'dagger', 'fist'] as Kind[]); if (!o.includes(k)) return k; return o.map((x) => ({ x, r: check(g, x, diff, '').rate + (x === k ? 1 : 0) })).sort((a, b) => b.r - a.r)[0]!.x; }
 export interface Outcome { bits: string[]; flips: number[]; fight: boolean; next: string | null; moved: boolean; /** 加わった仲間 */ joined: string | null }
-const usable = (c: Cell) => !['start', 'goal', 'event', 'block', 'chest'].includes(c.kind);
+const usable = (c: Cell) => !['start', 'goal', 'event', 'block', 'chest', 'lamp', 'engine'].includes(c.kind);
 export function effect(g: Game, e: Effect | undefined, who: string, rate = 1): Outcome {
   const bits: string[] = []; const out: Outcome = { bits, flips: [], fight: false, next: null, moved: false, joined: null }; if (!e) return out; const t = g.trip!; const m = g.members[who]!; const rich = t.tale.floor ? 1 + t.tale.floor / 35 : 1; const thick = t.tale.floor ? 1 + t.tale.floor / 60 : 1;
   if (e.hp) { if (e.hp > 0) { for (const x of alive(g)) heal(x, e.hp * rate * thick); bits.push(`全員のHP+${Math.round(e.hp * rate * thick)}`); } else bits.push(hurt(m, -e.hp * rate * thick)); }

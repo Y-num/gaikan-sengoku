@@ -21,7 +21,7 @@ const LORDS: { foes: string[]; name: string; line: string; end: string }[] = [
   { foes: ['B:gardrik'], name: '棺帝の影', line: '「二度死んだ者に、三度目を教えよ」', end: '影は玉座にしみこみ、ただのしみになった。ここより下は、地図がない。' },
   { foes: ['B:maw'], name: '奈落の顎アビス', line: '底だと思っていた床が、まばたきをした。', end: '大穴は、ゆっくりと口を閉じた。見上げると、百層ぶんの闇のむこうに、針の先ほどの空があった。' },
 ];
-const TWISTS: Twist[] = ['calm', 'beasts', 'hoard', 'fog', 'swarm', 'market', 'trap', 'fire', 'ice', 'warp']; const FROM: Partial<Record<Twist, number>> = { fog: 5, swarm: 8, trap: 6, fire: 21, ice: 31, warp: 41 };
+const TWISTS: Twist[] = ['calm', 'beasts', 'hoard', 'wood', 'fog', 'swarm', 'market', 'flood', 'trap', 'storm', 'dark', 'fire', 'ice', 'warp']; const FROM: Partial<Record<Twist, number>> = { wood: 3, fog: 5, flood: 7, storm: 9, dark: 12, swarm: 8, trap: 6, fire: 21, ice: 31, warp: 41 };
 const OPEN = ['階段を下りると、前の層の音が聞こえなくなった。', '壁に、先に来た誰かの字で「引き返せ」とある。字はそこで終わっている。', '石段が、とちゅうから生きもののようにあたたかい。', '灯をかざすと、闇のほうが一歩さがった。', '下から風が吹いてくる。底のある穴の風ではない。', '床に、まだ新しい足あとがある。戻ってきた跡はない。'];
 const CLOSE = ['下へつづく階段が見つかった。', '壁に印をきざみ、いったん地上へもどった。', '帰り道は、来たときより短く感じた。', '拾ったものを数えながら、ロープのはしごを登った。'];
 /** その層の敵の強さ。物語の同じ手ごわさの敵を1とした倍率 */
@@ -32,7 +32,7 @@ export function floorTale(n: number, trial = 0): Tale {
   const rank = Math.min(6, 1 + Math.floor(n / 14)); const twist = lord ? undefined : n === 1 ? ('calm' as Twist) : one(TWISTS.filter((t) => (FROM[t] ?? 1) <= n)); const tw = twist ? TWIST[twist] : null; const size = lord ? 6 + Math.floor(z / 4) : 4 + Math.floor(r() * 3) + Math.floor(n / 34);
   const kind = lord ? 'boss' : one(['reach', 'reach', 'gather', 'boss'] as const); const pack = [...p.foes].filter((f) => FOES[f]!.rank <= rank + 1); const lead = one(pack.length ? pack : p.foes); const need = 2;
   const goal: Tale['goal'] = lord ? { kind, text: `${lord.name}をたおす`, foes: lord.foes, lines: [[null, lord.line]] } : kind === 'boss' ? { kind, text: `奥にいる${FOES[lead]!.name}の群れをたおす`, foes: [lead, one(pack.length ? pack : p.foes), lead].slice(0, n < 12 ? 2 : 3) } : kind === 'gather' ? { kind, text: `宝箱から階段の鍵を${need}つ集め、奥へ向かう`, need } : { kind, text: '下への階段までたどり着く' };
-  return { id: `floor-${n}`, title: lord ? `第${n}層　${lord.name}` : `第${n}層　${tw!.name}`, place: p.id, rank, size, turns: Math.round((size * 4 + 8) * (kind === 'gather' ? 1.6 : kind === 'reach' ? 0.95 : 1.05)), brief: lord ? `${p.name}の主が待つ。` : `${tw!.desc}。`, open: [[null, one(OPEN)]], events: r() < 0.75 || lord ? [HAPPENINGS[Math.floor(r() * HAPPENINGS.length)]!] : [], goal, close: [[null, lord ? lord.end : one(CLOSE)]], main: false, gold: Math.round((50 + n * 6) * (lord ? 3 : 1) * (1 + trial * 0.2)), floor: n, power: powerAt(n, trial), ...(trial ? { trial } : {}), ...(twist ? { twist } : {}) };
+  return { id: `floor-${n}`, title: lord ? `第${n}層　${lord.name}` : `第${n}層　${tw!.name}`, place: p.id, rank, size, turns: Math.round((size * 6.8 + 13) * (kind === 'gather' ? 1.6 : kind === 'reach' ? 0.95 : 1.05)), brief: lord ? `${p.name}の主が待つ。` : `${tw!.desc}。`, open: [[null, one(OPEN)]], events: r() < 0.75 || lord ? [HAPPENINGS[Math.floor(r() * HAPPENINGS.length)]!] : [], goal, close: [[null, lord ? lord.end : one(CLOSE)]], main: false, gold: Math.round((50 + n * 6) * (lord ? 3 : 1) * (1 + trial * 0.2)), floor: n, power: powerAt(n, trial), ...(trial ? { trial } : {}), ...(twist ? { twist } : {}) };
 }
 /** マスのレベルを決める手ごわさ。深い層ほど、5を超えるマスも出る */
 export const rewardRank = (n: number) => 1 + n * 0.085;

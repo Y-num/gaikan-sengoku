@@ -19,6 +19,7 @@ import * as F from '../src/saga/fight';
 import { ARTS } from '../src/saga/arts';
 import { bestFit, dressUp, fitOf, sheetOf, spare, spareWear } from '../src/saga/grow';
 import { steps, neighbors } from '../src/saga/board';
+import { cast, randomAim } from '../src/saga/spells';
 import { ruleLocal } from '../src/gm/gm';
 import { takeThanks } from '../src/saga/game';
 import type { Battle, Eye, Link } from '../src/saga/types';
@@ -44,6 +45,7 @@ export function battle(g: Game): boolean {
 }
 export const gains = { n: 0, books: 0, trips: 0 };
 export const squads = { n: 0, tricks: 0, pincer: 0, traps: 0, wooed: 0, swayed: 0, tossed: 0 };
+export const spells = { n: 0, ok: 0 };
 export const picks = { n: 0, trips: 0, tries: 0, over: 0, fights: 0 };
 /** 1つの冒険を最後まで進める */
 export function run(g: Game, tale: Tale, on = false): 'ok' | 'dead' | 'time' {
@@ -58,9 +60,12 @@ export function run(g: Game, tale: Tale, on = false): 'ok' | 'dead' | 'time' {
     if (!t.away && T.left(t) > 12 && rnd() < 0.12 && Q.eligible(g).length) { const jobs = Q.jobsNow(g).filter((j) => !Q.jobLock(g, j)); const job = pick(jobs); const team = [pick(Q.eligible(g))]; const ck = Q.jobCheck(g, job, team); Q.send(g, job, team, roll(ck), ck); squads.n++; T.tick(g); continue; }
     const river = R.shutNear(g)[0]; const ways = river && T.left(t) > 14 && (tried.get(river.id) ?? 0) < 3 ? R.openWays(g, river.block!.type) : []; if (river && ways.length) { tried.set(river.id, (tried.get(river.id) ?? 0) + 1); const way = pick(ways); const team = R.teamFor(g, way); const ck = R.wayCheck(g, river, way, team)!; const x = R.cross(g, river, way, roll(ck), ck, team); picks.tries++; if (x.over) picks.over++; if (x.ambush) { picks.fights++; T.step(g, river.id); if (!t.meet) T.ambush(t, team!); continue; } T.tick(g, x.turns); continue; }
     if (!t.noise && t.tokens.some((k) => k.mode === 'hunt' && t.cells[k.at]!.seen) && rnd() < 0.3) { const at = N.targets(g); if (at.length) { const id = pick(at); const ck = N.tossCheck(g, id)!; N.toss(g, id, roll(ck), ck); squads.tossed++; T.tick(g); continue; } }
+    if (T.canLight(t)) { T.kindle(g, t.at); T.tick(g); continue; }
+    if (c.kind === 'engine' && !c.done && (tried.get(c.id) ?? 0) < 2) { tried.set(c.id, (tried.get(c.id) ?? 0) + 1); const k = T.engineCheck(g); T.fixEngine(g, roll(k), k); T.tick(g); continue; }
+    if (T.left(t) > 10 && rnd() < 0.14) { const a = randomAim(g); if (a) { spells.n++; if (cast(g, a, roll(a.check)).tone === 'good') spells.ok++; T.tick(g); continue; } }
     if (low && T.left(t) > 8) { T.rest(g); T.tick(g); continue; }
-    const need = tale.goal.kind === 'gather' && t.got < tale.goal.need!; const d = steps(t.cells, t.at); const seen = t.cells.filter((x) => d.has(x.id) && x.id !== t.at);
-    const goalAt = t.cells.find((x) => x.kind === 'goal')!; const spareTurns = T.left(t) - (steps(t.cells, t.at, true).get(goalAt.id) ?? 0) - 6; const greedy = !need && spareTurns > 0 ? seen.filter((x) => ((x.chest && !x.chest.open && (tried.get(x.id) ?? 0) < 8) || !x.been) && x.kind !== 'goal' && !T.tokenAt(t, x.id)).sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] : undefined;
+    const shut = T.shutDoor(t); const need = tale.goal.kind === 'gather' && t.got < tale.goal.need!; const d = steps(t.cells, t.at); const seen = t.cells.filter((x) => d.has(x.id) && x.id !== t.at && !(shut && x.kind === 'goal'));
+    const goalAt = t.cells.find((x) => x.kind === 'goal')!; const spareTurns = T.left(t) - (steps(t.cells, t.at, true).get(goalAt.id) ?? 0) - 6; const lamp = shut ? [...seen.filter((x) => x.kind === 'lamp' && !x.done && x.seen), ...seen.filter((x) => !x.been && x.kind !== 'goal')].sort((a, b) => d.get(a.id)! - (a.kind === 'lamp' && a.seen ? 6 : 0) - d.get(b.id)! + (b.kind === 'lamp' && b.seen ? 6 : 0))[0] : undefined; const greedy = lamp ?? (!need && spareTurns > 0 ? seen.filter((x) => ((x.chest && !x.chest.open && (tried.get(x.id) ?? 0) < 8) || !x.been) && x.kind !== 'goal' && !T.tokenAt(t, x.id)).sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] : undefined);
     const want = greedy ?? (need ? seen.filter((x) => x.chest && !x.chest.open && x.seen) : []).sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] ?? (need ? seen.filter((x) => !x.been && x.kind !== 'goal').sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] : seen.find((x) => x.kind === 'goal'))!; const back = steps(t.cells, want.id); const to = neighbors(t.cells, c).filter((x) => !x.block || x.block.open).sort((a, b) => (back.get(a.id) ?? 99) - (back.get(b.id) ?? 99))[0]!;
     const s = T.step(g, to.id); if (s.trap) { const x = pick(H.guardsFor(g, s.trap).slice(0, 2)); H.brace(g, s.trap, x.d, roll(x.check), x.check.who, x.check.kind); squads.traps++; } else if (s.slide !== null && !t.meet) T.step(g, s.slide); if (!t.meet) T.tick(g, T.stepCost(t));
   }

@@ -2,7 +2,8 @@
 import type { Tale } from './types';
 
 export interface Hero { id: string; title: string; level: string; intro: string; party: string[]; start: string; tales: Tale[]; end: string }
-const tale = (t: Omit<Tale, 'main'>): Tale => ({ ...t, main: true });
+/** 盤が広く、灯を探して歩くぶん、期限をのばす */
+const tale = (t: Omit<Tale, 'main'>): Tale => ({ ...t, turns: Math.round(t.turns * (t.goal.kind === 'gather' ? 1.55 : 1.9)), power: 1 + t.rank * 0.05, main: true });
 
 const NOA: Tale[] = [
   tale({ id: 'n1', title: '灰の朝', place: 'fort', rank: 1, size: 6, turns: 26, gold: 160, join: ['melchi'],

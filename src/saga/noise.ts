@@ -1,8 +1,8 @@
 /** 石を投げて音を立てる。聞こえた敵は、こちらを追うのをやめて音のほうへ向かう */
-import type { Cell, Game, Grade, Kind, Trip } from './types';
+import type { Game, Grade, Kind, Trip } from './types';
 import { KINDS } from './kinds';
 import { sheetOf } from './grow';
-import { steps } from './board';
+import { gap, steps } from './board';
 import { isOk } from './reel';
 import { nameOf } from './people';
 import { gain } from './gifts';
@@ -12,7 +12,6 @@ import { clamp } from './rng';
 /** スキルごとの、とどく枚数。2段上がるごとに1枚のびる */
 const REACH: Partial<Record<Kind, number>> = { bow: 4, dagger: 3, tough: 3, earth: 3, sneak: 2 };
 export const TOSS_KINDS = Object.keys(REACH) as Kind[]; export const tossNames = TOSS_KINDS.map((k) => KINDS[k].name).join('・');
-const gap = (a: Cell, b: Cell) => { const q = a.q - b.q; const r = a.r - b.r; return (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2; };
 const reachOf = (g: Game, id: string, k: Kind) => { const n = sheetOf(g.members[id]!).skills[k] ?? 0; return n ? Math.min(7, REACH[k]! + Math.floor(n / 2)) : 0; };
 /** 隊でいちばん遠くへ投げられる枚数。0なら、スキルのある者がいない */
 export const farthest = (g: Game) => Math.max(0, ...alive(g).flatMap((m) => TOSS_KINDS.map((k) => reachOf(g, m.id, k))));

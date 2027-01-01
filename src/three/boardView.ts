@@ -9,9 +9,9 @@ import { LAND, Puffs, freeGroup } from './world';
 import { THICK, back, decor, freeSheet, mapSheet, slab, trapMark } from './tiles';
 import { workHouse } from './works';
 import { workAt } from '../saga/works';
-import type { Cell, Token, Trip } from '../saga/types';
+import type { Cell, Elem, Token, Trip } from '../saga/types';
 import { rumor, spot } from '../saga/board';
-import { shown } from '../saga/trip';
+import { shown, shutDoor } from '../saga/trip';
 import { PLACES } from '../saga/places';
 import { FOES } from '../saga/foes';
 import { sfx } from '../audio/sfx';
@@ -32,7 +32,8 @@ export class BoardView implements View {
   /** 上下に重なる部品の高さ(px) */
   inset(top: number, bottom: number) { this.top = top; this.bottom = bottom; this.shift(); }
   private shift() { this.camera.setViewOffset(this.w, this.h, 0, (this.bottom - this.top) / 2, this.w, this.h); }
-  setWide(on: boolean) { this.wideTo = on ? 1 : 0; this.pan.set(0, 0); }
+  /** 1で全体、0で手もと。魔法や石をねらうときは、その間まで引く */
+  setWide(on: number) { this.wideTo = on; this.pan.set(0, 0); }
 
   /* ───── 盤を合わせる ───── */
   sync(t: Trip, leader: string, second: string | null = null) {
@@ -40,8 +41,8 @@ export class BoardView implements View {
     for (const c of t.cells) {
       const known = c.seen || hint.has(c.id); let e = this.tiles.get(c.id); if (!known) continue; const p = spot(c);
       if (!e) { const root = new THREE.Group(); const pivot = new THREE.Group(); pivot.position.y = -THICK / 2; root.add(pivot); root.position.set(p.x, yOf(c), p.z); const b = new Builder(); slab(b, terrain, c.id * 7 + t.tale.size, c.kind === 'goal' ? 0.6 : 0, undefined, c.kind === 'start' ? 0 : c.lv); back(b); const g = toGroup(b.merged()); g.position.y = THICK / 2; pivot.add(g); e = { id: c.id, root, pivot, decor: null, sig: '', angle: c.seen ? 0 : Math.PI, goal: c.seen ? 0 : Math.PI, show: first ? 1 : 0, pop: first ? 1 : 0, wait: first ? 0 : Math.random() * 0.15, mark: null }; pivot.rotation.x = e.angle; this.tiles.set(c.id, e); this.scene.add(root); }
-      if (c.seen) e.goal = 0; const work = workAt(t, c.id); const sig = c.seen ? `${c.kind}${c.beast ?? ''}${c.chest?.open ? 'o' : ''}${c.done ? 'd' : ''}${c.block?.open ? 'b' : ''}${work ? `${work.id}${work.lv}` : ''}` : '';
-      if (sig !== e.sig) { if (e.decor) { e.pivot.remove(e.decor); freeGroup(e.decor); e.decor = null; } if (sig) { const b = new Builder(0.12); decor(b, terrain, c.kind, c.id * 13 + c.look, { block: c.block?.type, by: c.block?.by, open: c.chest?.open || c.block?.open, done: c.done, beast: c.beast }); if (work) workHouse(b, work.id, work.lv, c.kind === 'plain' || c.kind === 'start'); e.decor = toGroup(b.merged()); e.decor.position.y = THICK / 2; if (e.sig) e.pop = 1; e.pivot.add(e.decor); } e.sig = sig; }
+      if (c.seen) e.goal = 0; const work = workAt(t, c.id); const sig = c.seen ? `${c.kind === 'goal' && shutDoor(t) ? 'shut' : ''}${c.kind}${c.beast ?? ''}${c.chest?.open ? 'o' : ''}${c.done ? 'd' : ''}${c.block?.open ? 'b' : ''}${work ? `${work.id}${work.lv}` : ''}` : '';
+      if (sig !== e.sig) { if (e.decor) { e.pivot.remove(e.decor); freeGroup(e.decor); e.decor = null; } if (sig) { const b = new Builder(0.12); decor(b, terrain, c.kind, c.id * 13 + c.look, { block: c.block?.type, by: c.block?.by, open: c.chest?.open || c.block?.open, done: c.done, shut: c.kind === 'goal' && shutDoor(t) > 0, beast: c.beast }); if (work) workHouse(b, work.id, work.lv, c.kind === 'plain' || c.kind === 'start'); e.decor = toGroup(b.merged()); e.decor.position.y = THICK / 2; if (e.sig) e.pop = 1; e.pivot.add(e.decor); } e.sig = sig; }
       const trap = c.seen && !!c.trap?.known && c.trap.live; if (trap && !e.mark) { const b = new Builder(); trapMark(b); e.mark = toGroup(b.merged(), false); e.mark.position.y = THICK / 2; e.pivot.add(e.mark); } else if (!trap && e.mark) { e.pivot.remove(e.mark); freeGroup(e.mark); e.mark = null; }
     }
     const ride = t.boons.find((b) => b.id === 'ride')?.fig ?? ''; if (this.hero && this.mate && leader !== this.hero.who && leader === this.mate.who) { const m = this.mate; this.mate = this.hero; this.hero = m; const el = m.el; m.el = null; this.mate.el = el; this.pan.set(0, 0); } if (this.hero && (ride !== this.hero.mount || leader !== this.hero.who)) this.saddle(this.hero, leader, ride);
@@ -64,8 +65,18 @@ export class BoardView implements View {
   private settle() { if (this.hero && !this.hero.path) this.hero.at = this.stand(this.trip!.at, false); if (this.mate && !this.mate.path && this.trip!.band) this.mate.at = this.stand(this.trip!.band.at, false, true); for (const k of this.trip!.tokens) { const p = this.tokens.get(k.id); if (p && !p.path) p.at = this.stand(k.at, true); } }
   /** 石や矢が、弧をえがいて飛ぶ */
   async fling(id: number, arrow = false) { const c = this.trip?.cells[id]; if (!c || !this.hero) return; const p = spot(c); const m = new THREE.Mesh(arrow ? new THREE.CylinderGeometry(0.018, 0.018, 0.5) : new THREE.IcosahedronGeometry(0.1), new THREE.MeshStandardMaterial({ color: arrow ? '#c9a45c' : '#9aa0ac', roughness: 0.9 })); m.castShadow = true; this.scene.add(m); this.shot = { m, a: this.hero.at.clone().add(new THREE.Vector3(0, 0.7, 0)), b: new THREE.Vector3(p.x, yOf(c) + 0.1, p.z), t: 0 }; sfx('shoot'); await this.sleep(620); this.drop(); this.puffs.emit(p.x, yOf(c) + 0.1, p.z, ['#8fd0ff', '#d9d2c4', '#ffffff'], 22, { spread: 0.3, speed: 1.1, up: 1.2, g: 2.4, r: 0.05, life: 0.7 }); }
+  /** 魔法。火は弧をえがき、雷は空から落ち、氷は地をはい、風はうずを巻き、石は下からせり上がる */
+  async spell(id: number, el: Elem, lands = true) {
+    const c = this.trip?.cells[id]; if (!c || !this.hero) return; const p = spot(c); const y = yOf(c); const a = this.hero.at; const col = { fire: ['#ff7a2c', '#ffd36a', '#f2542a'], metal: ['#fff6b0', '#b9d8ff', '#ffffff'], water: ['#cfefff', '#8fd0ff', '#ffffff'], wood: ['#d8f5c8', '#9fdc9a', '#ffffff'], earth: ['#c9a06a', '#8a7660', '#e8cd8f'] }[el]; sfx('magic'); this.puffs.emit(a.x, a.y + 0.6, a.z, col, 16, { spread: 0.3, speed: 0.5, up: 1, g: 0.4, r: 0.05, life: 0.6 }); await this.sleep(260); if (!lands) return;
+    if (el === 'fire') { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), new THREE.MeshBasicMaterial({ color: '#ffb04a', toneMapped: false })); this.scene.add(m); this.shot = { m, a: a.clone().add(new THREE.Vector3(0, 0.8, 0)), b: new THREE.Vector3(p.x, y + 0.2, p.z), t: 0 }; for (let i = 0; i < 8; i++) { await this.sleep(70); const q = m.position; this.puffs.emit(q.x, q.y, q.z, col, 5, { spread: 0.08, speed: 0.2, up: 0.3, g: 0.2, r: 0.07, life: 0.4 }); } this.drop(); sfx('fire'); for (let i = 0; i < 3; i++) { this.puffs.emit(p.x, y + 0.2, p.z, [...col, '#6a5a50'], 26, { spread: 0.6, speed: 1, up: 2, g: -0.3, r: 0.1, life: 0.9, grow: 0.8 }); await this.sleep(110); } return; }
+    if (el === 'metal') { const pts: THREE.Vector3[] = []; for (let i = 0; i <= 9; i++) pts.push(new THREE.Vector3(p.x + (i && i < 9 ? (Math.random() - 0.5) * 0.7 : 0), y + 0.05 + (9 - i) * 0.55, p.z + (i && i < 9 ? (Math.random() - 0.5) * 0.4 : 0))); const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05), 40, 0.035, 5); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#e8f2ff', toneMapped: false })); const f = new THREE.PointLight('#cfe2ff', 40, 9); f.position.set(p.x, y + 1.4, p.z); sfx('crit'); for (let i = 0; i < 3; i++) { this.scene.add(m, f); this.quake = 0.22; await this.sleep(70); this.scene.remove(m, f); await this.sleep(50); m.rotation.y += 0.01; } g.dispose(); (m.material as THREE.Material).dispose(); f.dispose(); this.puffs.emit(p.x, y + 0.1, p.z, col, 40, { spread: 0.3, speed: 2, up: 1.6, g: 3, r: 0.045, life: 0.6 }); return; }
+    const n = 8; sfx(el === 'earth' ? 'march' : el === 'water' ? 'spark' : 'shoot'); for (let i = 1; i <= n; i++) { const k = i / n; const x = a.x + (p.x - a.x) * k; const z = a.z + (p.z - a.z) * k; const sw = el === 'wood' ? 0.45 : 0; this.puffs.emit(x + Math.cos(i * 1.4) * sw, a.y + (y - a.y) * k + (el === 'wood' ? 0.5 : 0.08), z + Math.sin(i * 1.4) * sw, col, 9, { spread: 0.25, speed: 0.5, up: el === 'earth' ? 1.5 : 0.7, g: el === 'wood' ? 0.1 : 1.6, r: 0.07, life: 0.7 }); await this.sleep(45); }
+    if (el === 'earth') this.quake = 0.35; this.puffs.emit(p.x, y + 0.15, p.z, col, 40, { spread: 0.7, speed: 1, up: 1.6, g: el === 'wood' ? 0.2 : 2.4, r: 0.08, life: 0.9 }); await this.sleep(200);
+  }
+  /** ねらいの候補を、少しはねさせて示す */
+  point(id: number) { const c = this.trip?.cells[id]; if (c) { const p = spot(c); this.puffs.emit(p.x, yOf(c) + 0.3, p.z, ['#ffffff', '#ffe2a0'], 8, { spread: 0.5, speed: 0.3, up: 0.7, g: 0.3, r: 0.04, life: 0.5 }); } }
   private drop() { const s = this.shot; if (!s) return; this.scene.remove(s.m); s.m.geometry.dispose(); (s.m.material as THREE.Material).dispose(); this.shot = null; }
-  setPicks(ids: number[], toss = false) { this.ringMat.color.set(toss ? '#8fd0ff' : '#ffe2a0'); this.picks = new Set(ids); this.rings.forEach((r) => this.scene.remove(r)); this.rings = ids.flatMap((id) => { const c = this.trip?.cells[id]; if (!c) return []; const p = spot(c); const m = new THREE.Mesh(this.ringGeo, this.ringMat); m.position.set(p.x, yOf(c) + 0.035, p.z); m.renderOrder = 2; this.scene.add(m); return [m]; }); }
+  setPicks(ids: number[], color = '#ffe2a0') { this.ringMat.color.set(color); this.picks = new Set(ids); this.rings.forEach((r) => this.scene.remove(r)); this.rings = ids.flatMap((id) => { const c = this.trip?.cells[id]; if (!c) return []; const p = spot(c); const m = new THREE.Mesh(this.ringGeo, this.ringMat); m.position.set(p.x, yOf(c) + 0.035, p.z); m.renderOrder = 2; this.scene.add(m); return [m]; }); }
 
   /* ───── 動き ───── */
   private sleep(ms: number) { return new Promise<void>((r) => setTimeout(r, this.alive ? ms : 0)); }

@@ -1,13 +1,13 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { finish, mainTale, newGame, retreat } from '../src/saga/game';
 import { HEROES } from '../src/saga/tales';
 import { mulberry32, setRandom } from '../src/saga/rng';
 
 import { run, setAim, stat, town } from './auto';
 
-afterAll(() => setRandom(null));
-describe('全編の自動プレイ', () => {
-  for (const h of HEROES) for (const skill of [0.1, 0.5]) it(`${h.title}：目押し${skill * 100}%`, () => {
+/** 全編の自動プレイ。主人公ごとにファイルを分けて、同時に走らせる */
+export const saga = (hero: string) => {
+  for (const h of HEROES.filter((x) => x.id === hero)) for (const skill of [0.1, 0.5]) it(`${h.title}：目押し${skill * 100}%`, () => {
     setAim(skill); const line: string[] = []; const tally = { ok: 0, dead: 0, time: 0 }; stat.rounds = stat.battles = stat.lose = stat.br = stat.bb = stat.bl = 0; const per: Record<string, number[]> = {};
     for (let seed = 1; seed <= 12; seed++) {
       setRandom(mulberry32(seed * 97 + h.id.length)); const g = newGame(h.id); let guard = 0;
@@ -17,4 +17,4 @@ describe('全編の自動プレイ', () => {
     for (const [k, v] of Object.entries(per)) line.push(`${k} ${Math.round((v[1]! / v[0]!) * 100)}%/${(v[2]! / v[0]!).toFixed(2)}`);
     console.log(h.id, skill, JSON.stringify(tally), `雑魚${stat.battles} ${(stat.rounds / stat.battles).toFixed(1)}T 負${stat.lose} / 主${stat.bb} ${(stat.br / stat.bb).toFixed(1)}T 負${stat.bl}`, line.join('  '));
   }, 60000);
-});
+};

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { bestFit, sheetOf } from '../saga/grow';
+import { bestFit, bonusOf, sheetOf } from '../saga/grow';
+import { openSlots, slotStat } from '../saga/rank';
+import { count, peak } from '../saga/meta';
+import { honors, jot } from '../play/fame';
 import { ALL_KINDS, GROUP, KINDS, STAT, STATS } from '../saga/kinds';
 import { PERSON } from '../saga/people';
 import { heroOf, takeThanks, reroll, rerollCost, setPanel } from '../saga/game';
@@ -8,7 +11,7 @@ import { modText } from '../saga/gear';
 import { bump, goOn, keep, toTitle, toast, useUI } from '../play/store';
 import { afterGrowth } from '../play/field';
 import { sfx } from '../audio/sfx';
-import { Bust, HexBoard, Mark, Tip, bonusText, slotName } from './bits';
+import { Bust, Chains, HexBoard, Mark, Tip, bonusText, slotName, type Omen } from './bits';
 import { Pic } from './glyph';
 import { GearMark, GearText, GiftCard } from './Gear';
 import { Mastery } from './Learn';
@@ -18,19 +21,22 @@ export function Growth() {
   const st = useUI(); const g = st.game!; const id = g.reward?.queue[0] ?? null; const offers = id ? g.reward!.offers[id]! : []; const m = id ? g.members[id]! : null; const [i, setI] = useState<number | null>(null); const [slot, setSlot] = useState<number | null>(null); const best = useMemo(() => (m && offers.length ? bestFit(m, offers) : null), [id, g.reward?.re]); // eslint-disable-line
   useEffect(() => { setI(null); setSlot(null); }, [id, g.reward?.re]); useEffect(() => { if (!g.reward) void afterGrowth(); }, [g.reward]); // eslint-disable-line
   if (g.reward?.mastery) return <Mastery />; if (g.reward?.thanks) return <Thank />; if (g.reward && !id && g.reward.keep.length) return <Engrave key={g.reward.keep.length} />; if (!m || !id) return <div className="screen growth" />;
-  const a = sheetOf(m); const next = i !== null && slot !== null ? m.board.map((x, k) => (k === slot ? offers[i]! : x)) : null; const b = next ? sheetOf(m, next) : null; const rows = [{ n: '最大HP', x: a.max, y: b?.max ?? a.max }, ...STATS.map((k) => ({ n: STAT[k].name, x: a.stats[k], y: b?.stats[k] ?? a.stats[k] }))]; const skills = ALL_KINDS.map((k) => ({ k, x: a.skills[k] ?? 0, y: b ? b.skills[k] ?? 0 : a.skills[k] ?? 0 })).filter((x) => x.x || x.y); const total = Object.keys(g.reward!.offers).length;
-  const done = () => { if (i === null || slot === null) return; sfx('panel'); setPanel(g, id, offers[i]!, slot); keep(); bump(); };
+  const panel = i !== null ? offers[i]! : null; const put = (k: number) => m.board.map((x, n) => (n === k ? panel : x)); const a = sheetOf(m); const next = panel && slot !== null ? put(slot) : null; const b = next ? sheetOf(m, next) : null; const total = Object.keys(g.reward!.offers).length;
+  const rows = [{ n: '最大HP', x: a.max, y: b?.max ?? a.max }, ...STATS.map((k) => ({ n: STAT[k].name, x: a.stats[k], y: b?.stats[k] ?? a.stats[k] }))]; const skills = ALL_KINDS.map((k) => ({ k, x: a.skills[k] ?? 0, y: b ? b.skills[k] ?? 0 : a.skills[k] ?? 0 })).filter((x) => x.x || x.y).sort((x, y) => Number(y.x !== y.y) - Number(x.x !== x.y)); const old = slot !== null ? m.board[slot] : null;
+  // 札を選んだ時点で、どのスロットなら何が増えるかを盤に出す
+  const omens: (Omen | null)[] | undefined = panel ? m.board.map((_, k) => { if (!openSlots(m).includes(k)) return null; const t = put(k); const s = sheetOf(m, t); const on = slotStat(k); const d = on === 'hp' ? s.max - a.max : s.stats[on] - a.stats[on]; return { text: `${on === 'hp' ? 'HP' : STAT[on].name}${d >= 0 ? '+' : '−'}${Math.abs(d)}`, up: d >= 0, chain: s.bonus.chains.find((c) => c.slots.includes(k))?.slots.length ?? 0 }; }) : undefined;
+  const done = () => { if (!panel || slot === null) return; sfx('panel'); const up = [...rows, ...skills.map((s) => ({ n: KINDS[s.k].name, x: s.x, y: s.y }))].filter((r) => r.x !== r.y).map((r) => `${r.n}${r.y > r.x ? '+' : '−'}${Math.abs(r.y - r.x)}`); setPanel(g, id, panel, slot); const links = m.board.length ? bonusOf(m.board).chains[0]?.slots.length ?? 0 : 0; jot((x) => { peak(x, 'chainset', links); count(x, 'panels'); }); toast(`${PERSON[id]!.name}　${up.join('　') || '変化なし'}`); keep(); honors(); bump(); };
   return (
     <div className="screen growth">
       <header className="growth-head"><div className="growth-bust"><Bust id={id} key={id} /></div><div><small>成長　のこり{total}人</small><h1>{PERSON[id]!.name}</h1><p>パネルを選び、スロットにはめる</p></div></header>
       <div className="growth-body">
-        <Tip id="growth">はめたパネルは、スキルと、そのスロットの能力を伸ばします。前のパネルには上書きされます。同じ色が一列にそろうと1.5倍、三角にそろうと1.25倍です。</Tip>
+        <Tip id="growth2">パネルを選ぶと、どのスロットで何が増えるかが盤に出ます。同じ色をとなりに並べると連結し、並ぶほど強くなります。一列で1.5倍、三角で1.25倍です。</Tip>
         <div className="offers">{offers.map((p, k) => <button key={k} className={`offer ${i === k ? 'on' : ''}`} onClick={() => { sfx('tap'); setI(k); }} style={{ '--c': GROUP[KINDS[p.kind].group].color } as React.CSSProperties}><Mark k={p.kind} size={40} /><b>{KINDS[p.kind].name}</b><small>{'●'.repeat(p.lv)}</small>{p.mod && <i>{modText(p.mod)}</i>}</button>)}</div>
-        <p className="offer-desc">{i !== null ? `${KINDS[offers[i]!.kind].desc}${offers[i]!.mod ? `　銘：${modText(offers[i]!.mod!)}` : ''}` : 'よく使ったスキルが出やすくなっています'}</p>
-        <div className={`board-row ${m.open.length ? 'tall' : ''}`}><HexBoard board={m.board} open={m.open} ghost={i !== null && slot !== null ? { slot, panel: offers[i]! } : null} pick={slot} size={m.open.length ? 330 : 214} onPick={(k) => { sfx('tap'); setSlot(k); }} />
-          <dl className="diff">{rows.map((r) => <div key={r.n} className={r.y > r.x ? 'up' : r.y < r.x ? 'down' : ''}><dt>{r.n}</dt><dd>{r.x}{r.y !== r.x && <b>{r.y}</b>}</dd></div>)}</dl></div>
-        <p className="bonus-text">{bonusText(next ?? m.board) || '　'}</p>
-        <ul className="skill-diff">{skills.map((s) => <li key={s.k} className={s.y > s.x ? 'up' : s.y < s.x ? 'down' : ''}><Mark k={s.k} size={20} />{KINDS[s.k].name}<b>{s.x}{s.y !== s.x && ` → ${s.y}`}</b></li>)}</ul>
+        <p className="offer-desc">{panel ? (slot !== null ? <>{slotName(slot)}のスロット：<b>{old ? `${KINDS[old.kind].name}${old.lv}` : '空き'}</b> → <b>{KINDS[panel.kind].name}{panel.lv}</b></> : `${KINDS[panel.kind].desc}${panel.mod ? `　銘：${modText(panel.mod)}` : ''}`) : 'よく使ったスキルが出やすくなっています'}</p>
+        <div className={`board-row ${m.open.length ? 'tall' : ''}`}><HexBoard board={m.board} open={m.open} ghost={panel && slot !== null ? { slot, panel } : null} pick={slot} omens={omens} size={m.open.length ? 320 : 206} onPick={(k) => { sfx('tap'); setSlot(k); }} />
+          <dl className="gain">{rows.map((r) => { const d = r.y - r.x; return <div key={r.n} className={d > 0 ? 'up' : d < 0 ? 'down' : next ? 'same' : ''}><dt>{r.n}</dt><dd>{d !== 0 && <s>{r.x}</s>}<b>{r.y}</b>{d !== 0 && <em>{d > 0 ? '▲' : '▼'}{Math.abs(d)}</em>}</dd></div>; })}</dl></div>
+        <Chains board={next ?? m.board} was={next ? m.board : undefined} />{bonusText(next ?? m.board) && <p className="bonus-text">{bonusText(next ?? m.board)}</p>}
+        <ul className="skill-gain">{skills.map((s) => <li key={s.k} className={s.y > s.x ? 'up' : s.y < s.x ? 'down' : next ? 'same' : ''}><Mark k={s.k} size={20} />{KINDS[s.k].name}{s.y !== s.x && <s>{s.x}</s>}<b>{s.y}</b>{s.y !== s.x && <em>{s.y > s.x ? '▲' : '▼'}{Math.abs(s.y - s.x)}</em>}</li>)}</ul>
       </div>
       <footer className="row"><button className="btn" onClick={() => { if (reroll(g, id)) { sfx('flip'); keep(); bump(); } else { sfx('cancel'); toast('お金が足りません'); } }}>引き直す<small>{rerollCost(g) || '無料'}</small></button><button className="btn" onClick={() => { if (best) { sfx('tap'); setI(best.panel); setSlot(best.slot); } }}>おすすめ</button><button className="btn main" disabled={i === null || slot === null} onClick={done}><b>{i === null ? 'パネルを選ぶ' : slot === null ? 'スロットを選ぶ' : `${slotName(slot)}にはめる`}</b></button></footer>
     </div>
