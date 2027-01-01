@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Battle, Choice, Elem, Eye, Game, Happening, Kind, JobId, Line, Plan, Trap, WayId, Weapon } from '../saga/types';
 import type { Check, Note } from '../saga/trip';
+import type { Recipe } from '../saga/weave';
 import type { Way } from '../saga/ways';
 import type { Guard } from '../saga/hands';
 import { bless, crown, load, newGame, revive, save, wipe } from '../saga/game';
@@ -36,6 +37,8 @@ export interface UI {
   toss: boolean;
   /** 盤で使う魔法の、属性とねらうマスを選んでいるところ。only は、書いた文からしぼった使い道 */
   cast: { el: Elem; only?: string[] } | null;
+  /** 魔法陣の研究。r が無ければ盤の魔法 */
+  rite: { el: Elem; r: Recipe | null } | null;
   /** 罠が働いた瞬間 */
   brace: { trap: Trap; end: (r: Guarding) => void } | null;
   /** スキルブックを、誰が身につけるかを選ぶ画面 */
@@ -50,7 +53,7 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 function readLLM(): LLMSettings { const d = defaultLLMSettings(); const x = read(LLM) as Partial<LLMSettings> | null; if (!x || typeof x !== 'object') return d; const c = (x.configs ?? {}) as Partial<LLMSettings['configs']>; for (const k of ['gemini', 'openai', 'claude'] as const) d.configs[k] = { ...d.configs[k], ...c[k] }; if ((['local', 'gemini', 'openai', 'claude'] as unknown[]).includes(x.provider)) d.provider = x.provider as ProviderId; return d; }
 const o = read(OPT) as Partial<Opt> | null;
 
-export let ui: UI = { screen: 'title', game: null, saved: load(), busy: false, opt: { reel: (['slow', 'normal', 'fast'] as unknown[]).includes(o?.reel) ? o!.reel! : 'normal', quick: !!o?.quick }, llm: readLLM(), talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan', at: 0, focus: null, ticker: '', river: null, squad: null, parley: null, toss: false, cast: null, brace: null, loot: [], lesson: null, spoils: null, over: null, meta: loadMeta(), fin: null, toast: null, joined: [] };
+export let ui: UI = { screen: 'title', game: null, saved: load(), busy: false, opt: { reel: (['slow', 'normal', 'fast'] as unknown[]).includes(o?.reel) ? o!.reel! : 'normal', quick: !!o?.quick }, llm: readLLM(), talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan', at: 0, focus: null, ticker: '', river: null, squad: null, parley: null, toss: false, cast: null, rite: null, brace: null, loot: [], lesson: null, spoils: null, over: null, meta: loadMeta(), fin: null, toast: null, joined: [] };
 const subs = new Set<() => void>();
 export function set(p: Partial<UI>) { ui = { ...ui, ...p }; subs.forEach((f) => f()); }
 export const bump = () => set({});
@@ -80,7 +83,7 @@ export const askBrace = (trap: Trap) => new Promise<Guarding>((r) => { set({ bra
 const drop = () => { endTalk = endReel = null; };
 
 /* ───── 画面の行き来 ───── */
-const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, squad: null, parley: null, toss: false, cast: null, brace: null, loot: [], lesson: null, fin: null };
+const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, squad: null, parley: null, toss: false, cast: null, rite: null, brace: null, loot: [], lesson: null, fin: null };
 export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended && !g.after ? 'ending' : g.trip ? 'field' : g.dive ? 'dive' : 'town');
 export function open(g: Game) { drop(); register(g); bless(g, perksOf(ui.meta)); set({ ...clean, game: g, screen: screenOf(g) }); }
 export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }

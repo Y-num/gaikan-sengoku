@@ -28,7 +28,7 @@ import { came } from './Trek';
 import { Brand, Market, Board, MapTab, TownShop, aimAt } from './World';
 import { Voices } from './Voices';
 import { Tavern } from './Tavern';
-import { Lab } from './Lab';
+import { Lab, desk } from './Lab';
 import { askedToday, canDeep, folkOf, hasRoad } from '../saga/folk';
 
 type Tab = 'go' | 'inn' | 'shop' | 'forge' | 'lab';
@@ -43,7 +43,7 @@ const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); 
 
 /** 街。左に街のメニュー、上にメインメニューへの入口 */
 export function Town({ onMenu }: { onMenu: (page?: 'quest') => void }) {
-  const [tab, setTab] = useState<Tab>('go'); const [way, setWay] = useState(() => (came.floor && ui.game!.deep > 0 ? 1 : 0)); const [room, setRoom] = useState(0); const onMap = (id: string) => { aimAt(id); setWay(0); setTab('go'); }; const [goods, setGoods] = useState<(typeof GOODS)[number]>('道具');
+  const [tab, setTab] = useState<Tab>(() => { const t = desk.back; desk.back = false; return t ? 'lab' : 'go'; }); const [way, setWay] = useState(() => (came.floor && ui.game!.deep > 0 ? 1 : 0)); const [room, setRoom] = useState(0); const onMap = (id: string) => { aimAt(id); setWay(0); setTab('go'); }; const [goods, setGoods] = useState<(typeof GOODS)[number]>('道具');
   const { game, busy } = useUI(); const g = game!; const box = useRef<HTMLDivElement>(null); const place = townPlace(g); const h = heroOf(g); const main = mainTale(g); const crowd = g.party.join(); const chat = folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g))));
   useEffect(() => { const v = new Diorama({ up: 0.38, spread: 2.0 }); v.inset(0.16, 0.06); const list = crowd.split(','); v.show(place.id, list.map((id, i) => ({ id, x: [0, -1.05, 1.05, -1.95, 1.95][i]!, z: [0.95, 0.5, 0.5, -0.1, -0.1][i]!, turn: [0.1, 0.35, -0.3, 0.5, -0.45][i]!, size: i ? 0.76 : 0.86 })), { site: true }); stage.show(box.current!, v); return () => stage.hide(v); }, [place.id, crowd]);
   return (

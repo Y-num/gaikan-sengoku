@@ -74,3 +74,9 @@ export function sfx(name: SfxName) {
     n.connect(lp).connect(g).connect(ctx.destination); n.start(t0 + at); n.stop(t0 + at + len + 0.02);
   }
 }
+/** 連鎖の音。つながるほど高くなる */
+const SCALE = [392, 440, 523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
+export function chime(n: number) {
+  if (muted || !ctx || ctx.state !== 'running') return; const t0 = ctx.currentTime + 0.005; const f = SCALE[Math.min(SCALE.length - 1, Math.max(0, n - 1) * 1)]!;
+  for (const [k, vol, len] of [[1, 0.13, 0.5], [2, 0.06, 0.36], [3.01, 0.03, 0.22], [1.5, 0.05, 0.4]] as const) { const o = ctx.createOscillator(); const g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len); o.connect(g).connect(ctx.destination); o.start(t0); o.stop(t0 + len + 0.02); }
+}

@@ -214,7 +214,7 @@ export interface Game {
   /** 酒場：街ごとの、きょうの客と場の空気 / 冒険地ごとの下調べ / 伝説の手がかり / ひらいている闇市 */
   inn: Record<string, { day: number; done: number[]; mood: number; acts: string[] }>; tips: Record<string, number>; clues: number; den: { at: string; till: number; v: number; stock: Weapon[] } | null;
   /** 魔術師塔：最後に入門をたのんだ日 / 持っている魔素 / つくった魔法とその段 / しくじって得た手がかり / 属性ごとに究めた盤の魔法 */
-  lab: { motes: Record<Elem, number>; made: Record<string, number>; tries: Record<string, number>; school: Partial<Record<Elem, number>>; exam: number };
+  lab: { motes: Record<Elem, number>; made: Record<string, number>; tries: Record<string, number>; school: Partial<Record<Elem, number>>; exam: number; /** 魔法ごとの冴え。0〜5 */ fine: Record<string, number> };
   /** 冒険地ごとの、果たした段・回数・星・めくった割合 */
   sites: Record<string, { lv: number; n: number; stars: number; seen: number }>;
   /** 引き受けたクエスト / 街の掲示板 / 街の続きものの進み / 報告した数 */
