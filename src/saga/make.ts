@@ -1,4 +1,4 @@
-/** キャラメイク。育ち・気質・武器・技能から、仲間ひとりを組み立てる */
+/** キャラメイク。育ち・気質・武器・スキルから、仲間ひとりを組み立てる */
 import type { Arms, Game, Kind, Look, Made, Stat } from './types';
 import { ALL_KINDS, ARMS, KINDS } from './kinds';
 import { PERSON, enroll, type Person } from './people';
@@ -13,13 +13,13 @@ export interface Origin { id: string; name: string; desc: string; hp: number; lp
 export const ORIGINS: Origin[] = [
   { id: 'soldier', name: '兵士', desc: 'くせがなく、何をさせても形になる', hp: 124, lp: 9, base: [13, 10, 10, 10, 8, 12], apt: [4, 3, 3, 3, 2, 4], arms: 'sword', skills: ['sword', 'tough', 'climb'] },
   { id: 'giant', name: '力自慢', desc: '体が大きく、たくさん殴って、たくさん食べる', hp: 152, lp: 10, base: [16, 7, 7, 8, 5, 15], apt: [5, 2, 2, 2, 1, 5], arms: 'heavy', skills: ['heavy', 'tough', 'climb'] },
-  { id: 'shadow', name: '忍び', desc: '速くて器用。打たれ弱い', hp: 92, lp: 7, base: [9, 14, 15, 9, 7, 8], apt: [3, 5, 5, 2, 2, 2], arms: 'dagger', skills: ['sneak', 'trap', 'lock'] },
+  { id: 'shadow', name: '盗賊', desc: '速くて器用。打たれ弱い', hp: 92, lp: 7, base: [9, 14, 15, 9, 7, 8], apt: [3, 5, 5, 2, 2, 2], arms: 'dagger', skills: ['sneak', 'trap', 'lock'] },
   { id: 'hunter', name: '狩人', desc: '弓と獣のあつかいに慣れている', hp: 104, lp: 8, base: [10, 14, 12, 12, 7, 10], apt: [3, 5, 4, 4, 1, 3], arms: 'bow', skills: ['bow', 'lore', 'eye'] },
-  { id: 'mage', name: '術師', desc: '五行の術をあやつる。体は弱い', hp: 82, lp: 6, base: [6, 9, 8, 13, 15, 7], apt: [1, 2, 2, 4, 5, 2], arms: 'dagger', skills: ['fire', 'water', 'lore'] },
-  { id: 'healer', name: '薬師', desc: '傷をなおし、話をまとめる', hp: 98, lp: 8, base: [7, 10, 9, 15, 13, 9], apt: [2, 3, 2, 5, 4, 3], arms: 'bow', skills: ['aid', 'water', 'talk'] },
-  { id: 'monk', name: '拳士', desc: '武器がいらず、身も軽い', hp: 128, lp: 9, base: [14, 10, 14, 10, 6, 11], apt: [5, 2, 4, 3, 1, 3], arms: 'fist', skills: ['fist', 'swift', 'focus'] },
+  { id: 'mage', name: '魔術師', desc: '属性の魔法をあやつる。体は弱い', hp: 82, lp: 6, base: [6, 9, 8, 13, 15, 7], apt: [1, 2, 2, 4, 5, 2], arms: 'dagger', skills: ['fire', 'water', 'lore'] },
+  { id: 'healer', name: '僧侶', desc: '傷をなおし、話をまとめる', hp: 98, lp: 8, base: [7, 10, 9, 15, 13, 9], apt: [2, 3, 2, 5, 4, 3], arms: 'bow', skills: ['aid', 'water', 'talk'] },
+  { id: 'monk', name: '武闘家', desc: '武器がいらず、身も軽い', hp: 128, lp: 9, base: [14, 10, 14, 10, 6, 11], apt: [5, 2, 4, 3, 1, 3], arms: 'fist', skills: ['fist', 'swift', 'focus'] },
   { id: 'trader', name: '商人', desc: '目が利き、口がうまい。戦いは人なみ', hp: 100, lp: 8, base: [9, 12, 10, 15, 9, 9], apt: [2, 4, 3, 5, 3, 2], arms: 'spear', skills: ['talk', 'eye', 'lock'] },
-  { id: 'carpenter', name: '大工', desc: '橋も舟も、木があれば何とかする', hp: 126, lp: 9, base: [13, 13, 8, 9, 6, 13], apt: [4, 5, 2, 2, 1, 4], arms: 'heavy', skills: ['build', 'heavy', 'climb'] },
+  { id: 'carpenter', name: '職人', desc: '橋も舟も、木があれば何とかする', hp: 126, lp: 9, base: [13, 13, 8, 9, 6, 13], apt: [4, 5, 2, 2, 1, 4], arms: 'heavy', skills: ['build', 'heavy', 'climb'] },
 ];
 export interface Nature { id: string; name: string; stat: Stat; say: Person['say'] }
 export const NATURES: Nature[] = [
@@ -30,26 +30,26 @@ export const NATURES: Nature[] = [
   { id: 'dream', name: '夢見がち', stat: 'mag', say: { join: 'きのう、この出会いを夢で見たんだ。', fight: '星が、いまだって言ってる。', win: 'きっと、いい歌になるよ。' } },
   { id: 'firm', name: 'がまん強い', stat: 'vit', say: { join: '……ついていく。どこまでも。', fight: '下がっていろ。', win: '……まだ立てる。' } },
 ];
-export const WEARS: [string, string][] = [['coat', '旅の外套'], ['plate', '甲冑'], ['shinobi', '忍び装束'], ['robe', '長衣'], ['gown', '裾広がり'], ['fur', '毛皮']];
-export const MASKS: [string, string][] = [['wolf', '狼'], ['fox', '狐'], ['cat', '猫'], ['oni', '鬼'], ['bird', '鳥'], ['human', '人'], ['skull', '骸'], ['iron', '鉄']];
-export const HAIRS: [string, string][] = [['short', '短い髪'], ['long', '長い髪'], ['tail', '結い髪'], ['wild', '逆立て'], ['hood', '頭巾'], ['kasa', '笠'], ['horned', '角兜'], ['witch', '三角帽']];
+export const WEARS: [string, string][] = [['coat', '旅のコート'], ['plate', 'プレートメイル'], ['shinobi', '盗賊の服'], ['robe', 'ローブ'], ['gown', 'ドレス'], ['fur', '毛皮']];
+export const MASKS: [string, string][] = [['wolf', '狼'], ['fox', 'キツネ'], ['cat', '猫'], ['oni', 'デーモン'], ['bird', '鳥'], ['human', '人'], ['skull', 'ドクロ'], ['iron', '鉄']];
+export const HAIRS: [string, string][] = [['short', '短い髪'], ['long', '長い髪'], ['tail', 'ポニーテール'], ['wild', '逆立て'], ['hood', 'フード'], ['kasa', 'つば広帽子'], ['horned', '角つき兜'], ['witch', 'とんがり帽子']];
 /** 衣の色 / 髪とかぶり物の色 / 面と飾りの色 */
 export const TINTS = ['#2c4a74', '#8e2d35', '#3d7a5c', '#6a4b94', '#c0762f', '#3a3c4a', '#b8ac94', '#2f8a94'];
 export const DYES = ['#26252f', '#e6ebf2', '#8c5a34', '#e8b84a', '#c93b3f', '#4d7fb0', '#7b57a8', '#4f8a5a'];
 export const PAINTS = ['#f4f0e6', '#d9a94a', '#33353f', '#c9483a', '#8fb4c8', '#a9c08a'];
 const START: Record<Arms, string> = { sword: 'longsword', spear: 'ashspear', heavy: 'mallet', dagger: 'knife', bow: 'shortbow', fist: 'wraps' };
-const NAMES = ['アサギ', 'カエデ', 'ロウ', 'ミツバ', 'グレン', 'ユズリハ', 'ハク', 'イスズ', 'ドルカ', 'セツ', 'リンドウ', 'ヴェル', 'トキワ', 'オボロ', 'サザンカ', 'ジン', 'エルダ', 'ナギ', 'ホムラ', 'ツヅリ'];
+const NAMES = ['アルト', 'カミラ', 'ロウ', 'ミント', 'グレン', 'ユリア', 'ハーク', 'イリス', 'ドルカ', 'セシル', 'リンデン', 'ヴェル', 'トリス', 'オーウェン', 'サーシャ', 'ジン', 'エルダ', 'ナディア', 'ホリー', 'テオ'];
 /** いっしょに旅立てる人数 */
 export const PARTY = 5; export const MADE_MAX = 12; export const SKILLS = 3;
 
 const of = <T extends { id: string }>(list: T[], id: string) => list.find((x) => x.id === id) ?? list[0]!;
 export const originOf = (id: string) => of(ORIGINS, id); export const natureOf = (id: string) => of(NATURES, id);
 /** 言葉をもたない仲間のしぐさ */
-const MUTE: Person['say'] = { join: '（しっぽの先が、ゆっくり動いた）', fight: '（低いうなり声）', win: '（満足そうに鼻を鳴らした）' }; const HUSH: Person['say'] = { join: '（風もないのに、あたりがあたたかい）', fight: '（空気がふるえた）', win: '（かすかな鈴の音）' };
+const MUTE: Person['say'] = { join: '（しっぽの先が、ゆっくり動いた）', fight: '（低いうなり声）', win: '（満足そうに鼻を鳴らした）' }; const HUSH: Person['say'] = { join: '（風もないのに、あたりがあたたかい）', fight: '（空気がふるえた）', win: '（かすかなベルの音）' };
 /** 自作の仲間を、ほかの人物と同じ形にする */
 export function personOf(m: Made): Person {
   const was = m.foe ? KIN[m.foe] : undefined; const f = was ? FOES[m.foe!]! : null; const claw = !!f && f.sort !== 'man'; const o = was ?? originOf(m.origin); const n = natureOf(m.nature); const base = six(o.base); const apt = six(o.apt); base[n.stat] += 2; apt[n.stat] = Math.min(5, apt[n.stat] + 1); const board: Person['board'] = Array(7).fill(null);
-  // 武器の札は一番のびる穴へ。残りは、合う穴から順に
+  // 武器のパネルは一番のびる穴へ。残りは、合う穴から順に
   const slots = (['str', 'skl', 'spd', 'mnd', 'mag', 'vit'] as Stat[]); const put = (k: Kind) => { const want = slots.indexOf(KINDS[k].stat) + 1; const free = [want, 4, 1, 6, 2, 3, 5].find((i) => !board[i]); if (free) board[free] = { kind: k, lv: 1 }; };
   board[0] = { kind: m.look.arms, lv: 1 }; m.skills.slice(0, SKILLS).forEach(put);
   if (was) return { id: m.id, name: m.name, epithet: m.epithet || f!.name, bio: `${was.bio}。`, hp: was.hp, lp: was.lp, base, apt, arms: claw ? (f!.sort === 'beast' ? ['claws'] : []) : [START[m.look.arms]], board, aliases: [m.name], say: claw ? (f!.sort === 'beast' ? MUTE : HUSH) : n.say, ...(claw ? { claw } : {}) };
@@ -66,7 +66,7 @@ export function welcome(g: Game, x: Made): Made | null {
 /** 旅先で出会った人を迎える。育ちの希望があれば、それに合う人が来る */
 export function meetMade(g: Game, origin = ''): Made | null { const m = randomMade(); const o = ORIGINS.find((q) => q.id === origin); if (o) { m.origin = o.id; m.skills = [...o.skills]; m.look.arms = o.arms; } const taken = Object.keys(g.members).map((id) => PERSON[id]?.name); m.name = shuffle(NAMES).find((n) => !taken.includes(n)) ?? m.name; return welcome(g, m); }
 const PETS = ['クロ', 'ハヤテ', 'シロガネ', 'ゴンタ', 'ユキ', 'ボタン', 'マル', 'カゲ', 'ムサシ', 'アラレ', 'ヨモギ', 'ダイフク', 'トラ', 'ササメ'];
-/** 説きふせた敵を迎える。lift は、名うての者の強さ */
+/** 説きふせた敵を迎える。lift は、エリートの者の強さ */
 export function meetFoe(g: Game, foe: string, lift = 0): Made | null {
   const k = KIN[foe]; if (!k) return null; const r = randomMade(); const taken = Object.keys(g.members).map((id) => PERSON[id]?.name); const f = FOES[foe]!; const pool = f.sort === 'man' ? NAMES : PETS; const name = shuffle(pool).find((n) => !taken.includes(n)) ?? `${pick(pool)}二世`;
   const m = welcome(g, { ...r, name, epithet: f.sort === 'man' ? `もと${f.name}` : f.name, skills: [...k.skills], look: { ...r.look, arms: k.arms }, foe }); if (m && lift) { const x = g.members[m.id]!; x.grown += 24 * lift; x.hp += 24 * lift; for (const p of x.board) if (p) p.lv = Math.min(5, p.lv + lift); } return m;

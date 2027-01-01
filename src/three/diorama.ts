@@ -1,4 +1,4 @@
-/** 題字・町・主人公えらびの場面。盤と同じ六角の札の上に、建物と人が立つ */
+/** 題字・町・主人公えらびの場面。盤と同じ六角のマスの上に、建物と人が立つ */
 import * as THREE from 'three';
 import { Builder, toGroup } from './kit';
 import { figure } from './figures';
@@ -13,14 +13,14 @@ export interface Cast { id: string; x: number; z: number; turn: number; size?: n
 /** 背の高い拠点は、屋根まで収まるように少し縮める */
 const TALL: Partial<Record<Terrain, number>> = { cathedral: 1.58, castle: 1.48, abyss: 1.62, forest: 1.66, mine: 1.8 };
 type Hex = readonly [number, number, number]; // q, r, 高さ
-/** 場面に敷く札の並び */
+/** 場面に敷くマスの並び */
 const GROUND: readonly Hex[] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, -0.05], [-1, 1, -0.05], [1, -1, 0.1], [0, -1, 0.14], [2, -1, 0.05], [-1, 2, -0.12], [0, 2, -0.12], [-2, 1, -0.03], [-2, 2, -0.1], [1, 1, -0.06], [-1, -1, 0.12], [1, -2, 0.2], [2, -2, 0.16], [0, -2, 0.22], [3, -2, 0.1], [2, 0, -0.02]];
 export function ground(b: Builder, t: Terrain, seed: number, hexes: readonly Hex[] = GROUND, bare = false, sod = 1) { hexes.forEach(([q, r, h], i) => { const p = spot({ q, r }); b.origin = [p.x, h, p.z]; slab(b, t, seed + i * 5, 0); if (bare && sod) turf(b, t, seed + i, sod); else if (!bare && r <= 0 && i > 2) scatter(b, t, seed + i, 3); else scatter(b, t, seed + i, 1, true); }); b.origin = [0, 0, 0]; }
 
 export class Diorama implements View {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80); shadowStep = 2; private sheet = mapSheet(); private set: THREE.Group | null = null; private men: { g: THREE.Group; size: number }[] = []; private puffs = new Puffs(50); private sun: THREE.DirectionalLight; private fill = new THREE.HemisphereLight('#c3d0e2', '#3b3026', 0.42); private dist = 14; private w = 1; private h = 1; private cards: { g: THREE.Group; phase: number }[] = []; private inTop = 0.2; private inBottom = 0.36; private rise = 1; private lift = 0.5;
   constructor(private o: { up?: number; spread?: number; cards?: boolean } = {}) { const s = this.scene; s.background = new THREE.Color('#10131a'); s.fog = new THREE.Fog('#10131a', 18, 34); s.environmentIntensity = 0.5; this.sun = keyLight('#ffdfb4', 3.5, [-5.5, 5.4, 4.2], 6, 2048); const rim = new THREE.DirectionalLight('#9dbcff', 2); rim.position.set(4, 4, -6); s.add(this.sun, this.sun.target, this.fill, rim, this.sheet, this.puffs.mesh); if (o.cards) this.deal(); }
-  /** 題字の場面で、まわりに浮かぶ札 */
+  /** 題字の場面で、まわりに浮かぶマス */
   private deal() { const T: Terrain[] = ['forest', 'swamp', 'mine', 'cathedral', 'castle', 'port']; ([[-3.1, -2.9], [3.2, -2.2], [-3.4, 0.6], [3.5, 0.9], [-1.6, -4.6], [1.9, -4.7]] as const).forEach(([x, z], i) => { const b = new Builder(0.1); slab(b, T[i]!, i * 9); back(b); decor(b, T[i]!, 'goal', i); const g = toGroup(b.merged()); g.position.set(x, 0.4, z); this.cards.push({ g, phase: i * 1.1 }); this.scene.add(g); }); }
   /** 上下に重なる部品の割合 */
   inset(top: number, bottom: number) { this.inTop = top; this.inBottom = bottom; if (this.w > 1) this.resize(this.w, this.h); }

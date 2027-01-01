@@ -21,7 +21,7 @@ export const ACTS = 5;
 /** 敵の強さの全体のつまみ。自動プレイの結果を見て決めた */
 export const TOUGH = { hp: 3.2, bossHp: 3.3, bossLp: 5, atk: 1.75, rise: 0.12 };
 export const CHAIN = [1, 1, 1.35, 1.7, 2.1, 2.6];
-export const AIL: Record<Ail, { name: string; mark: string; good: boolean }> = { stun: { name: '動けない', mark: '止', good: false }, poison: { name: '毒', mark: '毒', good: false }, soft: { name: '守り低下', mark: '脆', good: false }, weak: { name: '攻め低下', mark: '弱', good: false }, guard: { name: '守り上昇', mark: '守', good: true }, might: { name: '攻め上昇', mark: '勇', good: true } };
+export const AIL: Record<Ail, { name: string; mark: string; good: boolean }> = { stun: { name: '動けない', mark: '止', good: false }, poison: { name: '毒', mark: '毒', good: false }, soft: { name: '守り低下', mark: '脆', good: false }, weak: { name: '攻め低下', mark: '弱', good: false }, guard: { name: '守り上昇', mark: '盾', good: true }, might: { name: '攻め上昇', mark: '力', good: true } };
 const NO: Record<Stat, number> = { str: 0, skl: 0, spd: 0, mnd: 0, mag: 0, vit: 0 };
 
 export function startBattle(g: Game, k: Token): Battle {
@@ -65,7 +65,7 @@ export function danger(b: Battle, at: number, acts: number): number { const rest
 
 /* ───── 技を放つ ───── */
 const lose = (f: Fighter, n: number) => { f.lp = Math.max(0, f.lp - n); };
-/** 打つ側の効果。会心と、LPを削る力の上乗せ(%) */
+/** 打つ側の効果。クリティカルと、LPを削る力の上乗せ(%) */
 interface Edge { crit: number; lp: number }
 function strike(t: Fighter, dmg0: number, lpPow: number, lv: number, chain: number, out: BattleEvent[], edge: Edge = { crit: 0, lp: 0 }): number {
   const md = t.mod ?? {}; if (md.dodge && chance(Math.min(0.5, md.dodge / 100))) { out.push({ t: 'miss', uid: t.uid }); return 0; } const crit = edge.crit > 0 && chance(edge.crit / 100); const dmg = dmg0 * (crit ? 1.8 : 1) * Math.max(0.35, 1 - (md.ward ?? 0) / 100);
@@ -86,7 +86,7 @@ export function unleash(g: Game, b: Battle, links: Link[], broken = false): Batt
     if (!broken && chance(sparkRate(m, art.id, lv, top, v('spark')))) { const got = sparkArt(m, art.id); if (got) { m.arts.push(got); g.record.arts += 1; art = ARTS[got]!; lv = Math.max(2, lv); out.push({ t: 'learn', uid: f.uid, art: got }); } }
     mark(m, art.kind); f.hp = Math.max(0, f.hp - art.cost); if (w && !(loc.save && chance(loc.save / 100))) { w.dur = Math.max(0, w.dur - art.wear); }
     const spell = isElem(art.kind); const stat = f.stats[KINDS[art.kind].stat]; const el = isElem(art.kind) ? elemRate(b.elems[art.kind]) : 1; const base = (spell ? 9 + stat * 1.9 : weaponPower(w) + stat * 1.15) * LV_RATE[lv]! * el * rate * (f.ail.might ? 1.35 : 1) * (f.ail.weak ? 0.72 : 1);
-    // 装備と天賦の上乗せは足し算でまとめる
+    // 装備とタレントの上乗せは足し算でまとめる
     const cloak = ELEMS.filter((e) => loc[`e:${e}`]); const lift = v('dmg') + plus.dmg + (spell ? v('spell') : 0) + (i > 0 && !broken ? v('link') : 0) + (b.round === 1 ? v('first') : 0) + v('rage') * (1 - f.hp / f.max) + cloak.reduce((s, e) => s + loc[`e:${e}`]!, 0); let drained = 0;
     let one = find(b, l.plan.target); if (art.aid) { if (one?.side !== 'ally' || one.out) one = f; } else if (!one || one.out || one.side !== 'foe') one = foes.sort((x, y) => x.lp - y.lp || x.hp - y.hp)[0]!;
     const targets = art.aid ? [one] : art.all ? side(b, 'foe') : [one]; out.push({ t: 'act', uid: f.uid, name: art.name, lv, style: art.aid ? 'self' : spell ? 'spell' : art.fx === 'arrow' ? 'shot' : 'melee', fx: art.fx, targets: targets.map((x) => x.uid) });
@@ -100,7 +100,7 @@ export function unleash(g: Game, b: Battle, links: Link[], broken = false): Batt
   if (plus.heal) for (const id of new Set(links.map((l) => l.plan.who))) { const f = find(b, id); const h = f.out ? 0 : Math.min(f.max - f.hp, Math.round((f.max * plus.heal) / 100)); if (h > 0) { f.hp += h; out.push({ t: 'heal', uid: id, hp: f.hp, n: h }); } }
   settle(g, b); return out;
 }
-/** 術を使うと、その場の五行が少し動く */
+/** 術を使うと、その場の属性が少し動く */
 function shift(b: Battle, k: (typeof ELEMS)[number]) { b.elems[k] = Math.min(9, b.elems[k] + 1); const next = ELEMS[(ELEMS.indexOf(k) + 2) % 5]!; b.elems[next] = Math.max(0, b.elems[next] - 1); }
 
 /** 敵の1手。このターンに行動する者だけをねらう。held は止められた連携の数 */

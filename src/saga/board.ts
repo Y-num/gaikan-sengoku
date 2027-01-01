@@ -1,4 +1,4 @@
-/** 冒険の盤をつくる。六角の札が、入口から奥へつながる */
+/** 冒険の盤をつくる。六角のマスが、入口から奥へつながる */
 import { mightBe } from './elites';
 import type { BlockType, BoonId, Cell, CellKind, Chest, ItemId, Loot, Tale, Token, Trap, Trip } from './types';
 import { PLACES } from './places';
@@ -12,14 +12,14 @@ const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]] as const;
 const key = (q: number, r: number) => `${q},${r}`;
 export const neighbors = (cells: Cell[], c: Cell) => DIRS.flatMap(([q, r]) => cells.filter((x) => x.q === c.q + q && x.r === c.r + r));
 export const near = (a: Cell, b: Cell) => DIRS.some(([q, r]) => a.q + q === b.q && a.r + r === b.r);
-/** 通れる札だけを通った歩数。ふさがった札は数えない */
+/** 通れるマスだけを通った歩数。ふさがったマスは数えない */
 export function steps(cells: Cell[], from: number, open = false): Map<number, number> {
   const d = new Map([[from, 0]]); const q = [from]; while (q.length) { const id = q.shift()!; for (const n of neighbors(cells, cells[id]!)) if (!d.has(n.id) && (open || !n.block || n.block.open)) { d.set(n.id, d.get(id)! + 1); q.push(n.id); } } return d;
 }
-/** 札の種類を、その冒険の手ごわさに合わせて選ぶ */
+/** マスの種類を、その冒険の手ごわさに合わせて選ぶ */
 function kindFor(pool: CellKind[], hard: number, more: Partial<Record<CellKind, number>>): CellKind | null { const o = pool.filter((k) => CELL[k].from <= hard + (more[k] ? 2 : 0)); let r = rnd() * o.reduce((s, k) => s + CELL[k].w * (1 + (more[k] ?? 0)), 0); for (const k of o) { r -= CELL[k].w * (1 + (more[k] ?? 0)); if (r <= 0) return k; } return o[0] ?? null; }
 const loot = (rank: number, quest: boolean, hard: number, luck = 0, fine = false): Loot => {
-  if (quest) return { t: 'quest' }; const r = fine ? 1 : rnd(); if (r < 0.33) return { t: 'gold', n: irand(30, 55) * (1 + Math.floor(rank / 2)) }; if (r < 0.4) return { t: 'book', k: pick(ALL_KINDS) }; if (r < 0.65) return { t: 'item', id: pick<ItemId>(['salve', 'salve', 'elixir', 'whet', 'smoke', 'log', 'log', 'rope', 'iron', 'iron', 'food', 'cloth']) };
+  if (quest) return { t: 'quest' }; const r = fine ? 1 : rnd(); if (r < 0.33) return { t: 'gold', n: irand(30, 55) * (1 + Math.floor(rank / 2)) }; if (r < 0.345 + rank * 0.003) return { t: 'item', id: 'orb' }; if (r < 0.4) return { t: 'book', k: pick(ALL_KINDS) }; if (r < 0.65) return { t: 'item', id: pick<ItemId>(['salve', 'salve', 'elixir', 'whet', 'smoke', 'log', 'log', 'rope', 'iron', 'iron', 'food', 'cloth']) };
   return { t: 'weapon', it: find(rank, hard + (fine ? 1 : 0), { luck, min: fine ? 2 : 0 }) };
 };
 const trapOf = (rank: number): Trap => ({ type: pick<Trap['type']>(['spike', 'gas', 'alarm', 'pit']), diff: Math.min(5, 1 + Math.floor(rank * 0.7) + irand(0, 1)), known: false, live: true });
@@ -36,7 +36,7 @@ export function makeTrip(tale: Tale, luck = 0): Trip {
   // 中州の宝。川を渡る技がある隊だけの取り分
   for (const c of cells) if (c.isle) { c.kind = 'chest'; c.chest = { diff: 1, locked: false, trap: null, read: false, open: false, loot: loot(worth + 1, false, hard, luck, true) }; }
   const rest = free(); rest.splice(0, 1).forEach((c) => { c.kind = 'spring'; }); rest.splice(0, tale.size > 7 ? 2 : 1).forEach((c) => { c.kind = 'cover'; });
-  // 残りの道を、恵みの札と危ない札に変える。手ごわいほど危ない札が増える
+  // 残りの道を、恵みのマスと危ないマスに変える。手ごわいほど危ないマスが増える
   const kind = Math.round(rest.length * (0.34 - hard * 0.012)); const harsh = Math.round(rest.length * Math.min(0.48, 0.05 + hard * 0.042)); const beasts = localBeasts(place.terrain);
   const count = new Map<CellKind, number>(); const cap = (k: CellKind) => (count.get(k) ?? 0) < (k === 'nest' || k === 'warp' || k === 'shop' ? 1 + (more[k] ? 1 : 0) : HARSH.includes(k) ? 4 : 2 + (more[k] ? 2 : 0)); const put2 = (c: Cell, k: CellKind | null) => { if (!k || !cap(k)) return; count.set(k, (count.get(k) ?? 0) + 1); c.kind = k; if (k === 'beast') { const o = beasts.filter((b) => b.diff <= 1 + hard * 0.6); c.beast = pick(o.length ? o : beasts).id; } };
   if (hard >= 1 && rest.length && beasts.length) put2(rest.shift()!, tale.floor === 1 || chance(0.55) ? 'beast' : kindFor(KIND, hard, more)); rest.splice(0, kind).forEach((c) => put2(c, kindFor(KIND, hard, more))); rest.splice(0, harsh).forEach((c) => put2(c, kindFor(HARSH, Math.max(hard, c.lv), more)));
@@ -81,11 +81,11 @@ function lay(tale: Tale): Cell[] {
 const blockDiff = (tale: Tale) => Math.min(5, 1 + Math.floor(tale.rank * 0.6) + irand(0, 1));
 function trace(cells: Cell[], to: number, d: Map<number, number>): Cell[] { const out = [cells[to]!]; let c = cells[to]!; while (d.get(c.id)! > 0) { c = neighbors(cells, c).find((n) => d.get(n.id) === d.get(c.id)! - 1)!; out.unshift(c); } return out; }
 
-/** 札に立つ。まわりの札がめくれる。めくれた枚数を返す。霧だまりでは自分の札だけ */
+/** マスに立つ。まわりのマスがめくれる。めくれた枚数を返す。霧だまりでは自分のマスだけ */
 export const hasBoon = (t: Trip, id: BoonId) => t.boons.find((b) => b.id === id && b.left > 0);
 export function arrive(t: Trip, id: number): number[] { const c = t.cells[id]!; t.at = id; c.been = true; const lit = !!hasBoon(t, 'torch'); if (hasBoon(t, 'guide')) for (const x of neighbors(t.cells, c)) if (x.trap?.live) x.trap.known = true; const round = c.kind === 'fog' && !lit ? [] : neighbors(t.cells, c); const open = [...new Set([c, ...round, ...(lit || hasBoon(t, 'guide') ? round.flatMap((x) => neighbors(t.cells, x)) : [])])].filter((x) => !x.seen); open.forEach((x) => { x.seen = true; }); return open.map((x) => x.id); }
-/** 伏せた札のうち、めくれた札のとなりにあるもの。「？」として見える */
+/** 伏せたマスのうち、めくれたマスのとなりにあるもの。「？」として見える */
 export const rumor = (t: Trip) => new Set(t.cells.filter((c) => !c.seen && neighbors(t.cells, c).some((n) => n.seen)).map((c) => c.id));
 export function revealNear(t: Trip, reach: number): number[] { const d = steps(t.cells, t.at, true); const o = t.cells.filter((c) => !c.seen && (d.get(c.id) ?? 99) <= reach); o.forEach((c) => { c.seen = true; }); return o.map((c) => c.id); }
-/** 札の中心。六角の一辺を1とした平面の位置 */
+/** マスの中心。六角の一辺を1とした平面の位置 */
 export const spot = (c: { q: number; r: number }) => ({ x: Math.sqrt(3) * (c.q + c.r / 2), z: 1.5 * c.r });

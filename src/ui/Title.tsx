@@ -16,7 +16,7 @@ export function Title({ onSettings, onHelp }: { onSettings: () => void; onHelp: 
   const h = saved ? heroOf(saved) : null; const t = saved ? h!.tales[saved.chapter] ?? null : null; const over = !!saved?.ended && !saved.after; const what = !saved ? '' : over ? h!.title : t ? `第${saved.chapter + 1}話「${t.title}」` : '旅のつづき';
   return (
     <div className="screen title"><div className="view" ref={box} />
-      <header className="logo"><h1>骸冠戦国</h1><p>灰狼戦記</p></header>
+      <header className="logo"><h1>灰狼の王冠</h1><p lang="en">CROWN OF THE GREY WOLF</p></header>
       <div className="title-menu">
         {flat && <p className="note bad">この端末では3Dの絵を表示できません。ブラウザの設定でWebGL（ハードウェアの描画）を有効にしてください。</p>}
         {saved && <button className={`btn ${over ? '' : 'main'}`} onClick={() => { sfx('confirm'); open(saved); }}><b>{over ? '結びから続ける' : 'つづきから'}</b><small>{PERSON[saved.hero]!.name}　{what}{saved.deep > 0 ? `　迷宮${saved.deep}層` : ''}</small></button>}
@@ -41,7 +41,7 @@ export function Pick() {
         <small className="level">{h.level}</small><h1>{h.title}</h1><p className="pick-name">{p.epithet} {p.name}　全5話</p><p>{h.intro}</p>
         <button className="btn main" onClick={() => { if (ui.saved && (!ui.saved.ended || ui.saved.after || ui.saved.deep > 0 || ui.saved.made.length > 0)) { sfx('tap'); setAsk(true); } else go(); }}><b>この物語をはじめる</b></button>
       </div>
-      {ask && <Sheet title="いまの記録があります" onClose={() => setAsk(false)}><p>{PERSON[ui.saved!.hero]!.name}の物語（第{Math.min(5, ui.saved!.chapter + 1)}話まで{ui.saved!.deep > 0 ? `、迷宮${ui.saved!.deep}層` : ''}{ui.saved!.made.length > 0 ? `、つくった仲間${ui.saved!.made.length}人` : ''}）は消えて、新しい物語が始まります。名声、実績、碑、形見、図鑑は残ります。</p><div className="row"><button className="btn" onClick={() => setAsk(false)}>やめておく</button><button className="btn danger" onClick={go}>消してはじめる</button></div></Sheet>}
+      {ask && <Sheet title="いまの記録があります" onClose={() => setAsk(false)}><p>{PERSON[ui.saved!.hero]!.name}の物語（第{Math.min(5, ui.saved!.chapter + 1)}話まで{ui.saved!.deep > 0 ? `、迷宮${ui.saved!.deep}層` : ''}{ui.saved!.made.length > 0 ? `、つくった仲間${ui.saved!.made.length}人` : ''}）は消えて、新しい物語が始まります。名声、実績、石碑、レリック、図鑑は残ります。</p><div className="row"><button className="btn" onClick={() => setAsk(false)}>やめておく</button><button className="btn danger" onClick={go}>消してはじめる</button></div></Sheet>}
     </div>
   );
 }

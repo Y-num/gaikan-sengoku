@@ -5,7 +5,9 @@ import { figOf } from '../saga/people';
 import { LV_COLOR } from '../saga/cells';
 import { FOES } from '../saga/foes';
 import type { Kind, Member, Panel } from '../saga/types';
-import { GROUP, KINDS, SLOT, STAT } from '../saga/kinds';
+import { GROUP, KINDS, STAT } from '../saga/kinds';
+import { CORE, SPOT, slotStat } from '../saga/rank';
+import { Glyph } from './glyph';
 import { bonusOf, sheetOf } from '../saga/grow';
 import { told, useUI } from '../play/store';
 
@@ -23,35 +25,36 @@ const PATHS: Record<string, string> = {
 };
 export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={PATHS[n]} /></svg>;
 
-/** 技能のしるし。札と同じ六角 */
-export const Mark = ({ k, size = 24 }: { k: Kind; size?: number }) => <svg className="mark" width={size} height={size} viewBox="-12 -12 24 24" aria-hidden><polygon points={hex(11.4)} fill={GROUP[KINDS[k].group].color} /><text y="4.400" textAnchor="middle" fontSize="12.500">{KINDS[k].mark}</text></svg>;
+/** スキルのしるし。マスと同じ六角 */
+export const Mark = ({ k, size = 24 }: { k: Kind; size?: number }) => <svg className="mark" width={size} height={size} viewBox="-12 -12 24 24" aria-hidden><polygon points={hex(11.4)} fill={GROUP[KINDS[k].group].color} /><Glyph n={k} s={0.78} w={1.9} /></svg>;
 export const Bar = ({ v, max, cls = '' }: { v: number; max: number; cls?: string }) => <span className={`bar ${cls}`}><i style={{ width: `${Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))}%` }} /></span>;
 export const Lp = ({ v, max }: { v: number; max: number }) => <span className={`lp ${v <= 2 ? 'low' : ''}`} aria-label={`LP${v}`}>{Array.from({ length: max }, (_, i) => <i key={i} className={i < v ? 'on' : ''} />)}</span>;
 
 /* ───── 六角の盤 ───── */
 function hex(r: number) { return Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i; return `${(Math.cos(a) * r).toFixed(2)},${(Math.sin(a) * r).toFixed(2)}`; }).join(' '); }
 const R = 33; const GAP = Math.sqrt(3) * R + 3;
-const at = (i: number): [number, number] => { if (!i) return [0, 0]; const a = (-90 + 60 * (i - 1)) * (Math.PI / 180); return [Math.cos(a) * GAP, Math.sin(a) * GAP]; };
-export const slotName = (i: number) => { const s = SLOT[i]!; return s === 'hp' ? '最大HP' : STAT[s].name; };
-export function HexBoard({ board, ghost, onPick, pick, size = 220 }: { board: (Panel | null)[]; ghost?: { slot: number; panel: Panel } | null; onPick?: (i: number) => void; pick?: number | null; size?: number }) {
-  const b = board.map((x, i) => (ghost?.slot === i ? ghost.panel : x)); const bonus = bonusOf(b); const lit = new Set([...bonus.lines, ...bonus.tris].flat()); const w = (GAP + R) * 2 + 6;
+const at = (i: number): [number, number] => { const [q, r] = SPOT[i]!; return [(q * Math.sqrt(3) * GAP) / 2, (r + q / 2) * GAP]; };
+export const slotName = (i: number) => { const s = slotStat(i); return s === 'hp' ? '最大HP' : STAT[s].name; };
+/** open は開けた外がわのスロット。onOpen があると、まだ開いていない所も押せる */
+export function HexBoard({ board, open = [], ghost, onPick, onOpen, pick, size = 220 }: { board: (Panel | null)[]; open?: number[]; ghost?: { slot: number; panel: Panel } | null; onPick?: (i: number) => void; onOpen?: (i: number) => void; pick?: number | null; size?: number }) {
+  const b = board.map((x, i) => (ghost?.slot === i ? ghost.panel : x)); const bonus = bonusOf(b); const lit = new Set([...bonus.lines, ...bonus.tris].flat()); const wide = open.length > 0 || !!onOpen; const w = (GAP * (wide ? 2 : 1) + R) * 2 + 6; const live = (i: number) => i < CORE || open.includes(i); const cells = SPOT.map((_, i) => i).filter((i) => i < CORE || wide);
   return (
-    <svg className="hexboard" width={size} height={size} viewBox={`${-w / 2} ${-w / 2} ${w} ${w}`} role="group" aria-label="成長の盤">
-      {b.map((p, i) => { const [x, y] = at(i); const g = p ? GROUP[KINDS[p.kind].group] : null; return (
-        <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} className={`${onPick ? 'can' : ''} ${pick === i ? 'pick' : ''} ${lit.has(i) ? 'lit' : ''}`} onClick={() => onPick?.(i)} role={onPick ? 'button' : undefined} tabIndex={onPick ? 0 : undefined} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(i); } }} aria-label={`${slotName(i)}の穴。${p ? `${KINDS[p.kind].name}${p.lv}` : '空き'}`}>
+    <svg className={`hexboard ${wide ? 'wide' : ''}`} width={size} height={size} viewBox={`${-w / 2} ${-w / 2} ${w} ${w}`} role="group" aria-label="スキルボード">
+      {cells.map((i) => { const [x, y] = at(i); const p = b[i] ?? null; const on = live(i); const g = p ? GROUP[KINDS[p.kind].group] : null; const act = on ? onPick : onOpen; const press = () => act?.(i); return (
+        <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} className={`${act ? 'can' : ''} ${pick === i ? 'pick' : ''} ${lit.has(i) ? 'lit' : ''} ${on ? '' : onOpen ? 'ready' : 'shut'}`} onClick={press} role={act ? 'button' : undefined} tabIndex={act ? 0 : undefined} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); } }} aria-label={`${slotName(i)}のスロット。${!on ? 'まだ開いていない' : p ? `${KINDS[p.kind].name}${p.lv}` : '空き'}`}>
           <polygon points={hex(R)} className="cell" style={g ? { fill: g.color } : undefined} />
-          {p ? <><text y="4" textAnchor="middle" className="km">{KINDS[p.kind].mark}</text><text y="20" textAnchor="middle" className="kl">{'●'.repeat(p.lv)}</text>{p.mod && <circle cx={R * 0.62} cy="0" r="3.4" className="seal" />}</> : <text y="5" textAnchor="middle" className="empty">空き</text>}
+          {!on ? <Glyph n={onOpen ? 'plus' : 'tough'} s={onOpen ? 1.3 : 0.9} w={onOpen ? 2 : 1.3} /> : p ? <><Glyph n={p.kind} s={1.15} w={1.8} /><text y="21" textAnchor="middle" className="kl">{'●'.repeat(p.lv)}</text>{p.mod && <circle cx={R * 0.68} cy="0" r="3.4" className="seal" />}</> : <text y="5" textAnchor="middle" className="empty">空き</text>}
           <text y="-17" textAnchor="middle" className="sn">{slotName(i)}</text>
         </g>); })}
       {bonus.lines.map((l) => { const [a, , c] = l; const [x1, y1] = at(a!); const [x2, y2] = at(c!); return <line key={l.join()} x1={x1} y1={y1} x2={x2} y2={y2} className="bonus" />; })}
     </svg>
   );
 }
-export const bonusText = (board: (Panel | null)[]) => { const b = bonusOf(board); return [b.lines.length ? `一列そろい×${b.lines.length}` : '', b.tris.length ? `三角そろい×${b.tris.length}` : ''].filter(Boolean).join('　'); };
+export const bonusText = (board: (Panel | null)[]) => { const b = bonusOf(board); return [b.lines.length ? `ライン×${b.lines.length}` : '', b.tris.length ? `トライアングル×${b.tris.length}` : ''].filter(Boolean).join('　'); };
 
-/** 札の難度 */
+/** マスの難度 */
 export const Level = ({ n }: { n: number }) => <span className="lv-pips" aria-label={`難度${n}`}>{Array.from({ length: n }, (_, i) => <i key={i} style={{ background: LV_COLOR[n] }} />)}</span>;
-/** 仲間の小さな札 */
+/** 仲間の小さなマス */
 export function Who({ m, on, away, onClick, tag }: { m: Member; on?: boolean; /** 隊を離れている */ away?: boolean; onClick?: () => void; tag?: ReactNode }) {
   const s = sheetOf(m); const low = m.hp < s.max * 0.3; const cls = `who ${on ? 'on' : ''} ${m.lp <= 0 ? 'dead' : ''} ${away ? 'away' : ''}`; const body = <><Face id={m.id} size={42} />{tag}<Bar v={m.hp} max={s.max} cls={low ? 'low' : ''} />{away ? <small>別行動</small> : <small><b>{Math.round(m.hp)}</b><em className={m.lp <= 2 ? 'low' : ''}>LP{m.lp}</em></small>}</>;
   return onClick ? <button className={cls} onClick={onClick}>{body}</button> : <span className={cls}>{body}</span>;

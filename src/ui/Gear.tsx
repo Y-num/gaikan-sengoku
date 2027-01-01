@@ -9,18 +9,19 @@ import { useUI } from '../play/store';
 import { sfx } from '../audio/sfx';
 import { PERSON } from '../saga/people';
 import { Face, Mark, Sheet } from './bits';
+import { Pic } from './glyph';
 
 const tint = (rar: number) => ({ '--r': RARITY[rar]!.color } as React.CSSProperties);
 export const Rar = ({ n }: { n: number }) => <i className="rar" style={tint(n)}>{RARITY[n]!.name}</i>;
-/** 防具と飾りのしるし。四角い札 */
-const WearMark = ({ w, size = 26 }: { w: Weapon; size?: number }) => <span className="wear-mark" style={{ width: size, height: size, fontSize: size * 0.54 }} aria-hidden>{WEAR[w.def]!.mark}</span>;
+/** 防具と飾りのしるし。四角いマス */
+const WearMark = ({ w, size = 26 }: { w: Weapon; size?: number }) => <span className="wear-mark" style={{ width: size, height: size }} aria-hidden><Pic n={WEAR[w.def]!.mark} size={size * 0.8} /></span>;
 export const GearMark = ({ w, size }: { w: Weapon; size?: number }) => (isWear(w) ? <WearMark w={w} size={size} /> : <Mark k={WEAPON[w.def]!.kind} size={size ?? 26} />);
 export const Mods = ({ list, bare }: { list: readonly Mod[]; bare?: boolean }) => list.length ? <span className={`mods ${bare ? 'bare' : ''}`}>{list.filter((m) => MOD[m.id]).map((m, i) => <i key={`${m.id}${i}`} className={m.n < 0 ? 'neg' : ''}>{modText(m)}</i>)}</span> : null;
 /** 品の一行目の数字 */
 export const gearLine = (w: Weapon) => (isWear(w) ? WEAR_SLOT[WEAR[w.def]!.slot] : `${KINDS[WEAPON[w.def]!.kind].name}　威力${weaponPower(w)}　残り${w.dur}/${w.top}`);
 export const GearText = ({ w, extra }: { w: Weapon; extra?: ReactNode }) => <span className="gear-text"><b style={{ color: w.rar ? RARITY[w.rar]!.color : undefined }}>{weaponName(w)}</b><small><Rar n={w.rar} />{w.hex && <i className="hex">呪い</i>}{gearLine(w)}{extra}</small><Mods list={modsOf(w)} /></span>;
 export const GearRow = ({ w, onClick, right, extra, on, disabled }: { w: Weapon; onClick?: () => void; right?: ReactNode; extra?: ReactNode; on?: boolean; disabled?: boolean }) => <button className={`row gear ${on ? 'on' : ''}`} style={tint(w.rar)} disabled={disabled} onClick={onClick}><GearMark w={w} /><GearText w={w} extra={extra} />{right !== undefined && <em>{right}</em>}</button>;
-export const GiftCard = ({ gift, who, onClick, on }: { gift: Gift; who: string | null; onClick?: () => void; on?: boolean }) => { const body = <><span className="gift-who">{who ? <Face id={who} size={46} /> : <span className="wear-mark all">隊</span>}<small>{who ? PERSON[who]!.name : '全員'}</small></span><span className="gift-text"><b>{gift.name}</b><Mods list={gift.mods} bare /></span><Rar n={gift.rar} /></>; return onClick ? <button className={`gift ${on ? 'on' : ''}`} style={tint(gift.rar)} onClick={onClick}>{body}</button> : <div className="gift" style={tint(gift.rar)}>{body}</div>; };
+export const GiftCard = ({ gift, who, onClick, on }: { gift: Gift; who: string | null; onClick?: () => void; on?: boolean }) => { const body = <><span className="gift-who">{who ? <Face id={who} size={46} /> : <span className="wear-mark all"><Pic n="party" size={34} /></span>}<small>{who ? PERSON[who]!.name : '全員'}</small></span><span className="gift-text"><b>{gift.name}</b><Mods list={gift.mods} bare /></span><Rar n={gift.rar} /></>; return onClick ? <button className={`gift ${on ? 'on' : ''}`} style={tint(gift.rar)} onClick={onClick}>{body}</button> : <div className="gift" style={tint(gift.rar)}>{body}</div>; };
 
 /** 手に入れた品のお披露目 */
 export function Found() {

@@ -1,4 +1,4 @@
-/** 装備のゆらぎ。同じ名の品でも、希少度・出来・長持ち・効果が毎回ちがう。効果は札の銘と天賦にも使う */
+/** 装備のゆらぎ。同じ名の品でも、希少度・出来・長持ち・効果が毎回ちがう。効果はパネルの付加効果とタレントにも使う */
 import type { Ail, Elem, Game, Kind, Member, Mod, Stat, Weapon } from './types';
 import { ALL_KINDS, CRAFTS, ELEM, ELEMS, KINDS, STAT, STATS, isArms } from './kinds';
 import { WEAPON, WEAPONS, type WeaponDef } from './goods';
@@ -8,7 +8,7 @@ export const RARITY = [{ name: '並', color: '#a9adb8' }, { name: '良品', colo
 export const RAR_MAX = RARITY.length - 1;
 
 /* ───── 効果 ───── */
-/** 付く所。w=武器 a=防具 c=飾り p=札の銘 */
+/** 付く所。w=武器 a=防具 c=飾り p=パネルの付加効果 */
 type On = 'w' | 'a' | 'c' | 'p';
 export interface ModDef {
   id: string; /** 名の頭につく言葉 */ pre: string; text: (n: number) => string;
@@ -22,30 +22,30 @@ export interface ModDef {
 const sign = (n: number) => (n > 0 ? `+${n}` : `−${-n}`);
 const pct = (s: string) => (n: number) => `${s}${sign(n)}%`;
 const d = (id: string, pre: string, text: ModDef['text'], lo: number, hi: number, up: number, on: string, w: number, from: number, worth: number, local = false): ModDef => ({ id, pre, text, lo, hi, up, on, w, from, worth, ...(local ? { local } : {}) });
-const STAT_PRE: Record<Stat, string> = { str: '剛力の', skl: '器用な', spd: '疾風の', mnd: '澄んだ', mag: '霊妙な', vit: '不動の' };
-const SKILL_PRE: Record<Kind, string> = { sword: '剣客の', spear: '槍兵の', heavy: '破城の', dagger: '刺客の', bow: '射手の', fist: '拳士の', lock: '盗賊の', trap: '罠師の', eye: '目利きの', climb: '山猫の', swim: '渡し守の', sneak: '忍びの', talk: '語り部の', lore: '道読みの', aid: '薬師の', build: '大工の', fire: '火守の', earth: '土守の', metal: '金守の', water: '水守の', wood: '木守の', tough: '頑丈な', swift: '早足の', focus: '瞑想の' };
-const ELEM_PRE: Record<Elem, string> = { fire: '燃える', earth: '重い', metal: '冴えた', water: '濡れた', wood: '芽吹く' };
-const SORT = { beast: ['獣狩りの', '獣'], man: ['人斬りの', '人'], dead: ['弔いの', '死者'], spirit: ['祓いの', '霊'] } as const;
+const STAT_PRE: Record<Stat, string> = { str: '剛力の', skl: '器用な', spd: '疾風の', mnd: '澄んだ', mag: '魔力の', vit: '不動の' };
+const SKILL_PRE: Record<Kind, string> = { sword: '剣士の', spear: '槍兵の', heavy: '破壊の', dagger: '暗殺者の', bow: '射手の', fist: '格闘家の', lock: '盗賊の', trap: '罠師の', eye: '鑑定の', climb: '山猫の', swim: '船頭の', sneak: '密偵の', talk: '詩人の', lore: '探索者の', aid: '治癒士の', build: '職人の', fire: '火炎の', earth: '大地の', metal: '雷鳴の', water: '清流の', wood: '旋風の', tough: '頑丈な', swift: '早足の', focus: '瞑想の' };
+const ELEM_PRE: Record<Elem, string> = { fire: '燃える', earth: '重い', metal: 'しびれる', water: '濡れた', wood: '風まとう' };
+const SORT = { beast: ['獣狩りの', '獣'], man: ['傭兵の', '人'], dead: ['聖なる', '死者'], spirit: ['退魔の', '霊'] } as const;
 export const MODS: ModDef[] = [
   ...STATS.map((s) => d(s, STAT_PRE[s], (n) => `${STAT[s].name}${sign(n)}`, 2, 4, 0.6, 'wacp', 5, 0, 1.7)),
   d('hp', '命の', (n) => `最大HP${sign(n)}`, 10, 20, 5, 'acp', 12, 0, 0.13),
   d('lpmax', '宿命の', (n) => `最大LP${sign(n)}`, 1, 1, 0, 'c', 3, 3, 9),
-  ...ALL_KINDS.map((k) => d(`k:${k}`, SKILL_PRE[k], (n) => `${KINDS[k].name}の技能${sign(n)}`, 1, 1, 0, isArms(k) ? 'cw' : CRAFTS.includes(k as never) ? 'acp' : 'cp', isArms(k) ? 1 : CRAFTS.includes(k as never) ? 3 : 1.6, 0, 4)),
+  ...ALL_KINDS.map((k) => d(`k:${k}`, SKILL_PRE[k], (n) => `${KINDS[k].name}のスキル${sign(n)}`, 1, 1, 0, isArms(k) ? 'cw' : CRAFTS.includes(k as never) ? 'acp' : 'cp', isArms(k) ? 1 : CRAFTS.includes(k as never) ? 3 : 1.6, 0, 4)),
   d('dmg', '鋭い', pct('与える傷'), 6, 13, 1.1, 'wcp', 12, 0, 0.55, true),
   ...ELEMS.map((e) => d(`e:${e}`, ELEM_PRE[e], (n) => `${ELEM[e].name}をまとう　傷${sign(n)}%`, 8, 17, 1.2, 'w', 4, 0, 0.55, true)),
   ...(Object.keys(SORT) as (keyof typeof SORT)[]).map((s) => d(`s:${s}`, SORT[s][0], (n) => `${SORT[s][1]}への傷${sign(n)}%`, 18, 34, 2.4, 'w', 3, 0, 0.17, true)),
   d('lp', '骨を断つ', pct('LPを削る力'), 6, 14, 0.9, 'w', 9, 0, 0.6, true), d('link', '絆の', pct('連携2手目からの傷'), 7, 15, 1.2, 'wcp', 9, 0, 0.42, true),
-  d('crit', '研ぎすました', pct('会心'), 5, 12, 0.9, 'wcp', 9, 0, 0.6, true), d('drain', '血吸いの', (n) => `与えた傷の${n}%を吸う`, 3, 7, 0.4, 'w', 6, 1, 1, true),
+  d('crit', '研ぎすました', pct('クリティカル'), 5, 12, 0.9, 'wcp', 9, 0, 0.6, true), d('drain', '血吸いの', (n) => `与えた傷の${n}%を吸う`, 3, 7, 0.4, 'w', 6, 1, 1, true),
   d('first', '先駆けの', pct('1ターン目の傷'), 16, 28, 2, 'wc', 6, 0, 0.17, true), d('end', 'とどめの', pct('HP4割以下の敵への傷'), 14, 28, 2, 'wc', 6, 0, 0.2, true),
   d('a:poison', '毒ぬりの', (n) => `${n}%で毒`, 10, 20, 1.4, 'w', 4, 0, 0.3, true), d('a:soft', '鎧割りの', (n) => `${n}%で守り低下`, 10, 20, 1.4, 'w', 4, 0, 0.36, true), d('a:stun', '痺れの', (n) => `${n}%で動きを止める`, 4, 9, 0.6, 'w', 3, 2, 0.8, true),
-  d('twin', '二の太刀の', (n) => `${n}%でもう一度当たる`, 7, 14, 1, 'w', 4, 2, 0.7, true), d('save', '長持ちの', (n) => `${n}%で回数が減らない`, 15, 35, 1.5, 'w', 5, 0, 0.09, true), d('spark', 'ひらめきの', pct('技のひらめき'), 3, 7, 0.4, 'wcp', 6, 0, 0.5, true),
+  d('twin', '連撃の', (n) => `${n}%でもう一度当たる`, 7, 14, 1, 'w', 4, 2, 0.7, true), d('save', '長持ちの', (n) => `${n}%で回数が減らない`, 15, 35, 1.5, 'w', 5, 0, 0.09, true), d('spark', 'ひらめきの', pct('技のひらめき'), 3, 7, 0.4, 'wcp', 6, 0, 0.5, true),
   d('ward', '堅い', (n) => (n > 0 ? `受ける傷−${n}%` : `受ける傷+${-n}%`), 3, 7, 0.6, 'acp', 12, 0, 1.1), d('dodge', '身かわしの', (n) => `${n}%で攻撃をかわす`, 3, 7, 0.4, 'ac', 6, 0, 1.1),
   d('thorn', '棘の', (n) => `受けた傷の${n}%を返す`, 15, 30, 2.4, 'a', 6, 0, 0.14), d('regen', '息吹の', (n) => `毎ターンHP${n}%回復`, 1, 3, 0.25, 'acp', 6, 0, 2.4), d('clear', '清めの', (n) => `${n}%で不調を防ぐ`, 18, 36, 2, 'ac', 5, 0, 0.09),
-  d('heal', '慈しみの', pct('手当てと癒しの術'), 14, 28, 2, 'cp', 5, 0, 0.12), d('spell', '呪文の', pct('術の傷'), 8, 16, 1.2, 'cp', 6, 0, 0.35),
-  d('gold', '福の', pct('戦いで得るお金'), 12, 28, 2, 'c', 5, 0, 0.1), d('luck', '星めぐりの', pct('良い品の出やすさ'), 8, 18, 1, 'c', 5, 0, 0.2), d('learn', '学びの', pct('旅の経験'), 12, 26, 1, 'c', 5, 0, 0.18),
+  d('heal', '慈しみの', pct('手当てと回復魔法'), 14, 28, 2, 'cp', 5, 0, 0.12), d('spell', '呪文の', pct('魔法の傷'), 8, 16, 1.2, 'cp', 6, 0, 0.35),
+  d('gold', '幸運の', pct('戦いで得るお金'), 12, 28, 2, 'c', 5, 0, 0.1), d('luck', '星めぐりの', pct('良い品の出やすさ'), 8, 18, 1, 'c', 5, 0, 0.2), d('learn', '学びの', pct('旅の経験'), 12, 26, 1, 'c', 5, 0, 0.18),
   d('aim', '見切りの', (n) => `冒険の判定の腕前${sign(n)}`, 1, 1, 0, 'c', 3, 3, 8), d('grit', '不屈の', () => '1度の戦いに1回、LP1で踏みとどまる', 1, 1, 0, 'ac', 2.5, 4, 12),
-  d('rage', '背水の', (n) => `HPが減るほど傷が増す（最大+${n}%）`, 20, 36, 2, 'wc', 4, 1, 0.2, true),
-  // 天賦だけに付く
+  d('rage', '逆境の', (n) => `HPが減るほど傷が増す（最大+${n}%）`, 20, 36, 2, 'wc', 4, 1, 0.2, true),
+  // タレントだけに付く
   d('hpp', '', pct('最大HP'), 0, 0, 0, '', 0, 0, 0.6),
 ];
 export const MOD: Record<string, ModDef> = Object.fromEntries(MODS.map((x) => [x.id, x]));
@@ -66,13 +66,13 @@ const rollMods = (on: On, n: number, hard: number, push = 0): Mod[] => { const o
 export interface WearDef { id: string; name: string; slot: 0 | 1; mark: string; rank: number; price: number; base: Mod[]; desc: string }
 const g = (id: string, name: string, slot: 0 | 1, mark: string, rank: number, price: number, base: string, desc: string): WearDef => ({ id, name, slot, mark, rank, price, desc, base: base.split(' ').map((x) => { const i = x.lastIndexOf('='); return { id: x.slice(0, i), n: Number(x.slice(i + 1)) }; }) });
 export const WEARS: WearDef[] = [
-  g('vest', '旅の胴着', 0, '衣', 1, 110, 'ward=4 hp=10', '着なれた、丈夫な布'), g('chain', '鎖かたびら', 0, '鎧', 2, 240, 'ward=8 spd=-1', '動くと、かすかに鳴る'), g('robe', '術師の長衣', 0, '衣', 2, 260, 'ward=3 mag=3', '裏に、小さな字がびっしり'),
-  g('wolfcoat', '灰狼の毛皮', 0, '衣', 3, 420, 'ward=6 spd=2', '寒い夜ほど、あたたかい'), g('nightgarb', '夜の忍び装束', 0, '衣', 3, 440, 'dodge=6 spd=2', '月の光を吸う'), g('plate', '関守の甲冑', 0, '鎧', 4, 760, 'ward=12 hp=20 spd=-2', '門と同じ鉄でできている'), g('saint', '聖火の衣', 0, '衣', 4, 780, 'ward=6 mnd=4 regen=2', '洗っても、煙のにおいがする'),
-  g('ribs', '肋骨の胴', 0, '鎧', 6, 1300, 'ward=13 thorn=18', '魔王の骨を編んだ鎧'), g('frost', '霜の羽織', 0, '衣', 6, 1280, 'ward=8 dodge=6', '触れた刃が、くもる'), g('abyss', '奈落の鎧', 0, '鎧', 8, 2300, 'ward=17 hp=60', '着ると、足音が消える'), g('starless', '星のない衣', 0, '衣', 8, 2250, 'ward=10 mag=9', '内側に、夜がある'),
-  g('woodwolf', '木彫りの狼', 1, '守', 1, 90, 'str=2', '子どもの手で彫ってある'), g('ferrytag', '渡し守の木札', 1, '守', 1, 120, 'k:swim=1', '水につけても沈まない'), g('toolbag', '大工の腰袋', 1, '具', 1, 120, 'k:build=1', '釘がいつも、1本だけ残る'), g('hook', '山猫の鉤', 1, '具', 1, 120, 'k:climb=1', '縄の先につける鉄の爪'), g('bell', '銀の鈴', 1, '守', 1, 110, 'spark=4', '何か思いつく前に、鳴る'),
-  g('bluestone', '青い目の石', 1, '守', 2, 240, 'k:eye=1 mnd=2', 'ときどき、まばたきをする'), g('braid', '赤い組紐', 1, '守', 2, 260, 'link=9', '全員が同じ物を持っている'), g('compass', '古い羅針', 1, '具', 2, 250, 'k:lore=1 learn=10', '北ではない何かを指す'),
-  g('hourglass', '砂時計', 1, '具', 3, 420, 'first=18', '最初の一粒だけが重い'), g('catclaw', '猫の爪', 1, '守', 3, 430, 'crit=7', '本物かどうか、猫は答えない'), g('witchring', '魔女の指輪', 1, '輪', 4, 720, 'spell=12 mag=2', '薬指には、はめないこと'), g('lifestone', '命の石', 1, '守', 4, 720, 'hp=42', '脈を打っている'),
-  g('dragonscale', '竜の鱗', 1, '守', 6, 1250, 'str=5 vit=5', '熱い。ずっと熱い'), g('bonedice', '骨のさいころ', 1, '具', 6, 1250, 'luck=14 crit=7', '7の目がある'), g('brokencrown', '冠のかけら', 1, '守', 8, 2200, 'dmg=15 str=4', 'かぶるには、小さすぎる'), g('nighteye', '夜の目', 1, '輪', 8, 2200, 'aim=1 dodge=6', '閉じていても、見えている'),
+  g('vest', '旅人の服', 0, 'coat', 1, 110, 'ward=4 hp=10', '着なれた、丈夫な布'), g('chain', 'チェインメイル', 0, 'mail', 2, 240, 'ward=8 spd=-1', '動くと、かすかに鳴る'), g('robe', '魔術師のローブ', 0, 'coat', 2, 260, 'ward=3 mag=3', '裏に、小さな字がびっしり'),
+  g('wolfcoat', '灰狼の毛皮コート', 0, 'coat', 3, 420, 'ward=6 spd=2', '寒い夜ほど、あたたかい'), g('nightgarb', 'ナイトスーツ', 0, 'coat', 3, 440, 'dodge=6 spd=2', '月の光を吸う'), g('plate', '門番のプレートメイル', 0, 'mail', 4, 760, 'ward=12 hp=20 spd=-2', '門と同じ鉄でできている'), g('saint', '聖火のローブ', 0, 'coat', 4, 780, 'ward=6 mnd=4 regen=2', '洗っても、煙のにおいがする'),
+  g('ribs', '肋骨のアーマー', 0, 'mail', 6, 1300, 'ward=13 thorn=18', '魔王の骨を編んだ鎧'), g('frost', '霜のマント', 0, 'coat', 6, 1280, 'ward=8 dodge=6', '触れた刃が、くもる'), g('abyss', 'アビスアーマー', 0, 'mail', 8, 2300, 'ward=17 hp=60', '着ると、足音が消える'), g('starless', 'ヴォイドローブ', 0, 'coat', 8, 2250, 'ward=10 mag=9', '内側に、夜がある'),
+  g('woodwolf', '木彫りの狼', 1, 'charm', 1, 90, 'str=2', '子どもの手で彫ってある'), g('ferrytag', '船頭のメダル', 1, 'charm', 1, 120, 'k:swim=1', '水につけても沈まない'), g('toolbag', '職人の工具袋', 1, 'tool', 1, 120, 'k:build=1', '釘がいつも、1本だけ残る'), g('hook', '山猫の鉤', 1, 'tool', 1, 120, 'k:climb=1', 'ロープの先につける鉄の爪'), g('bell', '銀のベル', 1, 'charm', 1, 110, 'spark=4', '何か思いつく前に、鳴る'),
+  g('bluestone', '青い目の石', 1, 'charm', 2, 240, 'k:eye=1 mnd=2', 'ときどき、まばたきをする'), g('braid', '赤いブレスレット', 1, 'charm', 2, 260, 'link=9', '全員が同じ物を持っている'), g('compass', '古い羅針', 1, 'tool', 2, 250, 'k:lore=1 learn=10', '北ではない何かを指す'),
+  g('hourglass', '砂時計', 1, 'tool', 3, 420, 'first=18', '最初の一粒だけが重い'), g('catclaw', '猫の爪', 1, 'charm', 3, 430, 'crit=7', '本物かどうか、猫は答えない'), g('witchring', '魔女の指輪', 1, 'ring', 4, 720, 'spell=12 mag=2', '薬指には、はめないこと'), g('lifestone', '命の石', 1, 'charm', 4, 720, 'hp=42', '脈を打っている'),
+  g('dragonscale', '竜の鱗', 1, 'charm', 6, 1250, 'str=5 vit=5', '熱い。ずっと熱い'), g('bonedice', '骨のさいころ', 1, 'tool', 6, 1250, 'luck=14 crit=7', '7の目がある'), g('brokencrown', '冠のかけら', 1, 'charm', 8, 2200, 'dmg=15 str=4', 'かぶるには、小さすぎる'), g('nighteye', '夜の目', 1, 'ring', 8, 2200, 'aim=1 dodge=6', '閉じていても、見えている'),
 ];
 export const WEAR: Record<string, WearDef> = Object.fromEntries(WEARS.map((x) => [x.id, x])); export const WEAR_SLOT = ['防具', '飾り'] as const;
 export const isWear = (w: Pick<Weapon, 'def'>) => Object.hasOwn(WEAR, w.def);
@@ -82,7 +82,7 @@ export const defOf = (w: Pick<Weapon, 'def'>): WeaponDef | WearDef => WEAPON[w.d
 export function rollRarity(hard: number, luck = 0, min = 0): number {
   const w = [Math.max(8, 46 - hard * 3.6), 32, 14 + hard * 1.3, 4 + hard * 0.95, 0.8 + hard * 0.42].map((x, i) => (i >= 2 ? x * (1 + luck / 40) : x)); let r = rnd() * w.reduce((s, x) => s + x, 0); let i = w.findIndex((x) => (r -= x) <= 0); if (i < 0) i = 0; return clamp(i, min, RAR_MAX);
 }
-const NICK = [['夜', '灰', '月', '骨', '朱', '霜', '鴉', '影', '百', '虚'], ['泣き', '喰い', '渡り', '砕き', '鳴り', '縫い', '眠り', '嗤い', '裂き', '灯し']] as const;
+const NICK = [['夜', '灰', '月', '骨', '紅', '霜', '鴉', '影', '竜', '星'], ['を裂くもの', 'を喰らうもの', 'の涙', 'の牙', 'の誓い', 'の叫び', 'の眠り', 'の翼', 'の心臓', 'の灯']] as const;
 /** 品をひとつ、出来も効果もさいころで決める */
 export function craft(def: string, hard: number, o: { luck?: number; min?: number; rar?: number } = {}): Weapon {
   const base = WEAPON[def]; const rar = o.rar ?? rollRarity(hard, o.luck ?? 0, o.min ?? 0); const on: On = base ? 'w' : WEAR[def]!.slot ? 'c' : 'a'; const hex = rar >= 1 && rar < 4 && chance(0.1); const mods = rollMods(on, rar + (hex ? 1 : 0), hard, hex ? 0.3 : 0);
@@ -106,7 +106,7 @@ export const weaponName = (w: Weapon) => { const m = w.mods.find((x) => x.n > 0)
 export const localMods = (w: Weapon | undefined) => (w && !isWear(w) ? w.mods.filter((m) => MOD[m.id]!.local) : []);
 export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35, 1.9, 2.7, 4][w.rar]! * (w.hex ? 0.75 : 1));
 /** 出来の言葉 */
-export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '会心の出来' : w.q >= 1.03 ? '良い出来' : w.q >= 0.95 ? 'ふつうの出来' : '粗い出来');
+export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '最高の出来' : w.q >= 1.03 ? '良い出来' : w.q >= 0.95 ? 'ふつうの出来' : '粗い出来');
 
 /** 身につけている物の効果を、本人の控えに写す */
 export function refit(x: Pick<Game, 'weapons' | 'wears'> & { perks?: Mod[] }, m: Member) {

@@ -12,9 +12,9 @@ export const crewNow = (g: Game) => { const t = g.trip!; return g.party.filter((
 export function part(g: Game, team: string[]): Note { const t = g.trip!; const why = partLock(g, team); if (why) return { text: why, tone: 'bad' }; t.band = { who: g.party.filter((id) => team.includes(id)), at: t.at, owe: 0 }; t.owe = 0; return { text: `${names(t.band.who)}が、別の隊になった。\n両方の隊が1回ずつ動いて、1ターンすぎる`, tone: 'good' }; }
 /** 動かす隊を入れかえる */
 export function swap(g: Game) { const t = g.trip!; const b = t.band; if (!b) return; const who = crewNow(g); const at = t.at; const owe = t.owe ?? 0; t.at = b.at; t.owe = b.owe; t.band = { who, at, owe }; }
-/** 同じ札で出会えば、また1つの隊になる */
+/** 同じマスで出会えば、また1つの隊になる */
 export function joinUp(t: Trip): string[] | null { const b = t.band; if (!b || b.at !== t.at) return null; delete t.band; delete t.owe; return b.who; }
-/** となりの札にいる隊は、戦いに駆けつけて挟みうちにする */
+/** となりのマスにいる隊は、戦いに駆けつけて挟みうちにする */
 export function rally(t: Trip) { const b = t.band; if (!b || !(b.at === t.at || near(t.cells[t.at]!, t.cells[b.at]!))) return; t.rally = b.who; delete t.band; delete t.owe; t.edge = 'ally'; }
 /** 行動にかかったぶんを隊ごとに数え、両方がすませたぶんだけターンを進める */
 export function lapse(g: Game, n: number): Tick & { turned: boolean } {

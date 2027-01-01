@@ -6,7 +6,7 @@ export const HAPPENINGS: Happening[] = [
   { title: '行き倒れの商人', lines: [[null, '荷車のかげに、商人が倒れている。息はある。']], choices: [
     { label: '手当てする', kind: 'aid', diff: 2, ok: '目を開けた商人は、売り物の薬をわけてくれた。', ng: '手当ては効かず、商人は自分で薬を飲んで起き上がった。', good: { item: 'salve', hp: 20 }, bad: { turn: 1 } },
     { label: '荷を調べる', kind: 'eye', diff: 2, ok: '荷車の底に、忘れられた銀貨の袋。礼の前払いということにした。', ng: '「泥棒！」と、意外に元気な声がした。', good: { gold: 60 }, bad: { foe: 'anger' } }] },
-  { title: '古い祠', lines: [[null, '苔むした祠に、小さな灯がともっている。誰が灯したのだろう。']], choices: [
+  { title: '古い聖堂', lines: [[null, '苔むした聖堂に、小さな灯がともっている。誰が灯したのだろう。']], choices: [
     { label: '祈る', kind: 'focus', diff: 2, ok: '灯がひとまわり大きくなり、体があたたまった。', ng: '灯が消えた。背中が寒い。', good: { hp: 45 }, bad: { hp: -12 } },
     { label: '裏をのぞく', kind: 'lore', diff: 2, ok: '裏の石に、このあたりの道が刻まれていた。', ng: '蜂の巣だった。', good: { reveal: 4 }, bad: { hp: -16 } }] },
   { title: '壊れた橋', lines: [[null, '谷にかかる橋が、真ん中で落ちている。綱だけが残っていた。']], choices: [
@@ -18,9 +18,9 @@ export const HAPPENINGS: Happening[] = [
   { title: '眠る大熊', lines: [[null, '道いっぱいに、大きな熊が寝ている。腹の下に、何か光るものがある。']], choices: [
     { label: 'そっと引きぬく', kind: 'sneak', diff: 3, ok: 'まだ使える傷薬の包みだった。熊は鼻を鳴らしただけだった。', ng: '目が合った。', good: { item: 'salve', gold: 40 }, bad: { hp: -28 } },
     { label: '子守歌を歌う', kind: 'talk', diff: 2, ok: '熊は寝返りを打ち、道があいた。こちらまで気持ちが落ちついた。', ng: '熊は起きて、歌の下手さに首をふった。', good: { hp: 30 }, bad: { turn: 1 } }] },
-  { title: '封じられた井戸', lines: [[null, '井戸の蓋に、色あせた札が何枚も貼られている。中から水音がする。']], choices: [
-    { label: '札を読む', kind: 'lore', diff: 3, ok: '「飲め」と書いてあった。冷たくて、うまい水だった。', ng: '「飲むな」と書いてあった。読み終えたのは、飲んだあとだった。', good: { hp: 60 }, bad: { hp: -20 } },
-    { label: '縄で下りる', kind: 'climb', diff: 3, ok: '底に、投げこまれた銭が積もっていた。', ng: '縄がすべり、手のひらの皮がむけた。', good: { gold: 80 }, bad: { hp: -22 } }] },
+  { title: '封じられた井戸', lines: [[null, '井戸の蓋に、色あせた護符が何枚も貼られている。中から水音がする。']], choices: [
+    { label: '護符を読む', kind: 'lore', diff: 3, ok: '「飲め」と書いてあった。冷たくて、うまい水だった。', ng: '「飲むな」と書いてあった。読み終えたのは、飲んだあとだった。', good: { hp: 60 }, bad: { hp: -20 } },
+    { label: 'ロープで下りる', kind: 'climb', diff: 3, ok: '底に、投げこまれた銭が積もっていた。', ng: 'ロープがすべり、手のひらの皮がむけた。', good: { gold: 80 }, bad: { hp: -22 } }] },
   { title: '橋の上の馬', lines: [[null, '細い橋のまん中で、白い馬が動かなくなっている。下を見てしまったらしい。']], choices: [
     { label: 'そっと背に乗って渡る', kind: 'swift', diff: 3, ok: '馬は目をつぶり、こちらの声だけをたよりに渡りきった。そのまま乗せてくれるらしい。', ng: '馬がいななき、橋がゆれた。', good: { boon: { id: 'ride', name: '白い馬', left: 12, fig: 'mon:horse' } }, bad: { hp: -18 } },
     { label: '好物で気を引く', kind: 'talk', diff: 2, ok: '一歩ずつ、鼻先のにんじんを追って渡った。', ng: '見向きもしない。橋の上は寒い。', good: { hp: 24, gold: 30 }, bad: { turn: 1 } }] },
@@ -39,7 +39,7 @@ export const HAPPENINGS: Happening[] = [
   { title: '落ちてきた鐘', lines: [[null, '道のまん中に、大きな鐘がさかさに落ちている。中から、こつこつと音がする。']], choices: [
     { label: '鐘を起こす', kind: 'heavy', diff: 3, ok: '中から行商人がはい出して、泣きながら荷をひらいた。', ng: '鐘がずれて、足の上に落ちた。', good: { item: 'elixir' }, bad: { hp: -24 } },
     { label: '外からたたいて返事する', kind: 'talk', diff: 2, ok: 'こつ、こつこつ。どうやら近道を教えてくれている。', ng: '音で、よけいなものまで起こした。', good: { time: 3, reveal: 3 }, bad: { foe: 'anger' } }] },
-  { title: '折れた刀の墓', lines: [[null, '地面に、折れた刀が百本ほど立っている。1本だけ、まだ新しい。']], choices: [
+  { title: '折れた剣の墓', lines: [[null, '地面に、折れた剣が百本ほど立っている。1本だけ、まだ新しい。']], choices: [
     { label: '手を合わせる', kind: 'focus', diff: 2, ok: '刃がいっせいに鳴った。持っている武器の曇りが、とれている。', ng: '風が冷たい。長居はよくなさそうだ。', good: { mend: 12 }, bad: { hp: -10 } },
     { label: '新しい1本を抜く', kind: 'sword', diff: 4, ok: '抜けた。持ち主は、もういないらしい。', ng: '抜けた。持ち主が、うしろにいた。', good: { weapon: 'riverblade' }, bad: { foe: 'anger' } }] },
 ];
@@ -51,13 +51,13 @@ export const SEQUELS: Record<string, Happening> = {
     { label: '背中に飛び乗る', kind: 'swim', diff: 4, ok: '乗れた。大魚は背びれを立て、岸から岸へ運んでくれた。', ng: '一瞬だけ乗れた。一瞬だけ。', good: { leap: 3, time: 2 }, bad: { hp: -20 } }] },
   coffin: { title: '埋もれた棺', lines: [[null, '土の下から出てきたのは、小さな棺だった。ふたに「開けるな」とあり、その下に「たのむから」とある。']], choices: [
     { label: '開ける', kind: 'lock', diff: 3, ok: '中は、へそくりだった。', ng: '中の人と、目が合った。', good: { gold: 110 }, bad: { spawn: true } },
-    { label: '埋めなおして手を合わせる', kind: 'focus', diff: 1, ok: '土の下から「どうも」と聞こえた。肩が軽くなった。', ng: '念仏の文句を忘れた。', good: { lp: 1, boon: { id: 'guard', name: '棺の礼', left: 1 } }, bad: { turn: 1 } }] },
+    { label: '埋めなおして手を合わせる', kind: 'focus', diff: 1, ok: '土の下から「どうも」と聞こえた。肩が軽くなった。', ng: '祈りの文句を忘れた。', good: { lp: 1, boon: { id: 'guard', name: '棺の礼', left: 1 } }, bad: { turn: 1 } }] },
   troupe: { title: '歌につられて', lines: [[null, '歌声を聞きつけて、旅芸人の一座が顔を出した。「いい声だ。合わせてもいいかい」']], choices: [
     { label: '一緒に歌う', kind: 'talk', diff: 2, ok: 'ひと晩ぶんの歌を、短い時間で歌いきった。皆の顔が明るい。', ng: '音程がけんかした。', good: { hp: 40, boon: { id: 'luck', name: '一座の手拍子', left: 6 } }, bad: { turn: 1 } },
     { label: '旅のうわさを聞く', kind: 'lore', diff: 2, ok: '一座は、通ってきた道をすべて教えてくれた。', ng: 'うわさは、どれも別の国の話だった。', good: { reveal: 4, spy: true }, bad: { turn: 1 } }] },
   guest: { title: '匂いにつられた客', lines: [[null, '鍋の匂いをかぎつけて、暗がりから誰かが近づいてくる。腹の音だけが、先にとどいた。']], choices: [
     { label: '一杯よそう', kind: 'aid', diff: 1, ok: '客は三杯食べ、礼に道案内を買って出た。', ng: '客は食べるだけ食べて、消えた。', good: { boon: { id: 'guide', name: '食べた客', left: 14 } }, bad: { turn: 1 } },
-    { label: '誰なのか、正体をあばく', kind: 'eye', diff: 3, ok: '化けた古狸だった。あわてて葉っぱを落としていった。半分は本物の銀貨だ。', ng: 'お玉でたたかれた。', good: { gold: 70 }, bad: { hp: -10 } }] },
+    { label: '誰なのか、正体をあばく', kind: 'eye', diff: 3, ok: '化けた古狐だった。あわてて葉っぱを落としていった。半分は本物の銀貨だ。', ng: 'お玉でたたかれた。', good: { gold: 70 }, bad: { hp: -10 } }] },
   dream: { title: '夢枕', lines: [[null, 'うとうとした耳もとで、声がする。「あと三つ数えたら起こしてやる。それまでに、ひとつだけ願え」']], choices: [
     { label: '無事を願う', kind: 'focus', diff: 2, ok: '目がさめると、手の中に小さなお守りがあった。', ng: '三つ数えるのが早かった。', good: { boon: { id: 'guard', name: '夢のお守り', left: 2 } }, bad: { turn: 1 } },
     { label: '強さを願う', kind: 'tough', diff: 3, ok: '夢の中で百回負けた。百一回目に勝った。', ng: '百回負けたところで、目がさめた。', good: { grow: 6 }, bad: { hp: -18 } }] },
@@ -70,8 +70,8 @@ export const SEQUELS: Record<string, Happening> = {
   thanks: { title: 'お礼がしたい', lines: [[null, '助けた相手が、息を切らせて追いかけてきた。「せめて、これだけでも」']], choices: [
     { label: 'ありがたく受け取る', kind: 'eye', diff: 1, ok: '包みの中は、家宝だという薬だった。', ng: '包みの中は、手紙だった。字が読めない。', good: { item: 'elixir' }, bad: { hp: 10 } },
     { label: 'かわりに力を貸してもらう', kind: 'talk', diff: 2, ok: '「この先は庭みたいなものです」と、先に立って歩きだした。', ng: '相手は急に用事を思い出した。', good: { boon: { id: 'guide', name: '助けた人', left: 16 } }, bad: { turn: 1 } }] },
-  cheat: { title: 'いかさま', lines: [[null, '勝ちすぎた。胴元が、うすく笑って席を立つ。戸口に、大きな影が2つ。']], choices: [
-    { label: 'もう一勝負と持ちかける', kind: 'talk', diff: 4, ok: '最後の一勝負も勝った。胴元はもう笑っていない。', ng: '負けた。きれいに負けた。', good: { gold: 130 }, bad: { gold: -60 } },
+  cheat: { title: 'いかさま', lines: [[null, '勝ちすぎた。元締めが、うすく笑って席を立つ。戸口に、大きな影が2つ。']], choices: [
+    { label: 'もう一勝負と持ちかける', kind: 'talk', diff: 4, ok: '最後の一勝負も勝った。元締めはもう笑っていない。', ng: '負けた。きれいに負けた。', good: { gold: 130 }, bad: { gold: -60 } },
     { label: '灯を消して逃げる', kind: 'swift', diff: 3, ok: '暗がりの中、賽の音だけが追いかけてきた。', ng: '戸口の影は、暗がりに慣れていた。', good: { gold: 60, time: 2 }, bad: { hp: -22 } }] },
   hidden: { title: '隠し扉', lines: [[null, '壁の一か所だけ、音が軽い。すき間から、ほこりっぽい風がもれてくる。']], choices: [
     { label: '仕掛けを探して開ける', kind: 'trap', diff: 3, ok: '小さな部屋に、宝箱がひとつ残っていた。', ng: '開いたのは、床のほうだった。', good: { cell: 'chest' }, bad: { hp: -20 } },

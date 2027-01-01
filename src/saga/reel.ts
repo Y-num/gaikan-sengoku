@@ -5,7 +5,7 @@ import { clamp, hashStr, mulberry32 } from './rng';
 export const EYES = 12;
 /** 冒険の目の並び。腕前が上がるほど成功が増え、難しいほど大失敗が増える */
 export function fieldEyes(skill: number, stat: number, diff: number, seed: string, raw = false): Eye[] {
-  // 心得のない者の見よう見まね。成功の目は1つだけ
+  // スキルのない者の見よう見まね。成功の目は1つだけ
   if (raw) return spread([2, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1], seed);
   const edge = skill * 1.4 + (stat - 10) / 4 - diff;
   const ok = clamp(Math.round(6 + edge), 2, 10);

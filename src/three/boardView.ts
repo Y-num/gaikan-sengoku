@@ -1,4 +1,4 @@
-/** 冒険の盤。伏せた札をめくりながら、コマが1つずつ進む */
+/** 冒険の盤。伏せたマスをめくりながら、コマが1つずつ進む */
 import * as THREE from 'three';
 import { Builder, toGroup } from './kit';
 import { figure } from './figures';
@@ -59,7 +59,7 @@ export class BoardView implements View {
     man.scale.setScalar(MAN); man.position.y = 0.09 * MAN; p.man = man; p.root.add(man); this.puffs.emit(p.root.position.x, p.root.position.y + 0.4, p.root.position.z, ['#e8dcc4', '#c9a45c'], 16, { spread: 0.5, speed: 0.8, up: 0.9, g: 1.2, r: 0.07, life: 0.6 });
   }
   private addToken(k: Token) { const f = FOES[k.foes[0]!]!; const man = figure(f.fig, '#5a5470', { plinth: k.boss ? '#c8402f' : '#7d879c' }); man.scale.setScalar(MAN * Math.min(1.25, f.size)); man.position.y = 0.08; const root = new THREE.Group(); root.add(man); const el = document.createElement('div'); el.className = `token ${k.boss ? 'boss' : k.elite ? 'elite' : ''}`; el.textContent = k.boss ? '主' : k.elite ? '猛' : `${k.foes.length}`; this.ui.append(el); const p: Piece = { root, man, path: null, at: this.stand(k.at, true), face: 0, el }; root.position.copy(p.at); this.scene.add(root); this.tokens.set(k.id, p); }
-  /** 札の上で立つ所。敵と同じ札なら手前と奥に分かれる */
+  /** マスの上で立つ所。敵と同じマスなら手前と奥に分かれる */
   private stand(id: number, foe: boolean, mate = false) { const c = this.trip!.cells[id]!; const p = spot(c); const band = this.trip!.band; if (!foe && band && band.at === this.trip!.at) return new THREE.Vector3(p.x + (mate ? 0.38 : -0.32), yOf(c), p.z + (mate ? 0.02 : 0.26)); const both = !foe ? (this.trip!.meet !== null && !mate) || (!!c.beast && !c.done) || !!workAt(this.trip!, id) : this.trip!.at === id || band?.at === id; return new THREE.Vector3(p.x + (both ? (foe ? 0.4 : -0.4) : 0), yOf(c), p.z + (both ? (foe ? 0.02 : 0.26) : 0.16)); }
   private settle() { if (this.hero && !this.hero.path) this.hero.at = this.stand(this.trip!.at, false); if (this.mate && !this.mate.path && this.trip!.band) this.mate.at = this.stand(this.trip!.band.at, false, true); for (const k of this.trip!.tokens) { const p = this.tokens.get(k.id); if (p && !p.path) p.at = this.stand(k.at, true); } }
   /** 石や矢が、弧をえがいて飛ぶ */

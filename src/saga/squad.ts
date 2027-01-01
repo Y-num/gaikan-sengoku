@@ -4,7 +4,7 @@ import { KINDS } from './kinds';
 import { ITEMS } from './goods';
 import { revealNear, steps } from './board';
 import { isOk } from './reel';
-import { nameOf } from './people';
+import { PERSON, nameOf } from './people';
 import { gain } from './gifts';
 import { practise } from './learn';
 import { addBoon, alive, call, check, drop, hardness, here, hurt, mark, meetDiff, meeting, take, tokenAt, type Check, type Note } from './trip';
@@ -12,8 +12,8 @@ import { clamp, pick } from './rng';
 
 export interface Job { id: JobId; name: string; /** 敵の前でだけ選べる */ meet?: boolean; kinds: Kind[]; turns: number; hard: number; desc: string; title: string; re: RegExp }
 export const JOBS: Record<JobId, Job> = {
-  scout: { id: 'scout', name: '先をさぐる', kinds: ['lore', 'sneak', 'climb', 'swift'], turns: 3, hard: 0, desc: 'もどると、広い範囲の札と罠と敵がわかる', title: '先のようすをさぐる', re: /偵察|斥候|先(を|に|の)|見て(き|こ|く)|さぐ|探|調べ|様子|ようす/ },
-  gather: { id: 'gather', name: '素材を集める', kinds: ['lore', 'build', 'aid', 'tough'], turns: 4, hard: 0, desc: '木材、縄、鉄、食材、布、傷薬のどれかを持ち帰る', title: '手分けして素材を集める', re: /素材|材料|木材|食料|食材|薪|拾|採|集め|鉄|布/ },
+  scout: { id: 'scout', name: '先をさぐる', kinds: ['lore', 'sneak', 'climb', 'swift'], turns: 3, hard: 0, desc: 'もどると、広い範囲のマスと罠と敵がわかる', title: '先のようすをさぐる', re: /偵察|斥候|先(を|に|の)|見て(き|こ|く)|さぐ|探|調べ|様子|ようす/ },
+  gather: { id: 'gather', name: '素材を集める', kinds: ['lore', 'build', 'aid', 'tough'], turns: 4, hard: 0, desc: '木材、ロープ、鉄、食材、布、傷薬のどれかを持ち帰る', title: '手分けして素材を集める', re: /素材|材料|木材|食料|食材|薪|拾|採|集め|鉄|布/ },
   fetch: { id: 'fetch', name: '宝箱を取りに行く', kinds: ['lock', 'trap', 'swift', 'sneak'], turns: 0, hard: 0, desc: '見えている宝箱のうち、いちばん近いものの中身を持ち帰る', title: '宝箱の中身を取ってくる', re: /宝|箱/ },
   lure: { id: 'lure', name: '敵を引きつける', kinds: ['swift', 'talk', 'sneak'], turns: 4, hard: 0, desc: 'もどるまで、敵のコマが残りの者を追わなくなる', title: '敵を引きつけて走る', re: /おとり|囮|引きつけ|ひきつけ|気を引|陽動|かく乱|撹乱/ },
   lay: { id: 'lay', name: '罠をしかけておく', kinds: ['trap', 'build', 'sneak'], turns: 3, hard: 0, desc: '次に出会う敵が2組まで、弱った状態になる', title: '先回りして罠をしかける', re: /罠|わな|待ち伏せ|待ちぶせ|仕掛|しかけ/ },
@@ -30,7 +30,7 @@ export function jobLock(g: Game, id: JobId, team?: string[]): string | null {
   const t = g.trip!; const n = alive(g).length; if (n < 2) return '分けるには、2人以上いる'; if (t.band && id !== 'pincer') return '隊が2つに分かれている間は出せない'; if (t.away && id !== 'pincer') return `別働隊がもどるまで、あと${t.away.left}ターン`; if (id === 'fetch' && !chestFor(t)) return '取りに行ける宝箱が見えていない'; if (team) { if (!team.length) return '行く者を選ぶ'; if (team.length >= n) return '残る者がいない'; } return null;
 }
 export const jobTurns = (g: Game, id: JobId) => (id === 'fetch' ? (chestFor(g.trip!)?.d ?? 0) + 2 : JOBS[id].turns);
-/** いちばん向いている者と技能で挑む。人数が多いほど、やさしくなる */
+/** いちばん向いている者とスキルで挑む。人数が多いほど、やさしくなる */
 export function jobCheck(g: Game, id: JobId, team: string[]): Check {
   const t = g.trip!; const k = meeting(t); const j = JOBS[id]; const box = id === 'fetch' ? chestFor(t)?.c.chest : null; const base = k ? meetDiff(g, k) + (k.boss ? 1 : 0) : box ? box.diff : 1 + Math.floor(hardness(t) / 2.6); const diff = clamp(base + j.hard - Math.floor((team.length - 1) * (k ? 0.5 : 1)), 1, 6); const kinds = box?.locked ? (['lock', 'heavy'] as Kind[]) : j.kinds;
   return team.flatMap((who) => kinds.map((x) => check(g, x, diff, j.title, who))).sort((a, b) => b.rate - a.rate)[0]!;
@@ -61,7 +61,7 @@ export function comeBack(g: Game): Back {
   if (a.grade === 'bomb') { const n = call(t, 6); return say(`${who}が傷だらけでもどってきた。`, [...team.map((id) => hurt(g.members[id]!, 8 + here(t).lv * 5)), ...(n ? ['敵がついてきた'] : [])], true); }
   if (a.grade === 'miss') return say(`${who}が、手ぶらでもどってきた。`, [], true);
   gain(g, 3);
-  if (a.job === 'scout') { const r = great ? 6 : 4; const n = revealNear(t, r).length; const d = steps(t.cells, t.at, true); let traps = 0; let foes = 0; for (const c of t.cells) if (c.trap?.live && !c.trap.known && (d.get(c.id) ?? 99) <= r) { c.trap.known = true; traps++; } for (const k of t.tokens) if (!t.cells[k.at]!.seen) { t.cells[k.at]!.seen = true; foes++; } return say(`${who}が地図を手にもどってきた。`, [n ? `札が${n}枚めくれた` : 'このあたりの道は、もうわかっている', ...(traps ? [`罠を${traps}つ見つけた`] : []), ...(foes ? [`敵の居場所が${foes}つわかった`] : [])]); }
+  if (a.job === 'scout') { const r = great ? 6 : 4; const n = revealNear(t, r).length; const d = steps(t.cells, t.at, true); let traps = 0; let foes = 0; for (const c of t.cells) if (c.trap?.live && !c.trap.known && (d.get(c.id) ?? 99) <= r) { c.trap.known = true; traps++; } for (const k of t.tokens) if (!t.cells[k.at]!.seen) { t.cells[k.at]!.seen = true; foes++; } return say(`${who}が地図を手にもどってきた。`, [n ? `マスが${n}枚めくれた` : 'このあたりの道は、もうわかっている', ...(traps ? [`罠を${traps}つ見つけた`] : []), ...(foes ? [`敵の居場所が${foes}つわかった`] : [])]); }
   if (a.job === 'gather') { const got = new Map<Mat | 'salve', number>(); for (let i = 0; i < Math.min(5, 1 + team.length + (great ? 2 : 0)); i++) { const id = pick(FIND); got.set(id, (got.get(id) ?? 0) + 1); } for (const [id, n] of got) g.bag[id] += n; return say(`${who}が、両手いっぱいにもどってきた。`, [...got].map(([id, n]) => `${ITEMS[id].name}+${n}`)); }
   if (a.job === 'fetch') { const c = t.cells[a.to ?? -1]; if (!c?.chest || c.chest.open) return say(`${who}がもどってきた。箱は、もう空だった。`); c.chest.open = true; c.chest.trap = null; return say(`${who}が宝箱の中身を持ち帰った。`, [take(g, t, c)]); }
   if (a.job === 'lay') { addBoon(t, { id: 'snare', name: '先回りの罠', left: great ? 3 : 2 }); return say(`${who}が、泥だらけで笑いながらもどってきた。`, ['次に出会う敵が罠にかかる']); }
@@ -72,7 +72,7 @@ export const luring = (t: Trip) => t.away?.job === 'lure' && isOk(t.away.grade);
 
 /** 書いた言葉から、だれに何をさせるかを読む */
 export function orderOf(g: Game, text: string, parted: boolean): { job: JobId | null; team: string[] } | null {
-  const can = eligible(g); const named = can.filter((id) => text.includes(nameOf(id))); const told = named.length > 0 && /(て|で)もら|行かせ|行ってき|向かわせ|走らせ|送(る|り|っ)|おとり|囮|任せ|頼(む|み|ん)|先に行/.test(text); if (!parted && !told) return null;
+  const can = eligible(g); const named = can.filter((id) => [nameOf(id), ...(PERSON[id]?.aliases ?? [])].some((n) => n && text.includes(n))); const told = named.length > 0 && /(て|で)もら|行かせ|行ってき|向かわせ|走らせ|送(る|り|っ)|おとり|囮|任せ|頼(む|み|ん)|先に行/.test(text); if (!parted && !told) return null;
   const job = jobsNow(g).find((id) => JOBS[id].re.test(text)) ?? null; if (!parted && !job) return null; return { job, team: named.length < alive(g).length ? named : [] };
 }
 export const jobKinds = (g: Game, id: JobId): Kind[] => (id === 'fetch' && chestFor(g.trip!)?.c.chest?.locked ? ['lock', 'heavy'] : JOBS[id].kinds);

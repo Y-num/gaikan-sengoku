@@ -32,7 +32,7 @@ class Stage {
 }
 export const stage = new Stage();
 const tmp = new THREE.Vector3();
-/** 立体の位置を画面の位置に直し、札を動かす */
+/** 立体の位置を画面の位置に直し、マスを動かす */
 export function pin(el: HTMLElement, x: number, y: number, z: number, cam: THREE.Camera, w: number, h: number, pad = 0) { tmp.set(x, y, z).project(cam); let px = (tmp.x * 0.5 + 0.5) * w; if (pad) px = Math.max(pad, Math.min(w - pad, px)); el.style.transform = `translate(${px.toFixed(1)}px,${((-tmp.y * 0.5 + 0.5) * h).toFixed(1)}px) translate(-50%,-50%)`; }
 /** 渡した点がすべて収まる、いちばん近い距離を探す。inset は上下左右に重なる部品の高さ(px)。place は距離からカメラを置く */
 export function fit(cam: THREE.PerspectiveCamera, w: number, h: number, pts: readonly (readonly [number, number, number])[], inset: { top: number; bottom: number; side: number }, place: (d: number) => void): number {

@@ -1,4 +1,4 @@
-/** 物づくりと術に要る、技能の段と素材。技能がなければまず成功せず、素材が足りなければ成功してもひどいものになる。
+/** 物づくりと魔法に要る、スキルの段と素材。スキルがなければまず成功せず、素材が足りなければ成功してもひどいものになる。
  *  ここに1行足せば、その行いにも決まりがつく */
 import type { Effect, Kind, Need } from '../saga/types';
 import { WORKS, WORK_LV, readWork, workAt } from '../saga/works';
@@ -6,7 +6,7 @@ import { alive } from '../saga/trip';
 import { sheetOf } from '../saga/grow';
 import type { Scene } from './deeds';
 
-export interface Craft { /** 使える技能。隊でいちばん得意なものを使う */ kinds?: Kind[]; need: Need; crude?: { ok: string; good: Effect } }
+export interface Craft { /** 使えるスキル。隊でいちばん得意なものを使う */ kinds?: Kind[]; need: Need; crude?: { ok: string; good: Effect } }
 const make = (lv: number, mats: Need['mats'], kinds?: Kind[], crude?: Craft['crude']): Craft => ({ need: { lv, mats }, ...(kinds ? { kinds } : {}), ...(crude ? { crude } : {}) });
 const SPELL: Kind[] = ['focus', 'fire', 'water', 'earth', 'metal', 'wood']; const boon = (id: 'beast', name: string, left: number, fig: string): Effect => ({ boon: { id, name, left, fig } });
 export const workCraft = (id: keyof typeof WORKS, name: string): Craft => make(WORKS[id].need.lv, WORKS[id].need.mats, WORKS[id].kinds, { ok: `あり合わせで、どうにか「${name}」と呼べなくもないものが建った。風が吹くたびに、どこかが落ちる。`, good: { work: { id, name, crude: true } } });
@@ -20,7 +20,7 @@ const NEEDS: Record<string, (x: Scene, good: Effect) => Craft | null> = {
   make: (x) => /袋|旗|毛布|ぬいぐるみ|カーテン|布団|ふとん|かばん|鞄/.test(x.text) ? make(1, { cloth: 1 }, ['build', 'eye'], { ok: 'ひどい{o}ができた。通りかかった者が、そっと目をそらした。', good: {} }) : make(1, /機械|装置|からくり|時計|鉄|道具|車|発明|兵器|兜/.test(x.text) ? { log: 1, iron: 1 } : { log: 1 }, ['build'], { ok: 'ひどい{o}ができた。通りかかった者が、そっと目をそらした。', good: {} }),
   charm: () => make(0, { log: 1 }, undefined, { ok: '葉っぱを丸めて、守り神と呼ぶことにした。神のほうは、返事をしない。', good: {} }),
   smoke: () => make(1, {}, ['trap', 'fire', 'build']),
-  trap: () => make(1, { rope: 1 }, ['trap', 'build'], { ok: '縄のない罠は、ただの穴だった。最初に落ちたのは、掘った者だった。', good: { hp: -8 } }),
+  trap: () => make(1, { rope: 1 }, ['trap', 'build'], { ok: 'ロープのない罠は、ただの穴だった。最初に落ちたのは、掘った者だった。', good: { hp: -8 } }),
   herb: (x) => (x.cell.kind !== 'herb' && /作|調合|煎/.test(x.text) ? make(1, {}, ['aid']) : null),
   camp: (x) => (/家|小屋|屋敷|館/.test(x.text) ? make(1, { log: 2 }, ['build'], { ok: 'ひどい小屋ができた。屋根から空が見える。壁からも見える。', good: { hp: 6 } }) : null),
   bridge: (x) => make(1, /縄|ロープ|はしご|梯子/.test(x.text) ? { rope: 1 } : { log: 1 }, ['build', 'climb'], { ok: '枝と草だけで、それらしい形にはなった。1歩ごとに、何かが折れる音がした。', good: x.block && x.block !== 'water' ? { block: 'open', hp: -16 } : { turn: 1 } }),
@@ -32,10 +32,10 @@ const NEEDS: Record<string, (x: Scene, good: Effect) => Craft | null> = {
   rail: (x) => (/トンネル|運河|地下道/.test(x.text) ? make(2, { log: 1 }, ['earth', 'build'], { ok: '支えのない穴は、くぐった順に崩れていった。', good: { leap: 1, hp: -14 } }) : make(2, { log: 1, iron: 2 }, ['build'], { ok: '枝をならべただけの道は、1度きりで終わった。', good: { leap: 1, hp: -10 } })),
   ship: () => make(2, { log: 3 }, ['build'], { ok: '舟は浮いた。しばらくのあいだは。', good: { hp: -10 } }),
 };
-/** 隊のうち、いちばん高い段の技能 */
+/** 隊のうち、いちばん高い段のスキル */
 export function skilled(x: Scene, kinds: Kind[]): Kind { const lv = (k: Kind) => Math.max(0, ...alive(x.g).map((m) => sheetOf(m).skills[k] ?? 0)); return kinds.map((k, i) => ({ k, v: lv(k) * 100 - i })).sort((a, b) => b.v - a.v)[0]!.k; }
 export const craftOf = (id: string, x: Scene, good: Effect): Craft | null => NEEDS[id]?.(x, good) ?? null;
-/** どの術でもよいときの技能 */
+/** どの魔法でもよいときのスキル */
 export const anySpell = (x: Scene) => skilled(x, SPELL);
 /** 建物を建てる。もう十分に大きければ、にぎわいがお金になる */
 export function workGood(x: Scene): Effect { const w = readWork(x.text)!; const old = workAt(x.t, x.cell.id); return old && old.id === w.id && old.lv >= WORK_LV ? { gold: 20 } : { work: w }; }

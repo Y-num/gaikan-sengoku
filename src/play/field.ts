@@ -48,7 +48,7 @@ async function pass(n = 1) { const t = trip(); if (t.meet !== null || n <= 0) re
 export async function look() {
   const g = G(); const t = g.trip; if (!t) return; refresh(); reveal(); keep(); honors();
   if (t.meet !== null) { const k = T.meeting(t)!; sfx('scheme'); if (k.boss && t.tale.goal.lines && !g.told[`goal:${t.tale.id}`]) { await talk(t.tale.goal.lines); g.told[`goal:${t.tale.id}`] = true; keep(); } bump(); return; }
-  // 経験がたまったら、天賦を選ぶまで先へ進まない
+  // 経験がたまったら、タレントを選ぶまで先へ進まない
   if (!t.draft && ripe(t)) { openDraft(g); keep(); sfx('scheme'); } if (t.draft) { bump(); return; }
   if (T.reached(t)) { await win(); return; }
   if (T.left(t) <= 0) { sfx('defeat'); set({ over: 'time' }); return; }
@@ -62,8 +62,8 @@ export async function resume() { while (ui.busy) await sleep(40); if (!ui.game?.
 export const setOut = (tale: Tale) => act(async () => { const g = G(); T.found.length = taught.length = grasped.length = 0; await talk(tale.open, tale.title); for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; depart(g, tale); keep(); sfx('gong'); set({ screen: 'field', note: null }); });
 
 /* ───── 移動 ───── */
-/** めくれた札だけを通る道順 */
-/** 見えている札だけを通り、危ない札はなるべくさける道順 */
+/** めくれたマスだけを通る道順 */
+/** 見えているマスだけを通り、危ないマスはなるべくさける道順 */
 function route(id: number): number[] {
   const t = trip(); const from = T.here(t).id; const cost = new Map([[from, 0]]); const prev = new Map<number, number>(); const left = new Set(t.cells.filter((c) => c.id === from || (c.seen && (!c.block || c.block.open))).map((c) => c.id));
   while (left.size) { let at = -1; let v = Infinity; for (const c of left) { const d = cost.get(c) ?? Infinity; if (d < v) { v = d; at = c; } } if (at < 0 || at === id) break; left.delete(at); for (const n of neighbors(t.cells, t.cells[at]!)) { if (!left.has(n.id)) continue; const d = v + 1 + (n.id !== id && ((CELL[n.kind].tone === 'bad' && !n.done) || n.trap?.known || t.tokens.some((k) => k.at === n.id)) ? 4 : 0); if (d < (cost.get(n.id) ?? Infinity)) { cost.set(n.id, d); prev.set(n.id, at); } } }
@@ -71,10 +71,10 @@ function route(id: number): number[] {
 }
 export function tapCell(id: number) {
   const t = ui.game?.trip; if (!t || ui.busy || ui.event || ui.over || ui.propose || ui.river || ui.squad || ui.parley || t.draft || t.meet !== null) return; if (ui.toss) { void tossAt(id); return; } const c = t.cells[id]!; if (id === t.at) return; if (t.band?.at === id && !T.canStep(t, id)) { switchBand(); return; }
-  if (c.block && !c.block.open && c.seen) { if (neighbors(t.cells, T.here(t)).includes(c)) { if (T.rideOver(t, c)) void leapOver(id); else if (c.block.type === 'water' && R.boatReady(ui.game!)) void rowOver(id); else openRiver(id); } else toast('となりの札まで進むと、挑めます'); return; }
-  if (T.canStep(t, id)) { void walk([id]); return; } const p = c.seen ? route(id) : []; if (p.length) void walk(p); else toast(c.seen ? 'そこへ続く道が、まだ見つかっていません' : '伏せた札には、となりから入ります');
+  if (c.block && !c.block.open && c.seen) { if (neighbors(t.cells, T.here(t)).includes(c)) { if (T.rideOver(t, c)) void leapOver(id); else if (c.block.type === 'water' && R.boatReady(ui.game!)) void rowOver(id); else openRiver(id); } else toast('となりのマスまで進むと、挑めます'); return; }
+  if (T.canStep(t, id)) { void walk([id]); return; } const p = c.seen ? route(id) : []; if (p.length) void walk(p); else toast(c.seen ? 'そこへ続く道が、まだ見つかっていません' : '伏せたマスには、となりから入ります');
 }
-/** 1つ進み、札で起きることを受ける。氷ならそのまますべっていく */
+/** 1つ進み、マスで起きることを受ける。氷ならそのまますべっていく */
 async function tread(id: number, note: T.Note | null = null) {
   const g = G(); if (!note) set({ note: null }); let to: number | null = id; let slid = false; let s: T.Step; const words: T.Note[] = [];
   do {
@@ -134,9 +134,9 @@ export const switchBand = () => { if (ui.busy) return; const why = B.turnTo(G())
 export const holdBand = () => { const on = B.hold(G()); sfx('tap'); toast(on ? 'もう一方の隊は、その場で待っている' : '両方の隊を、かわるがわる動かす'); keep(); bump(); };
 
 /* ───── 石を投げる ───── */
-export const startToss = () => { const n = N.targets(G()).length; if (!n) { sfx('cancel'); toast(N.farthest(G()) ? '投げこめる札が見えていません' : `石を投げて気をそらすには、${N.tossNames}のどれかの心得がいります`); return; } sfx('page'); set({ toss: true, note: null }); };
+export const startToss = () => { const n = N.targets(G()).length; if (!n) { sfx('cancel'); toast(N.farthest(G()) ? '投げこめるマスが見えていません' : `石を投げて気をそらすには、${N.tossNames}のどれかのスキルがいります`); return; } sfx('page'); set({ toss: true, note: null }); };
 export const stopToss = () => { sfx('cancel'); set({ toss: false }); };
-const tossAt = (id: number) => act(async () => { const g = G(); if (!N.targets(g).includes(id)) { toast('そこまではとどきません。光っている札を選んでください'); return; } const ck = N.tossCheck(g, id); if (!ck) return; set({ toss: false, note: null }); const r = await roll(ck); const ok = r === 'good' || r === 'great'; await views.board?.fling(r === 'bomb' ? trip().at : id, ck.kind === 'bow'); sfx(ok ? 'land' : 'slip'); if (ok) tally('toss'); say(N.toss(g, id, r, ck)); refresh(); await pass(); await look(); });
+const tossAt = (id: number) => act(async () => { const g = G(); if (!N.targets(g).includes(id)) { toast('そこまではとどきません。光っているマスを選んでください'); return; } const ck = N.tossCheck(g, id); if (!ck) return; set({ toss: false, note: null }); const r = await roll(ck); const ok = r === 'good' || r === 'great'; await views.board?.fling(r === 'bomb' ? trip().at : id, ck.kind === 'bow'); sfx(ok ? 'land' : 'slip'); if (ok) tally('toss'); say(N.toss(g, id, r, ck)); refresh(); await pass(); await look(); });
 export const callBack = () => spend(async () => { say(Q.recall(G())); sfx('page'); });
 export const doDisarm = (id: number) => spend(async () => { const g = G(); const trap = trip().cells[id]!.trap!; const c = T.disarmCheck(g, trap); say(T.disarm(g, trap, await roll(c), c.who)); });
 /** 手の届く所にある、見つけた罠 */
@@ -153,7 +153,7 @@ export const persuade = (foe: string, p: L.Pitch, offer: boolean) => act(async (
   if (r.tone === 'good') { tally('sway'); views.board?.burst(['#ffe08a', '#96d192', '#fff6d0']); sfx('victory'); if (r.joined) { await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が町で待っている'); } keep(); if (r.gone) { await pass(); await look(); } else bump(); return; }
   await sleep(1500); beginBattle();
 });
-/** 技能や素材を使った手で、出会った敵に挑む */
+/** スキルや素材を使った手で、出会った敵に挑む */
 export const doTrick = (c: Choice, ck: T.Check) => act(async () => { await settle(c, ck, true); });
 export const smoke = () => act(async () => { const n = T.useItem(G(), 'smoke', G().hero); if (!n) { toast('この相手には効きません'); return; } say(n); sfx('shoot'); refresh(); await pass(); await look(); });
 export const fight = () => act(() => { beginBattle(); });
@@ -176,7 +176,7 @@ async function settle(c: Choice, ck: T.Check, gentle: boolean) {
 const proposal = (text: string, r: Ruling) => ({ text, choice: r.choice, check: T.choiceCheck(G(), r.choice, r.who), ai: r.ai, read: r.read, sure: r.sure, options: r.options });
 /** GMの受け取り方がちがうとき、書いた人がねらいを選び直す */
 export const reread = (id: string) => { const p = ui.propose; if (!p || ui.busy) return; if (id === 'aim:m-join') { set({ propose: null }); openParley(); return; } sfx('page'); set({ propose: proposal(p.text, ruleLocal(G(), p.text, ui.event?.it ?? null, id)) }); };
-/** 障害を越える話と、隊を分ける話は、それぞれの画面へ。そこで技能と素材を見ながら決められる */
+/** 障害を越える話と、隊を分ける話は、それぞれの画面へ。そこでスキルと素材を見ながら決められる */
 function steer(s: string): boolean {
   const g = G(); const t = trip(); if (t.meet !== null && WOO.test(s) && !NOT_WOO.test(s)) { openParley(s); return true; } if (t.meet === null && TOSS.test(s)) { startToss(); return true; } if (t.meet === null && MARCH.test(s)) { if (B.partLock(g)) { sfx('cancel'); toast(B.partLock(g)!); return true; } const team = T.alive(g).map((m) => m.id).filter((id) => s.includes(PERSON[id]!.name)); openSquad('march', team.length < T.alive(g).length ? team : []); return true; }
   const cut = R.parting(s); const o = Q.orderOf(g, s, cut);
@@ -191,11 +191,11 @@ export const ponder = (text: string) => act(async () => {
   const words = text.trim().slice(0, 120); if (!words) return;
   if (!ui.event && steer(words)) return; set({ thinking: true }); try { const r = await interpret(G(), words, ui.event?.it ?? null, ui.llm); if (r.trouble) toast(r.trouble); sfx('page'); set({ propose: proposal(words, r) }); } finally { set({ thinking: false }); }
 });
-/** 札にちなんだ行動。書かなくても、押すだけで内蔵GMが裁く */
+/** マスにちなんだ行動。書かなくても、押すだけで内蔵GMが裁く */
 export interface Quick { name: string; choice: Choice; check: T.Check }
 export function quicks(g: Game): Quick[] {
   const t = g.trip!; const c = T.here(t); if (c.done) return []; const b = c.beast ? BEAST[c.beast] : null;
-  const list: [string, string][] = c.kind === 'beast' && b ? [[`${b.name}に乗る`, `${b.name}の背に乗る`], ['手なずける', `${b.name}に干し肉をやって手なずける`]] : c.kind === 'herb' ? [['薬草を摘む', '薬草を摘んで薬にする']] : c.kind === 'pool' ? [['魚を釣る', '糸をたらして魚を釣る'], ['もぐる', '水の底までもぐってみる']] : c.kind === 'ore' ? [['鉱脈を掘る', '鉱脈を掘る']] : c.kind === 'shrine' ? [['祈る', '祠に手を合わせて祈る']] : c.kind === 'shop' ? [['値切ってみる', '行商人を相手に値切る']] : c.kind === 'cover' ? [['木を切る', '木を切って木材にする']] : [];
+  const list: [string, string][] = c.kind === 'beast' && b ? [[`${b.name}に乗る`, `${b.name}の背に乗る`], ['手なずける', `${b.name}に干し肉をやって手なずける`]] : c.kind === 'herb' ? [['薬草を摘む', '薬草を摘んで薬にする']] : c.kind === 'pool' ? [['魚を釣る', '糸をたらして魚を釣る'], ['もぐる', '水の底までもぐってみる']] : c.kind === 'ore' ? [['鉱脈を掘る', '鉱脈を掘る']] : c.kind === 'shrine' ? [['祈る', '聖堂に手を合わせて祈る']] : c.kind === 'shop' ? [['値切ってみる', '行商人を相手に値切る']] : c.kind === 'cover' ? [['木を切る', '木を切って木材にする']] : [];
   return list.flatMap(([name, text]) => { const { choice } = ruleLocal(g, text, null); return choice.deed && c.did?.includes(choice.deed) ? [] : [{ name, choice, check: T.choiceCheck(g, choice) }]; });
 }
 export const doQuick = (q: Quick) => act(async () => { set({ note: null }); await settle(q.choice, q.check, true); });
@@ -203,7 +203,7 @@ export const doQuick = (q: Quick) => act(async () => { set({ note: null }); awai
 export const shopBuy = (id: ItemId, name: string) => { if (buy(G(), id)) { sfx('capture'); keep(); bump(); toast(`${name}を買った`); } else { sfx('cancel'); toast('お金が足りません'); } };
 export const shopGear = (w: Weapon) => { const it = buyGear(G(), w); if (it) { sfx('capture'); keep(); bump(); toast(`${weaponName(it)}を買った`); } else { sfx('cancel'); toast('お金が足りません'); } };
 
-/* ───── 天賦 ───── */
+/* ───── タレント ───── */
 export const takeGift = (i: number) => act(async () => { takeCard(G(), i); sfx('panel'); views.board?.burst(['#ffe08a', '#e8dcff', '#b98af0']); keep(); await look(); });
 export const redraw = () => { if (redeal(G())) { sfx('flip'); keep(); bump(); } };
 export const unpropose = () => set({ propose: null });

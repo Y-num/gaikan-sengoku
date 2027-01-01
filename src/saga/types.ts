@@ -6,9 +6,9 @@ export type Craft = 'lock' | 'trap' | 'eye' | 'climb' | 'swim' | 'sneak' | 'talk
 export type Trait = 'tough' | 'swift' | 'focus';
 export type Kind = Arms | Craft | Elem | Trait;
 
-/** 効果ひとつ。id は gear.ts の MOD で引く。装備・札・天賦のどれにも付く */
+/** 効果ひとつ。id は gear.ts の MOD で引く。装備・パネル・タレントのどれにも付く */
 export interface Mod { id: string; n: number }
-/** 成長の札。盤の7つの穴にはめる。銘が入っていれば効果が1つ付く */
+/** 成長のパネル。盤のスロットにはめる。銘が入っていれば効果が1つ付く */
 export interface Panel { kind: Kind; lv: number; mod?: Mod }
 /** 武器・防具・飾り。同じ def でも、出来と効果は1つずつちがう */
 export interface Weapon {
@@ -24,27 +24,29 @@ export interface Weapon {
   /** 呪われている */
   hex?: boolean;
 }
-export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope' | 'iron' | 'food' | 'cloth';
+export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope' | 'iron' | 'food' | 'cloth' | 'orb';
 export type Mat = 'log' | 'rope' | 'iron' | 'food' | 'cloth';
-/** 天賦。旅のあいだに3枚から選んで得る力 */
+/** タレント。旅のあいだに3枚から選んで得る力 */
 export interface Gift { id: string; name: string; rar: number; mods: Mod[] }
 
 export interface Member {
   id: string; hp: number; lp: number;
-  /** 0=中央 1〜6=上から時計回り */
+  /** 0=中央 1〜6=上から時計回り 7〜18=外がわ（ランクか宝珠で開ける） */
   board: (Panel | null)[];
   arts: string[]; arms: [number | null, number | null];
   /** 冒険を重ねて伸びた最大HP */
   grown: number;
-  /** この冒険で使った技能の回数。終わったあとに出る札の種類を決める */
+  /** この冒険で使ったスキルの回数。終わったあとに出るパネルの種類を決める */
   used: Partial<Record<Kind, number>>;
-  /** 身についた技能の段。札を替えても残る / たまっている熟練 */
+  /** 身についたスキルの段。パネルを替えても残る / たまっている熟練度 */
   know: Partial<Record<Kind, number>>; prac: Partial<Record<Kind, number>>;
+  /** 冒険者ランク（0=F〜6=S）/ 功績 / 使った宝珠の数 / 開けた外がわのスロット */
+  rank: number; merit: number; orbs: number; open: number[];
   /** 防具と飾り */
   wear: [number | null, number | null];
   /** 身につけている物の効果をまとめた控え。refit で作り直す */
   gear: Mod[];
-  /** 身に刻んだ天賦 / この旅のあいだだけの天賦 */
+  /** 身に刻んだタレント / この旅のあいだだけのタレント */
   gifts: Gift[]; boost: Gift[];
 }
 
@@ -64,9 +66,9 @@ export interface Effect {
   work?: { id: WorkId; name: string; crude?: boolean };
   /** 手に入る武器が、ひどい出来になる */
   crude?: boolean;
-  /** 技能の秘伝が手に入る。who があれば、その者がすぐに身につける */
+  /** スキルブックが手に入る。who があれば、その者がすぐに身につける */
   skill?: { k: Kind; who?: string };
-  /** 熟練がたまる。own は、全員がそれぞれの得手を */
+  /** 熟練度がたまる。own は、全員がそれぞれの得手を */
   drill?: { k: Kind | 'own'; n: number; who?: string };
   /** 続く効き目を得る */
   boon?: Boon;
@@ -76,7 +78,7 @@ export interface Effect {
   mend?: number;
   /** 行った人の最大HPがのびる */
   grow?: number;
-  /** 立っている札が変わる */
+  /** 立っているマスが変わる */
   cell?: CellKind;
   /** 奥へ飛びこむ歩数 */
   leap?: number;
@@ -93,12 +95,12 @@ export interface Effect {
   /** 旅の途中で仲間が加わる。値は育ちの id。空なら誰が来るかわからない */
   recruit?: string;
 }
-/** 物を作る行いに要る、技能の段と素材 */
+/** 物を作る行いに要る、スキルの段と素材 */
 export interface Need { lv: number; mats: Partial<Record<Mat, number>> }
 export type WorkId = 'factory' | 'forge' | 'shop' | 'inn' | 'diner' | 'farm' | 'ranch' | 'mill' | 'tower' | 'fort' | 'shrine' | 'school' | 'village';
 /** 旅の途中で建てたもの。lv 0 は、素材なしで建てたひどいもの */
 export interface Work { id: WorkId; name: string; at: number; lv: number; /** 次の実りまでのターン */ wait: number; /** 実った回数 */ n: number }
-export interface Choice { label: string; kind: Kind; diff: number; ok: string; ng: string; good?: Effect; bad?: Effect; /** 自由な行動の種類。手帖に残る */ deed?: string; need?: Need; /** 素材が足りないまま成功したときの結果 */ crude?: { ok: string; good: Effect } }
+export interface Choice { label: string; kind: Kind; diff: number; ok: string; ng: string; good?: Effect; bad?: Effect; /** 自由な行動の種類。記録に残る */ deed?: string; need?: Need; /** 素材が足りないまま成功したときの結果 */ crude?: { ok: string; good: Effect } }
 export interface Happening { title: string; lines: Line[]; choices: Choice[] }
 export interface Tale {
   id: string; title: string; place: string; rank: number;
@@ -110,7 +112,7 @@ export interface Tale {
   main: boolean;
   /** 百層の迷宮なら何層目か。敵の強さの倍率と、その層のしきたり */
   floor?: number; power?: number; twist?: Twist;
-  /** 試練の段 / 名うてが多い層 / 終えた物語の語り直し */
+  /** 試練の段 / エリートが多い層 / 終えた物語の語り直し */
   trial?: number; fierce?: boolean; echo?: boolean;
 }
 export type Twist = 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | 'ice' | 'trap' | 'warp' | 'calm';
@@ -126,21 +128,21 @@ export type WayId = string;
 /** 次の層への扉 */
 export type DoorId = 'rest' | 'gift' | 'hoard' | 'fierce' | 'smith' | 'short' | 'supply' | 'dark' | 'calm';
 /** 冒険を果たしたお礼 */
-export type Thanks = { t: 'gear'; w: Weapon } | { t: 'book'; k: Kind } | { t: 'goods'; gold: number; salve: number; whet: number };
+export type Thanks = { t: 'gear'; w: Weapon } | { t: 'book'; k: Kind } | { t: 'goods'; gold: number; salve: number; whet: number; orb?: number };
 export type JobId = 'scout' | 'gather' | 'fetch' | 'lure' | 'lay' | 'pincer' | 'decoy';
 export type CellKind = 'start' | 'goal' | 'plain' | 'chest' | 'event' | 'spring' | 'cover' | 'block'
   | 'herb' | 'beast' | 'camp' | 'shop' | 'shrine' | 'pool' | 'ore'
   | 'mire' | 'burn' | 'fog' | 'miasma' | 'warp' | 'nest' | 'ice';
 export interface Cell { id: number; q: number; r: number; h: number; kind: CellKind; look: number; seen: boolean; been: boolean; trap?: Trap; chest?: Chest; block?: { type: BlockType; diff: number; open: boolean; by?: WayId }; event?: number; done?: boolean;
-  /** 難度1〜5。奥の札ほど、深い冒険ほど高い */
+  /** 難度1〜5。奥のマスほど、深い冒険ほど高い */
   lv: number;
   /** 川を渡らないと着けない中州 */
   isle?: boolean;
-  /** 札にいる獣 */
+  /** マスにいる獣 */
   beast?: string;
-  /** この札で果たした自由な行動 */
+  /** このマスで果たした自由な行動 */
   did?: string[] }
-export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** 名うての敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean }
+export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** エリートの敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean }
 export interface Trip {
   tale: Tale; turn: number; cells: Cell[]; at: number; tokens: Token[]; elems: Record<Elem, number>;
   got: number; seq: number; wins: number;
@@ -151,7 +153,7 @@ export interface Trip {
   boons: Boon[];
   /** 乗騎での歩み。2歩で1ターン */
   stride: number;
-  /** 旅の経験。たまると天賦を1つ選べる */
+  /** 旅の経験。たまるとタレントを1つ選べる */
   xp: number; lv: number; draft: Draft | null;
   /** 隊を分けている間、先に渡った者 */
   split: string[] | null;
@@ -169,7 +171,7 @@ export interface Trip {
   swayed?: number;
   /** この旅で迎えた仲間の数 */
   hired?: number;
-  /** この旅で、自由な行動から得た秘伝の数 */
+  /** この旅で、自由な行動から得たスキルブックの数 */
   masters?: number;
   /** 建てたもの。古い順 */
   works?: Work[];
@@ -184,11 +186,11 @@ export interface Game {
   v: number; hero: string; party: string[]; members: Record<string, Member>; gold: number; weapons: Weapon[]; seq: number; bag: Record<ItemId, number>;
   /** 主の物語をどこまで進めたか */
   chapter: number; done: string[]; subs: Tale[]; trip: Trip | null;
-  /** 冒険のあと、まだ選んでいない成長の札 */
-  reward: { queue: string[]; offers: Record<string, Panel[]>; /** 札を引き直した回数 */ re: number; /** 身に刻む天賦の候補 */ keep: { who: string; gift: Gift }[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についた技能と、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
+  /** 冒険のあと、まだ選んでいない成長のパネル */
+  reward: { queue: string[]; offers: Record<string, Panel[]>; /** パネルを引き直した回数 */ re: number; /** 身に刻むタレントの候補 */ keep: { who: string; gift: Gift }[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についたスキルと、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
   camp: string | null; ended: boolean; told: Record<string, boolean>; stock: Weapon[];
-  /** まだ使っていない秘伝 / 町に並ぶ秘伝 */
+  /** まだ使っていないスキルブック / 町に並ぶスキルブック */
   books: Kind[]; shelf: Kind[];
   /** 防具と飾り */
   wears: Weapon[];
@@ -200,7 +202,7 @@ export interface Game {
   feats: string[];
   /** 連続踏破。果たした層の数と、まだ持ち帰っていない分け前。doors があれば、次の扉を選んでいるところ */
   dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; cut?: boolean; doors?: DoorId[] };
-  /** 碑・形見・図鑑から受けている力。セーブではなく、名声の記録から毎回写す */
+  /** 石碑・レリック・図鑑から受けている力。セーブではなく、名声の記録から毎回写す */
   perks?: Mod[];
   /** 結びのあとも旅を続けているか */
   after: boolean;
@@ -216,11 +218,11 @@ export type Ail = 'stun' | 'poison' | 'soft' | 'weak' | 'guard' | 'might';
 export interface Fighter {
   uid: string; ref: string; name: string; side: 'ally' | 'foe'; hp: number; max: number; lp: number; maxLp: number; stats: Record<Stat, number>; atk: number; def: number; rank: number;
   ail: Partial<Record<Ail, number>>; out: boolean; boss: boolean;
-  /** 味方の装備・札・天賦の効果 */
+  /** 味方の装備・パネル・タレントの効果 */
   mod?: Record<string, number>; /** 踏みとどまりを使った */ grit?: boolean;
   /** 戦いのはじめのLP */ lp0: number;
   /** 敵が次に出す手。big は溜めている大技、broken はくずされたもの */ next?: { i: number; big?: boolean; broken?: boolean }[];
-  /** 1ターンの手数 / 名うて / 毒の牙 / 本気になった */ moves?: number; elite?: string; venom?: boolean; wild?: boolean;
+  /** 1ターンの手数 / エリート / 毒の牙 / 本気になった */ moves?: number; elite?: string; venom?: boolean; wild?: boolean;
 }
 export interface Plan { who: string; art: string; weapon: number | null; target: string }
 export interface Link { plan: Plan; lv: number }

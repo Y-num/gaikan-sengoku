@@ -33,11 +33,11 @@ export interface UI {
   squad: { job: JobId | 'march' | null; team: string[] } | null;
   /** 敵を仲間に誘う画面 */
   parley: { foe: string; gift: boolean } | null;
-  /** 石を投げる札を選んでいるところ */
+  /** 石を投げるマスを選んでいるところ */
   toss: boolean;
   /** 罠が働いた瞬間 */
   brace: { trap: Trap; end: (r: Guarding) => void } | null;
-  /** 秘伝を、誰が身につけるかを選ぶ画面 */
+  /** スキルブックを、誰が身につけるかを選ぶ画面 */
   lesson: Kind | null;
   /** 手に入れた品のお披露目 */
   loot: Weapon[];

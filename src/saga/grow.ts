@@ -1,7 +1,8 @@
-/** 人の強さ。7つの穴にはめた札の種類・レベル・場所で決まる */
+/** 人の強さ。スロットにはめたパネルの種類・レベル・場所で決まる */
 import { present } from './crew';
 import type { Game, Kind, Member, Mod, Panel, Stat, Weapon } from './types';
-import { ALL_KINDS, ARMS, KINDS, SLOT, STATS, isArms, isElem } from './kinds';
+import { LINES, SLOTS, TRIS, openSlots, slotStat } from './rank';
+import { ALL_KINDS, ARMS, KINDS, STATS, isArms, isElem } from './kinds';
 import { addUp, craft, isWear, localMods, modWorth, modsOf, own, refit, rollMod, weaponName, weaponPower, WEAR } from './gear';
 import { PERSON, PEOPLE } from './people';
 import { ARTS, artsOf, baseArt } from './arts';
@@ -9,24 +10,22 @@ import { WEAPON } from './goods';
 import { chance, clamp, pick, rnd, shuffle } from './rng';
 
 export interface Bonus { lines: number[][]; tris: number[][] }
-const LINES = [[1, 0, 4], [2, 0, 5], [3, 0, 6]];
-const TRIS = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5], [0, 5, 6], [0, 6, 1]];
-/** 同じ組の札が一列・三角にそろった所 */
+/** 同じ組のパネルが一列・三角にそろった所 */
 export function bonusOf(board: (Panel | null)[]): Bonus {
   const same = (s: number[]) => { const g = s.map((i) => (board[i] ? KINDS[board[i]!.kind].group : null)); return g[0] !== null && g.every((x) => x === g[0]); };
   return { lines: LINES.filter(same), tris: TRIS.filter(same) };
 }
-export interface Sheet { stats: Record<Stat, number>; max: number; maxLp: number; skills: Partial<Record<Kind, number>>; bonus: Bonus; /** 装備・札の銘・天賦の効果の合計 */ mod: Record<string, number> }
+export interface Sheet { stats: Record<Stat, number>; max: number; maxLp: number; skills: Partial<Record<Kind, number>>; bonus: Bonus; /** 装備・パネルの付加効果・タレントの効果の合計 */ mod: Record<string, number> }
 export function sheetOf(m: Member, board = m.board): Sheet {
   const p = PERSON[m.id]!; const bonus = bonusOf(board); const stats = { ...p.base }; const skills: Partial<Record<Kind, number>> = {}; let max = p.hp + m.grown;
   const line = new Set(bonus.lines.flat()); const tri = new Set(bonus.tris.flat());
   board.forEach((x, i) => {
-    if (!x) return; const slot = SLOT[i]!; const k = KINDS[x.kind]; const boost = line.has(i) ? 1.5 : tri.has(i) ? 1.25 : 1;
+    if (!x) return; const slot = slotStat(i); const k = KINDS[x.kind]; const boost = line.has(i) ? 1.5 : tri.has(i) ? 1.25 : 1;
     if (slot === 'hp') max += Math.round(x.lv * 9 * boost); else { stats[slot] += Math.round(x.lv * (0.5 + p.apt[slot] * 0.42) * boost); if (k.stat === slot) stats[slot] += x.lv; }
     if (x.kind === 'tough') max += x.lv * 11;
     skills[x.kind] = Math.min(6, Math.max(skills[x.kind] ?? 0, x.lv + (line.has(i) ? 1 : 0)));
   });
-  // 身についた技能。同じ技能の札をはめると、さらに1段高くなる
+  // 身についたスキル。同じスキルのパネルをはめると、さらに1段高くなる
   for (const k of ALL_KINDS) { const n = m.know?.[k]; if (!n) continue; skills[k] = Math.min(6, Math.max(skills[k] ?? 0, n) + (skills[k] ? 1 : 0)); if (k === 'tough') max += n * 8; }
   const mod = addUp([...(m.gear ?? []), ...board.flatMap((x) => (x?.mod ? [x.mod] : [])), ...(m.gifts ?? []).flatMap((x) => x.mods), ...(m.boost ?? []).flatMap((x) => x.mods)]);
   for (const s of STATS) if (mod[s]) stats[s] = Math.max(1, stats[s] + mod[s]);
@@ -38,13 +37,13 @@ export const skillOf = (m: Member, k: Kind) => sheetOf(m).skills[k] ?? 0;
 export function newMember(g: { weapons: Weapon[]; wears: Weapon[]; seq: number }, id: string, lift = 0): Member {
   const p = PERSON[id]!; const arms: [number | null, number | null] = [null, null];
   p.arms.forEach((d, i) => { arms[i] = own(g, craft(d, 1 + lift)).id; });
-  // 途中で加わる仲間は、物語の進みに合わせて札が育っている
-  const board = p.board.map((x) => (x ? { kind: x.kind, lv: clamp(x.lv + Math.floor(lift / 2), 1, 5) } : null));
-  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], arms, grown: lift * 8, used: {}, know: {}, prac: {}, wear: [null, null], gear: [], gifts: [], boost: [] };
+  // 途中で加わる仲間は、物語の進みに合わせてパネルが育っている
+  const board = Array.from({ length: SLOTS }, (_, i) => p.board[i] ?? null).map((x) => (x ? { kind: x.kind, lv: clamp(x.lv + Math.floor(lift / 2), 1, 5) } : null));
+  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], arms, grown: lift * 8, used: {}, know: {}, prac: {}, rank: 0, merit: Math.round(lift * 3), orbs: 0, open: [], wear: [null, null], gear: [], gifts: [], boost: [] };
   refit(g, m); m.hp = sheetOf(m).max; return m;
 }
 
-/** いま使える技。持っている武器の基本技とひらめいた技、札で覚えた術 */
+/** いま使える技。持っている武器の基本技とひらめいた技、パネルで覚えた術 */
 export function artsFor(g: Game, m: Member): { art: string; weapon: number | null }[] {
   const out: { art: string; weapon: number | null }[] = []; const sk = sheetOf(m).skills;
   for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (!w || w.dur <= 0) continue; const k = WEAPON[w.def]!.kind; for (const a of artsOf(k)) if ((a.tier === 0 || m.arts.includes(a.id)) && !out.some((o) => o.art === a.id)) out.push({ art: a.id, weapon: w.id }); }
@@ -73,7 +72,7 @@ export function dressUp(g: Game, m: Member): number {
 }
 
 /* ───── 冒険のあとの成長 ───── */
-/** その冒険でよく使った技能から2枚、得意なものから1枚、思いがけないものを1枚 */
+/** その冒険でよく使ったスキルから2枚、得意なものから1枚、思いがけないものを1枚 */
 export function offersFor(m: Member, rank: number): Panel[] {
   const used = (Object.entries(m.used) as [Kind, number][]).sort((a, b) => b[1] - a[1] + (rnd() - 0.5)); const own = m.board.flatMap((x) => (x ? [x.kind] : [])); const p = PERSON[m.id]!;
   const fond = STATS.filter((s) => p.apt[s] >= 4); const like = ALL_KINDS.filter((k) => fond.includes(KINDS[k].stat));
@@ -81,7 +80,7 @@ export function offersFor(m: Member, rank: number): Panel[] {
   used.slice(0, 2).forEach(([k]) => push(k)); if (own.length) push(pick(own)); if (like.length) push(pick(like)); for (const k of shuffle(ALL_KINDS)) { if (kinds.length >= 4) break; push(k); }
   return shuffle(kinds.slice(0, 4).map((kind, i) => ({ kind, lv: clamp(Math.round(rank * 0.72 + rnd() * 1.2 + Math.min(1, (m.used[kind] ?? 0) / 8) + (i === 3 ? 0.5 : 0)), 1, 5), ...engraved(rank) })));
 }
-/** ときどき、効果の銘が入った札が出る。手ごわい冒険ほど多い */
+/** ときどき、効果の付加効果が入ったパネルが出る。手ごわい冒険ほど多い */
 const engraved = (rank: number): { mod?: Mod } => { const m = chance(0.24 + rank * 0.05) ? rollMod('p', Math.max(1, rank)) : null; return m ? { mod: m } : {}; };
 /** 盤ぜんたいの良さ。おすすめを選ぶためのめやす */
 export function worth(m: Member, board: (Panel | null)[]): number {
@@ -92,7 +91,7 @@ export function worth(m: Member, board: (Panel | null)[]): number {
 }
 export function bestFit(m: Member, panels: Panel[]): { panel: number; slot: number } {
   let best = { panel: 0, slot: 0 }; let top = -Infinity;
-  panels.forEach((p, i) => { for (let s = 0; s < 7; s++) { const b = [...m.board]; b[s] = p; const v = worth(m, b); if (v > top) { top = v; best = { panel: i, slot: s }; } } }); return best;
+  panels.forEach((p, i) => { for (const s of openSlots(m)) { const b = [...m.board]; b[s] = p; const v = worth(m, b); if (v > top) { top = v; best = { panel: i, slot: s }; } } }); return best;
 }
 /** 武器を振るって新しい技をひらめく確率 */
 export function sparkRate(m: Member, art: string, lv: number, rank: number, more = 0): number {

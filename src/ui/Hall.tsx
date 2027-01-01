@@ -1,4 +1,4 @@
-/** 記録の間。実績、碑、形見、型と敵の図鑑。主人公をまたいで残る */
+/** 記録の間。実績、石碑、レリック、コンボと敵の図鑑。主人公をまたいで残る */
 import { useState } from 'react';
 import { HONORS, HONOR_ALL, LORE_AT, LORE_UP, RELIC, RELIC_IDS, STELES, carveStele, honorsDone, loreOf, relicMods, shelfOf, steleCost, tellerOf, toggleRelic } from '../saga/meta';
 import { KATA, gainOf } from '../saga/kata';
@@ -9,7 +9,7 @@ import { sfx } from '../audio/sfx';
 import { Bar, Face, Tip } from './bits';
 import { Mods } from './Gear';
 
-const PARTS = ['実績', '碑', '形見', '図鑑'] as const;
+const PARTS = ['実績', '石碑', 'レリック', '図鑑'] as const;
 export const Stars = ({ n, max = 3 }: { n: number; max?: number }) => <span className="stars" aria-label={`星${n}つ`}>{'★'.repeat(n)}<i>{'★'.repeat(max - n)}</i></span>;
 export function Hall({ first = 0 }: { first?: number }) {
   const { meta: m } = useUI(); const [p, setP] = useState(first);
@@ -23,14 +23,14 @@ function Honors() {
 }
 function Steles() {
   const { meta: m } = useUI(); const cut = (id: string, name: string) => { let ok = false; jot((x) => { ok = carveStele(x, id); }); if (!ok) { sfx('cancel'); toast('名声が足りません'); return; } sfx('panel'); empower(); keep(); toast(`${name}に刻んだ`); };
-  return <><Tip id="stele">名声を使って碑に刻むと、隊の全員にずっと効きます。新しい主人公で始めても消えません。</Tip>{STELES.map((s) => { const n = m.stele[s.id] ?? 0; const cost = steleCost(m, s); return <button key={s.id} className="row" disabled={cost === null} onClick={() => cut(s.id, s.name)}><span><b>{s.name}　<i className="pips">{'●'.repeat(n)}{'○'.repeat(s.cost.length - n)}</i></b><small>{n ? `いま：${s.desc(n * s.per)}` : 'まだ刻んでいない'}{cost !== null && `　次：${s.desc((n + 1) * s.per)}`}</small></span><em className={cost !== null && m.fame < cost ? 'no' : ''}>{cost ?? '満ちた'}</em></button>; })}</>;
+  return <><Tip id="stele">名声を使って石碑に刻むと、隊の全員にずっと効きます。新しい主人公で始めても消えません。</Tip>{STELES.map((s) => { const n = m.stele[s.id] ?? 0; const cost = steleCost(m, s); return <button key={s.id} className="row" disabled={cost === null} onClick={() => cut(s.id, s.name)}><span><b>{s.name}　<i className="pips">{'●'.repeat(n)}{'○'.repeat(s.cost.length - n)}</i></b><small>{n ? `いま：${s.desc(n * s.per)}` : 'まだ刻んでいない'}{cost !== null && `　次：${s.desc((n + 1) * s.per)}`}</small></span><em className={cost !== null && m.fame < cost ? 'no' : ''}>{cost ?? '満ちた'}</em></button>; })}</>;
 }
 function Relics() {
-  const { meta: m, game } = useUI(); const top = shelfOf(m); const out = !!game?.trip || !!game?.dive; const hold = (id: string) => { if (out) { sfx('cancel'); toast('形見は、町でだけ持ちかえられます'); return; } let ok = false; jot((x) => { ok = toggleRelic(x, id); }); if (!ok) { sfx('cancel'); toast(`持てるのは${top}つまでです`); return; } sfx('confirm'); empower(); if (game) keep(); bump(); };
-  return <><p className="hint">物語を1話果たすたびに、形見が1つ手に入ります。持って旅に出ると、隊の全員に効きます（いま{m.carry.length}/{top}）。終えた話を語り直して星を増やすと、形見も強くなります。</p>{RELIC_IDS.map((id) => { const n = m.relics[id] ?? 0; const r = RELIC[id]!; const w = tellerOf(id)!; return n ? <button key={id} className={`row ${m.carry.includes(id) ? 'held' : ''}`} aria-pressed={m.carry.includes(id)} onClick={() => hold(id)}><span><b>{r.name}　<Stars n={n} /></b><small>{r.desc}</small><Mods list={relicMods(id, n)} /></span><em>{m.carry.includes(id) ? '持っている' : '持つ'}</em></button> : <div key={id} className="row unknown"><span><b>？？？</b><small>{w.hero}の物語　第{w.n}話を果たすと手に入る</small></span></div>; })}</>;
+  const { meta: m, game } = useUI(); const top = shelfOf(m); const out = !!game?.trip || !!game?.dive; const hold = (id: string) => { if (out) { sfx('cancel'); toast('レリックは、町でだけ持ちかえられます'); return; } let ok = false; jot((x) => { ok = toggleRelic(x, id); }); if (!ok) { sfx('cancel'); toast(`持てるのは${top}つまでです`); return; } sfx('confirm'); empower(); if (game) keep(); bump(); };
+  return <><p className="hint">物語を1話果たすたびに、レリックが1つ手に入ります。持って旅に出ると、隊の全員に効きます（いま{m.carry.length}/{top}）。終えた話を語り直して星を増やすと、レリックも強くなります。</p>{RELIC_IDS.map((id) => { const n = m.relics[id] ?? 0; const r = RELIC[id]!; const w = tellerOf(id)!; return n ? <button key={id} className={`row ${m.carry.includes(id) ? 'held' : ''}`} aria-pressed={m.carry.includes(id)} onClick={() => hold(id)}><span><b>{r.name}　<Stars n={n} /></b><small>{r.desc}</small><Mods list={relicMods(id, n)} /></span><em>{m.carry.includes(id) ? '持っている' : '持つ'}</em></button> : <div key={id} className="row unknown"><span><b>？？？</b><small>{w.hero}の物語　第{w.n}話を果たすと手に入る</small></span></div>; })}</>;
 }
 function Atlas() {
   const { meta: m } = useUI(); const foes = Object.keys(FOES); const seen = foes.filter((f) => m.foes[f]);
-  return <><h3>型　{m.kata.length}/{KATA.length}</h3><p className="hint">つないだ技の並びが形になると、名前がついて強くなります。重なれば、効き目も足されます。</p><dl className="defs">{KATA.map((k) => <div key={k.id} className={m.kata.includes(k.id) ? '' : 'dim'}><dt>{k.name}</dt><dd>{k.how}<br /><b>{gainOf(k)}</b></dd></div>)}</dl>
+  return <><h3>コンボ　{m.kata.length}/{KATA.length}</h3><p className="hint">つないだ技の並びが形になると、名前がついて強くなります。重なれば、効き目も足されます。</p><dl className="defs">{KATA.map((k) => <div key={k.id} className={m.kata.includes(k.id) ? '' : 'dim'}><dt>{k.name}</dt><dd>{k.how}<br /><b>{gainOf(k)}</b></dd></div>)}</dl>
     <h3>敵　{seen.length}/{foes.length}</h3><p className="hint">{LORE_AT.join('・')}体たおすごとに、その敵への傷が{LORE_UP.join('・')}%増えます。</p><ul className="atlas">{foes.map((f) => { const n = m.foes[f] ?? 0; const lv = loreOf(n); return <li key={f} className={n ? '' : 'dim'}>{n ? <Face id={f} size={40} /> : <span className="blank" />}<span><b>{n ? FOES[f]!.name : '？？？'}</b><small>{n ? `${n}体　${lv ? `傷+${LORE_UP[lv - 1]}%` : `あと${LORE_AT[0]! - n}体`}` : ''}</small></span></li>; })}</ul></>;
 }

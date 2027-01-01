@@ -1,4 +1,4 @@
-/** 敵を説きふせて仲間にする。技能、その人の特性、力の差、相手の数で、成功の目が変わる */
+/** 敵を説きふせて仲間にする。スキル、その人の特性、力の差、相手の数で、成功の目が変わる */
 import type { Game, Grade, Kind, Made, Stat, Token } from './types';
 import { FOES, type Foe } from './foes';
 import { MADE } from './people';
@@ -17,20 +17,20 @@ export const SWAY_MAX = 2;
 export interface Bit { text: string; n: number }
 export type Side = 'man' | 'beast' | 'spirit';
 export type Offer = 'food' | 'gold';
-export interface Pitch { who: string; check: Check; bits: Bit[]; /** 心得がない */ raw: boolean }
+export interface Pitch { who: string; check: Check; bits: Bit[]; /** スキルがない */ raw: boolean }
 
 /* ───── 特性 ───── */
 /** 相手の種類か敵の id ごとの、得手不得手。strong は、自分より強い相手 */
 interface Lean { to: string; n: number; why: string }
 const l = (to: string, n: number, why: string): Lean => ({ to, n, why });
 const PEOPLE_LEAN: Record<string, Lean[]> = {
-  noa: [l('man', 1, '当主の人望')], garm: [l('man', 1, '年の功'), l('beast', -1, '小言が長い')], tsubame: [l('thug', 2, '裏の顔なじみ'), l('gunman', 2, '裏の顔なじみ')],
+  noa: [l('man', 1, '領主の人望')], garm: [l('man', 1, '年の功'), l('beast', -1, '小言が長い')], tsubame: [l('thug', 2, '裏の顔なじみ'), l('gunman', 2, '裏の顔なじみ')],
   melchi: [l('spirit', 2, 'あやかしに通じる'), l('man', -1, '物言いが冷たい')], brunna: [l('zealot', 2, '騎士の誠'), l('man', 1, '騎士の誠'), l('beast', -1, '笑い方を忘れた')], crow: [l('man', -1, '口が重い'), l('thug', 2, '裏の顔なじみ')],
-  mireille: [l('strong', 1, '強い相手ほど燃える'), l('fangman', 2, '好敵手あつかい')], kohaku: [l('spirit', 2, '狐の巫女'), l('beast', 1, '狐の巫女')], shigure: [l('beast', 2, '森の育ち'), l('man', -1, '人の世に疎い')],
+  mireille: [l('strong', 1, '強い相手ほど燃える'), l('fangman', 2, '好敵手あつかい')], kohaku: [l('spirit', 2, '狐の司祭'), l('beast', 1, '狐の司祭')], shigure: [l('beast', 2, '森の育ち'), l('man', -1, '人の世に疎い')],
   zanga: [l('beast', 3, '獣王の匂い'), l('fangman', 2, '森の王'), l('man', -1, '話は三行まで')], oswald: [l('beast', -1, '油くさい'), l('man', -1, '話が長い'), l('acolyte', 2, '研究の話が合う')],
 };
 const ORIGIN_LEAN: Record<string, Lean[]> = {
-  soldier: [l('zealot', 1, '兵どうし')], giant: [l('fangman', 1, '力を認めあう'), l('strong', 1, '力で物を言う')], shadow: [l('thug', 1, '同じ裏街道')], hunter: [l('beast', 2, '獣を知っている')], mage: [l('spirit', 1, 'あやかしを学んだ'), l('acolyte', 1, '術師どうし')],
+  soldier: [l('zealot', 1, '兵どうし')], giant: [l('fangman', 1, '力を認めあう'), l('strong', 1, '力で物を言う')], shadow: [l('thug', 1, '同じ裏街道')], hunter: [l('beast', 2, '獣を知っている')], mage: [l('spirit', 1, 'あやかしを学んだ'), l('acolyte', 1, '魔術師どうし')],
   healer: [l('man', 1, '話を聞くのがうまい')], monk: [l('fangman', 1, '拳で語る')], trader: [l('man', 2, '商いの口')], carpenter: [l('treant', 2, '木と話せる')],
 };
 const NATURE_LEAN: Record<string, Lean[]> = {
@@ -67,14 +67,14 @@ export const mark1 = (g: Game, k: Token) => [...new Set(k.foes)].find((f) => !de
 export const offerFor = (foe: string): Offer | null => ({ man: 'gold', beast: 'food', spirit: null, dead: null } as const)[FOES[foe]!.sort];
 export const offerCost = (foe: string) => (FOES[foe]!.sort === 'man' ? 40 + FOES[foe]!.rank * 20 : 1);
 export const canOffer = (g: Game, foe: string) => { const o = offerFor(foe); return o === 'food' ? g.bag.food >= 1 : o === 'gold' ? g.gold >= offerCost(foe) : false; };
-/** 相手の格と力の差がつくる難しさ。技能は旅とともに伸びるので、深い所ほど重くする */
+/** 相手の格と力の差がつくる難しさ。スキルは旅とともに伸びるので、深い所ほど重くする */
 const heft = (f: Foe, hard: number, gap: number) => { const deep = Math.min(1, (hard - 1) / 1.4); return 0.7 + f.rank * 0.4 + deep * 4 + (hard - 1) * 0.15 + Math.max(0, gap) * deep * 0.9; };
-/** 誘いでは、技能と特性が物を言う。能力の高さだけでは押し切れない */
+/** 誘いでは、スキルと特性が物を言う。能力の高さだけでは押し切れない */
 const wooEyes = (skill: number, stat: number, diff: number, seed: string) => fieldEyes(0, 10, diff - skill * 1.2 - clamp((stat - 10) / 8, -1, 4), seed);
 /** ひとりが誘ったときの見込みと、そのわけ */
 export function pitch(g: Game, k: Token, foe: string, who: string, offer = false): Pitch | null {
   const f = FOES[foe]!; const t = g.trip!; const gap = gapOf(g, f, who); if (gap >= 4) return null; const bits: Bit[] = []; const add = (n: number, text: string) => { if (n) bits.push({ n, text }); };
-  add(gap, GAP_TEXT[gap] ?? ''); const n = k.foes.length; if (n === 1) add(-1, '相手はひとり'); else if (n > alive(g).length) add(1, '相手のほうが多い'); if (k.weak) add(-1, '弱っている'); if (k.elite) add(2, '名うての誇り'); if (offer) add(-2, f.sort === 'man' ? '支度金をわたす' : '食べ物をわたす'); for (const x of leanTo(who, f, gap)) add(-x.n, x.why);
+  add(gap, GAP_TEXT[gap] ?? ''); const n = k.foes.length; if (n === 1) add(-1, '相手はひとり'); else if (n > alive(g).length) add(1, '相手のほうが多い'); if (k.weak) add(-1, '弱っている'); if (k.elite) add(2, 'エリートの誇り'); if (offer) add(-2, f.sort === 'man' ? '支度金をわたす' : '食べ物をわたす'); for (const x of leanTo(who, f, gap)) add(-x.n, x.why);
   const sheet = sheetOf(g.members[who]!); const s = sheet.skills; const title = `${f.name}を仲間に誘う`; const diff = clamp(Math.round(heft(f, hardOf(t.tale), gap) + bits.reduce((a, b) => a + b.n, 0)), -2, 20); const o = kindsFor(foe).filter((x) => s[x]).map((kind): Check => { const eyes = wooEyes(s[kind]! + (sheet.mod.aim ?? 0), sheet.stats[KINDS[kind].stat], diff, `${who}${kind}${foe}${t.turn}`); return { kind, diff, who, eyes, title, rate: okRate(eyes) }; }).sort((a, b) => b.rate - a.rate)[0];
   if (o) return { who, check: o, bits, raw: false }; const kind = kindsFor(foe)[0]!; const eyes = fieldEyes(0, 0, 6, `${who}${foe}${t.turn}`, true); return { who, check: { kind, diff, who, eyes, title, rate: okRate(eyes) }, bits, raw: true };
 }
@@ -113,6 +113,6 @@ export const KIN: Record<string, Kin> = {
   drake: kin(134, 8, [15, 9, 12, 11, 15, 12], [4, 2, 3, 3, 5, 3], 'fist', ['fire', 'tough', 'climb'], 'いつか大きくなる。いまは、少しだけ火をふく'), treant: kin(160, 10, [14, 6, 4, 13, 14, 15], [3, 1, 1, 4, 5, 5], 'fist', ['wood', 'aid', 'tough'], '百年ぶりに根を上げて、旅に出た古木'),
   wisp: kin(82, 6, [6, 9, 13, 13, 16, 6], [1, 2, 4, 4, 5, 1], 'fist', ['fire', 'focus', 'lore'], '自分の名前を思い出すまで、ついて来るという'), thug: kin(106, 8, [12, 13, 13, 8, 7, 10], [3, 4, 4, 2, 2, 3], 'dagger', ['sneak', 'lock', 'talk'], '雇い主を替えることに、ためらいはない'),
   gunman: kin(104, 8, [11, 15, 8, 10, 9, 10], [3, 5, 2, 3, 3, 3], 'bow', ['eye', 'fire', 'swim'], '海を捨てた砲手。まだ潮のにおいがする'), zealot: kin(124, 9, [14, 11, 10, 10, 10, 12], [4, 3, 3, 3, 3, 4], 'spear', ['fire', 'tough', 'climb'], '火の教えに、少し疲れていた兵'),
-  acolyte: kin(86, 6, [6, 9, 9, 14, 15, 7], [1, 2, 2, 4, 5, 2], 'dagger', ['fire', 'focus', 'lore'], '焼くより、灯すほうが好きだったという術師'), fangman: kin(140, 9, [16, 9, 13, 8, 6, 12], [5, 2, 4, 2, 1, 4], 'fist', ['swift', 'tough', 'lore'], '強い者に従う、という教えにだけは忠実な戦士'),
+  acolyte: kin(86, 6, [6, 9, 9, 14, 15, 7], [1, 2, 2, 4, 5, 2], 'dagger', ['fire', 'focus', 'lore'], '焼くより、灯すほうが好きだったという魔術師'), fangman: kin(140, 9, [16, 9, 13, 8, 6, 12], [5, 2, 4, 2, 1, 4], 'fist', ['swift', 'tough', 'lore'], '強い者に従う、という教えにだけは忠実な戦士'),
 };
 export const STAT_ORDER: Stat[] = ['str', 'skl', 'spd', 'mnd', 'mag', 'vit']; export const skillWords = (foe: string) => kindsFor(foe).map((x) => KINDS[x].name).join('・');

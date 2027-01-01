@@ -15,6 +15,7 @@ import { bump, keep, set, toast, useUI } from '../play/store';
 import { setOut } from '../play/field';
 import { sfx } from '../audio/sfx';
 import { Bar, Face, Icon, Mark, Sheet, Tip } from './bits';
+import { RANKS, keysOf, rankLock } from '../saga/rank';
 import { MemberSheet } from './Member';
 import { Maker } from './Maker';
 import { GearMark, GearRow, GearText } from './Gear';
@@ -48,22 +49,22 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
       <div className="view town-view" ref={box}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}の町</h2></div><span className="gold"><small>お金</small>{g.gold}</span><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button><button className="ico" onClick={onSettings} aria-label="設定"><Icon n="gear" /></button></header></div>
       <nav className="tabs">{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}>{n}</button>)}</nav>
       <div className="town-body" key={tab}>
-        {tab === 'go' && <>{main && <Tip id="town">赤い札が物語の続きです。手ごわいと感じたら、寄り道や百層の迷宮で強くなってから進みましょう。町にいる間に、HPとLPはすべてもどります。</Tip>}{main ? <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。まだ、足の下に百層が残っています。</p>}
+        {tab === 'go' && <>{main && <Tip id="town">赤い枠が物語の続きです。手ごわいと感じたら、寄り道や百層の迷宮で強くなってから進みましょう。町にいる間に、HPとLPはすべてもどります。</Tip>}{main ? <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。まだ、足の下に百層が残っています。</p>}
           {!g.made.length && <button className="row call" onClick={() => make()}><span><b>自分だけの仲間をつくる</b><small>姿も育ちも得意も選べます。1人目は無料</small></span><em>つくる</em></button>}
           <button className="row call" onClick={() => { sfx('tap'); setTab('deep'); }}><span><b>百層の迷宮</b><small>{g.deep ? `第${g.deep}層まで踏破` : '物語とは別に、いつでも挑めます'}</small></span><em>第{bestDepth(g.deep)}層へ</em></button><h3>寄り道</h3>{g.subs.map((t) => <Trek key={t.id} t={t} busy={busy} />)}{g.chapter > 0 && <Echoes g={g} busy={busy} />}</>}
-        {tab === 'hall' && <><Hall /><button className="row" onClick={() => { sfx('page'); setBook(true); }}><span><b>行いの手帖</b><small>自由な行動で果たしたことが、ここに残ります</small></span><em>{g.feats.length}/{DEEDS.length + 1}</em></button></>}
+        {tab === 'hall' && <><Hall /><button className="row" onClick={() => { sfx('page'); setBook(true); }}><span><b>行動記録</b><small>自由な行動で果たしたことが、ここに残ります</small></span><em>{g.feats.length}/{DEEDS.length + 1}</em></button></>}
         {tab === 'deep' && <Depths g={g} busy={busy} />}
         {tab === 'shop' && <>
-          {discount(g) < 1 && <p className="hint">話術の札のおかげで、{Math.round((1 - discount(g)) * 100)}%引きになっています。</p>}<h3>道具</h3>
+          {discount(g) < 1 && <p className="hint">話術のパネルのおかげで、{Math.round((1 - discount(g)) * 100)}%引きになっています。</p>}<h3>道具</h3>
           {ITEM_IDS.map((id) => <button key={id} className="row" onClick={() => deal(buy(g, id), `${ITEMS[id].name}を買った`)}><span><b>{ITEMS[id].name}</b><small>{ITEMS[id].desc}　持っている数 {g.bag[id]}</small></span><em className={g.gold < price(g, id) ? 'no' : ''}>{price(g, id)}</em></button>)}
-          <h3>秘伝</h3><p className="hint">読んだ者が、その技能を身につけます。冒険から帰るたびに入れかわります。</p>{!g.shelf.length && <p className="hint">売り切れです。</p>}{g.shelf.map((k) => <button key={k} className="row" onClick={() => { const ok = buyBook(g, k); deal(ok, `「${KINDS[k].name}」の秘伝を買った`); if (ok) { taught.length = 0; set({ lesson: k }); } }}><Mark k={k} size={30} /><span><b>{KINDS[k].name}</b><small>{KINDS[k].desc}</small></span><em className={g.gold < bookPrice(g) ? 'no' : ''}>{bookPrice(g)}</em></button>)}
+          <h3>スキルブック</h3><p className="hint">読んだ者が、そのスキルを身につけます。冒険から帰るたびに入れかわります。</p>{!g.shelf.length && <p className="hint">売り切れです。</p>}{g.shelf.map((k) => <button key={k} className="row" onClick={() => { const ok = buyBook(g, k); deal(ok, `「${KINDS[k].name}」のスキルブックを買った`); if (ok) { taught.length = 0; set({ lesson: k }); } }}><Mark k={k} size={30} /><span><b>{KINDS[k].name}</b><small>{KINDS[k].desc}</small></span><em className={g.gold < bookPrice(g) ? 'no' : ''}>{bookPrice(g)}</em></button>)}
           <h3>武器・防具・飾り</h3><p className="hint">同じ名の品でも、出来と効果は1つずつちがいます。冒険から帰るたびに入れかわります。</p>{!g.stock.length && <p className="hint">売り切れです。</p>}
           {g.stock.map((w) => <GearRow key={w.id} w={w} onClick={() => deal(!!buyGear(g, w), `${weaponName(w)}を買った。仲間の画面で身につけられます`)} right={<span className={g.gold < gearPrice(g, w) ? 'no' : ''}>{gearPrice(g, w)}</span>} />)}
         </>}
         {tab === 'forge' && <Smithy g={g} />}
-        {tab === 'crew' && <><p className="hint">いっしょに旅立てるのは{PARTY}人まで。いま{g.party.length}人です。押すと、盤と武器を見られます。</p><Books g={g} />
+        {tab === 'crew' && <><p className="hint">いっしょに旅立てるのは{PARTY}人まで。いま{g.party.length}人です。押すと、スキルと武器を見られます。</p><Books g={g} />
           <button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button>
-          {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small>HP{s.max}　LP{s.maxLp}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}</>}
+          {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small><i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i>HP{s.max}　LP{s.maxLp}{(keysOf(m) > 0 || !rankLock(g, m)) && <em className="news">{keysOf(m) ? 'スロットを開けられる' : 'ランクアップできる'}</em>}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}</>}
       </div>
       {who && <MemberSheet g={g} id={who} onClose={() => setWho(null)} more={g.made.some((m) => m.id === who) && <div className="row made-act">{!g.made.find((m) => m.id === who)?.foe && <button className="btn" onClick={() => { const id = who; setWho(null); make(id); }}>見た目を変える</button>}<button className="btn danger" onClick={() => { sfx('tap'); setBye(who); setWho(null); }}>別れる</button></div>} />}
       {bye && <Sheet title={`${PERSON[bye]?.name}と別れますか`} onClose={() => setBye(null)}><p>この仲間は記録から消え、もとにはもどせません。持っていた武器は手もとに残ります。</p><div className="row"><button className="btn" onClick={() => setBye(null)}>やめておく</button><button className="btn danger" onClick={() => { const n = PERSON[bye]!.name; setBye(null); dismiss(g, bye); sfx('cancel'); keep(); bump(); toast(`${n}は旅立っていった`); }}>別れる</button></div></Sheet>}
@@ -74,7 +75,7 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
 /** 終えた物語を語り直して、星を集める */
 function Echoes({ g, busy }: { g: Game; busy: boolean }) {
   const { meta } = useUI(); const [n, setN] = useState<number | null>(null); const list = heroOf(g).tales.slice(0, g.chapter);
-  return <><h3>語り直し</h3><p className="hint">終えた話にもう一度挑めます。敵は強くなっています。星が増えると、形見が育ち、名声が手に入ります。</p>{list.map((t, i) => <div key={t.id}><button className="row" aria-expanded={n === i} onClick={() => { sfx('tap'); setN(n === i ? null : i); }}><span><b>第{i + 1}話　{t.title}</b><small>形見「{RELIC[t.id]?.name}」</small></span><em><Stars n={meta.relics[t.id] ?? 0} /></em></button>{n === i && <Trek t={echoOf(g, i)} busy={busy} />}</div>)}</>;
+  return <><h3>語り直し</h3><p className="hint">終えた話にもう一度挑めます。敵は強くなっています。星が増えると、レリックが育ち、名声が手に入ります。</p>{list.map((t, i) => <div key={t.id}><button className="row" aria-expanded={n === i} onClick={() => { sfx('tap'); setN(n === i ? null : i); }}><span><b>第{i + 1}話　{t.title}</b><small>レリック「{RELIC[t.id]?.name}」</small></span><em><Stars n={meta.relics[t.id] ?? 0} /></em></button>{n === i && <Trek t={echoOf(g, i)} busy={busy} />}</div>)}</>;
 }
 /** 鍛冶。直す・鍛えるのほかに、効果を打ち直し、刻み足す */
 function Smithy({ g }: { g: Game }) {
@@ -89,13 +90,13 @@ function Smithy({ g }: { g: Game }) {
 /** 自由な行動の記録 */
 function Book({ g, onClose }: { g: Game; onClose: () => void }) {
   const part = (title: string, list: { id: string; name: string }[]) => <><h3>{title}</h3><ul className="feats">{list.map((d) => <li key={d.id} className={g.feats.includes(d.id) ? 'on' : ''}>{g.feats.includes(d.id) ? d.name : '？？？'}</li>)}</ul></>;
-  return <Sheet title={<><small>{g.feats.length}/{DEEDS.length + 1}</small>行いの手帖</>} onClose={onClose}><p className="hint">冒険の入力欄に、したいことを自由に書いてください。はじめての種類を果たすたびに、名前が書きこまれ、お金が15増えます。</p>{part('旅の行い', DEEDS.filter((d) => d.mode !== 'meet'))}{part('敵を前にした行い', DEEDS.filter((d) => d.mode === 'meet'))}{part('とんでもない行い', [{ id: 'moon', name: '月に手をのばす' }])}</Sheet>;
+  return <Sheet title={<><small>{g.feats.length}/{DEEDS.length + 1}</small>行動記録</>} onClose={onClose}><p className="hint">冒険の入力欄に、したいことを自由に書いてください。はじめての種類を果たすたびに、名前が書きこまれ、お金が15増えます。</p>{part('旅の行い', DEEDS.filter((d) => d.mode !== 'meet'))}{part('敵を前にした行い', DEEDS.filter((d) => d.mode === 'meet'))}{part('とんでもない行い', [{ id: 'moon', name: '月に手をのばす' }])}</Sheet>;
 }
 export function Trek({ t, main = false, busy }: { t: Tale; main?: boolean; busy: boolean }) {
   const p = PLACES[t.place]!; const top = [...ELEMS].sort((a, b) => p.elems[b] - p.elems[a]).slice(0, 2);
   return (
     <article className={`trek ${main ? 'main' : ''}`}><header><small>{t.floor ? '百層の迷宮' : main ? '物語' : t.echo ? '語り直し' : '寄り道'}　{p.name}</small><h2>{t.title}</h2></header><p>{t.brief}</p>
-      <dl><div><dt>目的</dt><dd>{t.goal.text}</dd></div><div><dt>期限</dt><dd>{t.turns}ターン</dd></div><div><dt>手ごわさ</dt><dd>{t.floor ? <Danger n={Math.round(hardOf(t))} max={10} /> : <Danger n={t.rank} />}</dd></div><div><dt>強い術</dt><dd>{top.map((e) => <i key={e} className="el" style={{ color: ELEM[e].color }}>{ELEM[e].name}</i>)}</dd></div><div><dt>お礼</dt><dd>{t.gold}</dd></div>{(t.main || t.echo) && <div className="wide"><dt>星</dt><dd>目的を果たす、期限を3割残す、だれも倒れない</dd></div>}</dl>
+      <dl><div><dt>目的</dt><dd>{t.goal.text}</dd></div><div><dt>期限</dt><dd>{t.turns}ターン</dd></div><div><dt>手ごわさ</dt><dd>{t.floor ? <Danger n={Math.round(hardOf(t))} max={10} /> : <Danger n={t.rank} />}</dd></div><div><dt>強い魔法</dt><dd>{top.map((e) => <i key={e} className="el" style={{ color: ELEM[e].color }}>{ELEM[e].name}</i>)}</dd></div><div><dt>お礼</dt><dd>{t.gold}</dd></div>{(t.main || t.echo) && <div className="wide"><dt>星</dt><dd>目的を果たす、期限を3割残す、だれも倒れない</dd></div>}</dl>
       <button className={`btn ${main ? 'main' : ''}`} disabled={busy} onClick={() => { sfx('confirm'); lastFloor = !!t.floor; void setOut(t); }}><b>旅立つ</b></button></article>
   );
 }

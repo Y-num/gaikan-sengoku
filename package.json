@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "骸冠戦国 - 札をめくり、リールで決める、自由入力のRPG",
+  "description": "灰狼の王冠 - マスをめくり、リールで決める、自由入力のRPG",
   "scripts": {
     "dev": "vite --host",
     "typecheck": "tsc --noEmit",
@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "@fontsource/shippori-mincho": "^6.0.1",
+    "@fontsource/cinzel": "^6.0.1",
     "@fontsource/zen-kaku-gothic-new": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

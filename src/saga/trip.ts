@@ -1,4 +1,5 @@
 /** 冒険の行動。1つ行動するたびにターンが進み、敵のコマも動く */
+import { useOrb } from './rank';
 import type { Mat, Work, Boon, BoonId, Cell, CellKind, Choice, Effect, Eye, Game, Grade, ItemId, Kind, Member, Token, Trap, Trip, Weapon } from './types';
 import { ELEM, KINDS, TRAP_NAME, isArms, isElem } from './kinds';
 import { bestSkill, sheetOf } from './grow';
@@ -87,7 +88,7 @@ function yieldOf(g: Game, w: Work): Tick['news'][number] {
   const loss = Math.min(g.gold, 10); const fall = w.n >= 3; if (fall) t.works = t.works!.filter((x) => x !== w); if (w.n % 2 === 0 || !loss) return say(`${w.name}がまた壊れた。`, [], true);
   g.gold -= loss; return say(fall ? `${w.name}が、とうとう崩れた。` : `${w.name}から苦情が届いた。`, [`お金-${loss}`], true);
 }
-/** 建てる。同じ札に同じものを重ねれば大きくなり、数が多すぎれば古いものから人にゆずる */
+/** 建てる。同じマスに同じものを重ねれば大きくなり、数が多すぎれば古いものから人にゆずる */
 function raise(g: Game, e: NonNullable<Effect['work']>, fine: boolean): string[] {
   const t = g.trip!; const d = WORKS[e.id]; const old = workAt(t); const bits: string[] = []; const same = old && old.id === e.id && !e.crude; const lv = e.crude ? 0 : Math.min(WORK_LV, (same ? old.lv + 1 : 1) + (fine ? 1 : 0)); const name = e.crude ? `ひどい${e.name}` : same && old.lv > 0 ? old.name : e.name;
   t.works = (t.works ?? []).filter((w) => w !== old); while (t.works.length >= WORK_MAX) { const w = t.works.shift()!; const n = w.lv * 25; g.gold += n; bits.push(`${w.name}は人にゆずった${n ? `　お金+${n}` : ''}`); }
@@ -107,11 +108,11 @@ export function step(g: Game, id: number): Step {
     else if (c.kind === 'burn') { const n = 4 + lv * 4; all(n); out.notes.push(note(`足もとが燃えている。全員のHP-${n}`, 'bad')); }
     else { const n = 3 + lv * 4; all(n); const weak = alive(g).filter((m) => m.lp > 2).sort((x, y) => x.hp - y.hp)[0]; const deep = weak && chance(0.06 * lv); if (deep) weak.lp -= 1; out.notes.push(note(`瘴気を吸った。全員のHP-${n}${deep ? `　${nm(weak)} LP-1` : ''}`, 'bad')); }
   } else if (c.kind === 'ice' && !ride) { const to = t.cells.find((x) => x.q === c.q * 2 - from.q && x.r === c.r * 2 - from.r && (!x.block || x.block.open)); if (to) out.slide = to.id; }
-  else if (c.kind === 'warp' && !c.done) { c.done = true; const d = steps(t.cells, 0); const o = t.cells.filter((x) => x.id !== c.id && x.kind !== 'goal' && x.kind !== 'block' && x.kind !== 'warp' && d.has(x.id) && !t.tokens.some((y) => y.at === x.id)); if (o.length) { out.flips.push(...arrive(t, pick(o).id)); joinUp(t); out.warped = true; out.trap = null; out.notes.push(note('景色がねじれた。気がつくと、別の札に立っていた。', 'info')); } }
+  else if (c.kind === 'warp' && !c.done) { c.done = true; const d = steps(t.cells, 0); const o = t.cells.filter((x) => x.id !== c.id && x.kind !== 'goal' && x.kind !== 'block' && x.kind !== 'warp' && d.has(x.id) && !t.tokens.some((y) => y.at === x.id)); if (o.length) { out.flips.push(...arrive(t, pick(o).id)); joinUp(t); out.warped = true; out.trap = null; out.notes.push(note('景色がねじれた。気がつくと、別のマスに立っていた。', 'info')); } }
   else if (c.kind === 'nest' && !c.done) { c.done = true; spawn(t, c); out.met = true; out.trap = null; out.notes.push(note('巣だ。何かがとび出してきた！', 'bad')); }
   return out;
 }
-/** 立っている札に敵が現れる */
+/** 立っているマスに敵が現れる */
 export function spawn(t: Trip, c = here(t)) { t.seq += 1; const k: Token = { id: t.seq, at: c.id, foes: pack(t.tale), mode: 'hunt', boss: false, weak: false, ...mightBe(t.tale) }; t.tokens.push(k); if (c.id === t.at) engage(t, k); }
 /** 先に渡った者だけが、岸で敵に会う */
 export function ambush(t: Trip, team: string[]) { t.split = [...team]; spawn(t); const k = meeting(t)!; k.foes = k.foes.slice(0, Math.max(1, team.length)); }
@@ -139,7 +140,7 @@ export const scoutCheck = (g: Game) => check(g, 'lore', Math.min(4, 1 + Math.flo
 export function scout(g: Game, grade: Grade, who: string): Note & { flips: number[] } {
   const t = g.trip!; mark(g.members[who]!, 'lore', grade); if (grade === 'bomb') { const n = call(t, 6); return { ...note(n ? '枝を踏み折った。敵に気づかれた。' : '枝を踏み折った。あたりは静まりかえっている。', 'bad'), flips: [] }; } if (grade === 'miss') return { ...note('手がかりは見つからなかった。'), flips: [] };
   const r = grade === 'great' ? 4 : 2; const flips = revealNear(t, r); const d = steps(t.cells, t.at, true); let traps = 0; for (const c of t.cells) if (c.trap?.live && !c.trap.known && (d.get(c.id) ?? 99) <= r) { c.trap.known = true; traps++; }
-  const bits = [flips.length ? `札が${flips.length}枚めくれた` : '', traps ? `罠を${traps}つ見つけた` : ''].filter(Boolean); if (!bits.length && chance(0.5)) { g.gold += 20; return { ...note('草の根もとに銀貨が落ちていた。お金+20', 'good'), flips }; } return { ...note(bits.length ? `${bits.join('。')}。` : 'このあたりに、もう隠れた物はない。', bits.length ? 'good' : 'info'), flips };
+  const bits = [flips.length ? `マスが${flips.length}枚めくれた` : '', traps ? `罠を${traps}つ見つけた` : ''].filter(Boolean); if (!bits.length && chance(0.5)) { g.gold += 20; return { ...note('草の根もとに銀貨が落ちていた。お金+20', 'good'), flips }; } return { ...note(bits.length ? `${bits.join('。')}。` : 'このあたりに、もう隠れた物はない。', bits.length ? 'good' : 'info'), flips };
 }
 export const aidCheck = (g: Game) => { const water = bestSkill(g, 'water'); const w = (sheetOf(water).skills.water ?? 0) > (sheetOf(bestSkill(g, 'aid')).skills.aid ?? 0); return check(g, w ? 'water' : 'aid', 2, '傷の手当て'); };
 export function aid(g: Game, grade: Grade, c: Check): Note {
@@ -160,9 +161,9 @@ export function chest(g: Game, how: ChestHow, grade: Grade, who: string): Note {
   if (how === 'smash') { if (grade === 'miss') return note('びくともしない。'); const n = call(t, 5); const boom = b.trap ? spring() : null; b.locked = false; b.open = true; const lose = b.loot.t !== 'quest' && (grade === 'bomb' || (grade === 'good' && chance(0.35))); const got = lose ? '中身は粉々になってしまった。' : take(g, t); return note(`${boom ? `${boom.text} ` : ''}箱が割れた。${got}${n ? ' 音で敵に気づかれた。' : ''}`, lose || boom ? 'bad' : 'good'); }
   const boom = b.trap ? spring() : null; b.open = true; return note(`${boom ? `${boom.text} ` : ''}${take(g, t)}`, boom ? 'bad' : 'good');
 }
-const lootName = (l: NonNullable<Cell['chest']>['loot']) => (l.t === 'gold' ? 'お金' : l.t === 'item' ? ITEMS[l.id].name : l.t === 'book' ? '技能の秘伝' : l.t === 'weapon' ? `${RARITY[l.it.rar]!.name}の${isWear(l.it) ? '防具か飾り' : '武器'}` : '探している品物');
+const lootName = (l: NonNullable<Cell['chest']>['loot']) => (l.t === 'gold' ? 'お金' : l.t === 'item' ? ITEMS[l.id].name : l.t === 'book' ? 'スキルブック' : l.t === 'weapon' ? `${RARITY[l.it.rar]!.name}の${isWear(l.it) ? '防具か飾り' : '武器'}` : '探している品物');
 export function take(g: Game, t: Trip, c = here(t)): string {
-  const l = c.chest!.loot; gain(g, 2); if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { const n = l.id === 'log' || l.id === 'food' ? 2 : 1; g.bag[l.id] += n; return `${ITEMS[l.id].name}を${n > 1 ? `${n}つ` : ''}手に入れた。`; } if (l.t === 'book') { addBook(g, l.k); return `「${KINDS[l.k].name}」の秘伝を手に入れた。`; } if (l.t === 'weapon') return `${got(g, l.it)}を手に入れた。`; t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
+  const l = c.chest!.loot; gain(g, 2); if (l.t === 'gold') { g.gold += l.n; return `お金+${l.n}`; } if (l.t === 'item') { const n = l.id === 'log' || l.id === 'food' ? 2 : 1; g.bag[l.id] += n; return `${ITEMS[l.id].name}を${n > 1 ? `${n}つ` : ''}手に入れた。`; } if (l.t === 'book') { addBook(g, l.k); return `「${KINDS[l.k].name}」のスキルブックを手に入れた。`; } if (l.t === 'weapon') return `${got(g, l.it)}を手に入れた。`; t.got += 1; const n = t.tale.goal.need ?? 0; return t.got >= n ? '探していた品物がそろった。出口へ向かおう。' : `探していた品物だ。あと${n - t.got}つ。`;
 }
 /** 品を手に入れ、希少度つきの名を返す。手に入れた品は画面でくわしく見せる */
 export const found: Weapon[] = [];
@@ -173,7 +174,7 @@ export const talkative = (k: Token) => k.foes.some((f) => FOES[f]!.sort === 'man
 export const meetDiff = (g: Game, k: Token) => Math.min(5, 1 + Math.floor(Math.max(...k.foes.map((f) => FOES[f]!.rank)) * 0.7) + (g.trip!.tale.floor ? Math.floor(g.trip!.tale.floor / 45) : 0) + (here(g.trip!).kind === 'cover' || hasBoon(g.trip!, 'hide') ? -2 : 0) - (riding(g.trip!) ? 1 : 0));
 export function drop(t: Trip, id: number) { t.tokens = t.tokens.filter((k) => k.id !== id); if (t.meet === id) { t.meet = null; t.split = null; delete t.rally; } }
 export function slip(g: Game, how: 'sneak' | 'talk', grade: Grade, who: string): Note & { gone: boolean } {
-  const t = g.trip!; const k = meeting(t)!; mark(g.members[who]!, how, grade); if (isOk(grade)) { drop(t, k.id); gain(g, 3); if (how === 'talk' && (grade === 'great' || chance(0.35))) { g.gold += 30; return { ...note('話が通じた。別れぎわに、路銀までわけてくれた。お金+30', 'good'), gone: true }; } return { ...note(how === 'talk' ? '相手は道をゆずり、去っていった。' : '息をひそめて、やりすごした。', 'good'), gone: true }; }
+  const t = g.trip!; const k = meeting(t)!; mark(g.members[who]!, how, grade); if (isOk(grade)) { drop(t, k.id); gain(g, 3); if (how === 'talk' && (grade === 'great' || chance(0.35))) { g.gold += 30; return { ...note('話が通じた。別れぎわに、旅費までわけてくれた。お金+30', 'good'), gone: true }; } return { ...note(how === 'talk' ? '相手は道をゆずり、去っていった。' : '息をひそめて、やりすごした。', 'good'), gone: true }; }
   t.edge = grade === 'bomb' ? 'foe' : null; return { ...note(grade === 'bomb' ? '気づかれた！ 敵が先に動く。' : how === 'talk' ? '話は通じなかった。' : '見つかった。', 'bad'), gone: false };
 }
 
@@ -182,7 +183,7 @@ export function choiceCheck(g: Game, c: Choice, who?: string): Check {
   // 敵を前にした話し合いには、話す者の特性と、力の差がきく
   const foe = g.trip && meeting(g.trip); if (foe && c.kind === 'talk' && !c.need?.lv) return talkCheck(g, foe, c.diff, c.label, who);
   if (!c.need?.lv) return check(g, isArms(c.kind) ? bestArms(g, c.kind, c.diff) : c.kind, c.diff, c.label, who);
-  // 技能の要る行い。心得のある者を選ぶ。誰にもなければ、まず成功しない
+  // スキルの要る行い。スキルのある者を選ぶ。誰にもなければ、まず成功しない
   const has = (id: string) => sheetOf(g.members[id]!).skills[c.kind] ?? 0; const best = bestSkill(g, c.kind).id; const m = who && g.members[who] ? who : alive(g).map((x) => x.id).sort((a, b) => has(b) - has(a) || Number(b === best) - Number(a === best))[0]!; const lv = has(m); const k = check(g, c.kind, clamp(c.diff + Math.max(0, c.need.lv - lv), 1, 6), c.label, m);
   if (lv > 0) return k; const eyes = fieldEyes(0, 0, 6, `${m}${c.label}${g.trip?.turn ?? 0}`, true); return { ...k, diff: 6, eyes, rate: okRate(eyes) };
 }
@@ -203,23 +204,23 @@ export function effect(g: Game, e: Effect | undefined, who: string, rate = 1): O
   if (e.lp) { if (e.lp > 0) { for (const x of alive(g)) x.lp = Math.min(sheetOf(x).maxLp, x.lp + 1); bits.push('全員のLP+1'); } else if (m.lp > 1) { m.lp -= 1; bits.push(`${nm(m)} LP-1`); } }
   if (e.gold) { const n = Math.round(e.gold * (e.gold > 0 ? rate * rich : 1)); const was = g.gold; g.gold = Math.max(0, g.gold + n); if (g.gold !== was) bits.push(`お金${n > 0 ? '+' : ''}${g.gold - was}`); }
   if (e.item) { g.bag[e.item] += 1; bits.push(`${ITEMS[e.item].name}を手に入れた`); } if (e.weapon && (WEAPON[e.weapon] || WEAR[e.weapon])) { if (e.crude) { const arms = !!WEAPON[e.weapon]; const w = { ...craft(e.weapon, 1, { rar: 0 }), q: 0.5, ...(arms ? { dur: 6, top: 6 } : {}) }; bits.push(`ひどい出来の${weaponName(own(g, w))}を手に入れた${arms ? '。6回で折れそうだ' : ''}`); } else bits.push(`${got(g, craft(e.weapon, hardness(t), { min: e.weapon === 'crownblade' ? 3 : 1, luck: bestMod(g, 'luck') }))}を手に入れた`); }
-  if (e.log) { const n = Math.max(1, Math.round(e.log * rate)); g.bag.log += n; bits.push(`木材+${n}`); } if (e.rope) { g.bag.rope += e.rope; bits.push(`縄+${e.rope}`); } if (e.iron) { const n = Math.max(1, Math.round(e.iron * rate)); g.bag.iron += n; bits.push(`鉄+${n}`); }
+  if (e.log) { const n = Math.max(1, Math.round(e.log * rate)); g.bag.log += n; bits.push(`木材+${n}`); } if (e.rope) { g.bag.rope += e.rope; bits.push(`ロープ+${e.rope}`); } if (e.iron) { const n = Math.max(1, Math.round(e.iron * rate)); g.bag.iron += n; bits.push(`鉄+${n}`); }
   for (const id of ['food', 'cloth'] as const) if (e[id]) { const n = Math.max(1, Math.round(e[id] * rate)); g.bag[id] += n; bits.push(`${ITEMS[id].name}+${n}`); }
-  if (e.skill) { const { k: s, who: w } = e.skill; const p = w && alive(g).find((x) => x.id === w); if (p) bits.push(learn(p, s) ? `${nm(p)}が「${KINDS[s].name}」を身につけた` : `${nm(p)}の「${KINDS[s].name}」は、もうきわめている`); else { addBook(g, s); bits.push(`「${KINDS[s].name}」の秘伝を手に入れた`); } }
+  if (e.skill) { const { k: s, who: w } = e.skill; const p = w && alive(g).find((x) => x.id === w); if (p) bits.push(learn(p, s) ? `${nm(p)}が「${KINDS[s].name}」を身につけた` : `${nm(p)}の「${KINDS[s].name}」は、もうきわめている`); else { addBook(g, s); bits.push(`「${KINDS[s].name}」のスキルブックを手に入れた`); } }
   if (e.drill) bits.push(...drill(g, e.drill, rate));
   if (e.xp) { gain(g, e.xp); bits.push('旅の経験がたまった'); } if (e.work) bits.push(...raise(g, e.work, rate > 1));
   if (e.mend) { let n = 0; for (const x of alive(g)) for (const id of x.arms) { const w = g.weapons.find((y) => y.id === id); if (w && w.dur < topOf(w)) { w.dur = Math.min(topOf(w), w.dur + Math.round(e.mend * rate)); n++; } } bits.push(n ? `武器の残り回数+${Math.round(e.mend * rate)}` : '武器はどれも万全だった'); }
   if (e.grow) { const n = Math.round(e.grow * rate); m.grown += n; m.hp += n; bits.push(`${nm(m)}の最大HP+${n}`); }
   if (e.time) { const n = Math.round(e.time * rate); t.tale.turns += n; bits.push(`期限が${n}ターンのびた`); }
   if (e.boon) { addBoon(t, { ...e.boon, left: Math.max(1, Math.round(e.boon.left * (BOON[e.boon.id].unit === '回' ? 1 : rate))) }); const b = hasBoon(t, e.boon.id)!; bits.push(`${BOON[b.id].name}（${b.name}）${b.left}${BOON[b.id].unit}`); }
-  if (e.reveal) { out.flips = revealNear(t, e.reveal); bits.push(out.flips.length ? `札が${out.flips.length}枚めくれた` : 'このあたりの道がわかった'); }
+  if (e.reveal) { out.flips = revealNear(t, e.reveal); bits.push(out.flips.length ? `マスが${out.flips.length}枚めくれた` : 'このあたりの道がわかった'); }
   if (e.spy) { const o = t.tokens.filter((k) => shown(t, k) && !t.cells[k.at]!.seen); o.forEach((k) => { t.cells[k.at]!.seen = true; out.flips.push(k.at); }); bits.push(o.length ? `敵の居場所が${o.length}つわかった` : '敵の居場所は、もうわかっている'); }
   if (e.turn) { const n = Math.round(e.turn * Math.max(1, rate)); t.turn += n; bits.push(`${n}ターンすぎた`); }
   if (e.elem) { t.elems[e.elem] = Math.min(9, t.elems[e.elem] + 2); bits.push(`${ELEM[e.elem].name}の力が強まった`); }
   if (e.chest && here(t).chest && !here(t).chest!.open) { here(t).chest!.open = true; bits.push(take(g, t)); }
   // 川だけは、渡り方を選んで渡る。ほかの行いのついでには越えられない
   if (e.block) { const o = neighbors(t.cells, here(t)).filter((c) => c.seen && c.block && !c.block.open); const b = o.find((c) => c.block!.type !== 'water'); if (b) { b.block!.open = true; bits.push('道がひらけた'); } else if (o.length) bits.push('ただし、川は渡り方を選ばないと越えられない'); }
-  if (e.cell) { const c = here(t); if (usable(c)) { morph(t, c, e.cell); if (e.cell !== 'plain') bits.push(`札が「${CELL[e.cell].name}」に変わった`); } else if (e.cell !== 'plain') { g.gold += 40; bits.push('お金+40'); } }
+  if (e.cell) { const c = here(t); if (usable(c)) { morph(t, c, e.cell); if (e.cell !== 'plain') bits.push(`マスが「${CELL[e.cell].name}」に変わった`); } else if (e.cell !== 'plain') { g.gold += 40; bits.push('お金+40'); } }
   if (e.leap && t.meet === null) { const d = steps(t.cells, t.cells.find((c) => c.kind === 'goal')!.id); let at = here(t); const from = at.id; for (let i = 0; i < Math.round(e.leap * rate); i++) { const n = neighbors(t.cells, at).filter((c) => (!c.block || c.block.open) && c.kind !== 'goal' && (d.get(c.id) ?? 99) < (d.get(at.id) ?? 99) && !t.tokens.some((k) => k.at === c.id))[0]; if (!n) break; at = n; out.flips.push(...arrive(t, n.id)); } joinUp(t); out.moved = at.id !== from; bits.push(out.moved ? '奥へ大きく進んだ' : 'これ以上は進めなかった'); }
   const k = meeting(t);
   if (e.ail && k) { k.ail = e.ail; bits.push('敵の様子がおかしい'); }
@@ -237,27 +238,28 @@ export function foretell(g: Game, e: Effect | undefined): string[] {
   if (!e) return []; const t = g.trip!; const k = meeting(t); const out: string[] = []; const add = (x: unknown, s: string) => { if (x) out.push(s); };
   if (e.work) { const w = workAt(t); const up = w && w.id === e.work.id && !e.work.crude && w.lv > 0; const lv = Math.min(WORK_LV, up ? w.lv + 1 : 1); out.push(e.work.crude ? `「ひどい${e.work.name}」が建つ。たいてい困りごとを起こし、やがて崩れる` : `「${e.work.name}」が${up ? '大きくなり' : 'ここに建ち'}、${pace(e.work.id, lv)}ターンごとに${WORKS[e.work.id].desc}`); }
   add(e.recruit !== undefined, `${e.recruit ? `${originOf(e.recruit).name}が` : '新しい仲間が1人'}加わる`); add(e.fell, k?.boss ? '敵に深手を負わせる' : `敵が${e.fell}体減る`); add(e.foe === 'leave', k ? '敵が去り、戦わずに済む' : '近くの敵が1組いなくなる'); add(e.foe === 'weaken', k ? '敵がひるみ、先に動ける' : '奥の敵が弱る'); add(e.foe === 'anger', k ? '敵が先に動く' : '敵に気づかれる'); add(e.ail, `敵が${{ stun: '動けなくなる', poison: '毒を受ける', soft: '打たれ弱くなる', weak: '弱る', guard: '', might: '' }[e.ail!]}`);
-  add(e.boon, e.boon ? `${e.boon.name}：${BOON[e.boon.id].desc}` : ''); add((e.hp ?? 0) > 0, '全員のHPがもどる'); add((e.hp ?? 0) < 0, '傷を負う'); add((e.lp ?? 0) > 0, '全員のLPがもどる'); add((e.lp ?? 0) < 0, 'LPが減る'); add((e.gold ?? 0) > 0, 'お金が手に入る'); add((e.gold ?? 0) < 0, `お金が${-(e.gold ?? 0)}減る`); add(e.item, `${e.item ? ITEMS[e.item].name : ''}が手に入る`); add(e.weapon, WEAR[e.weapon ?? ''] ? (e.crude ? '守りの弱い、ひどい防具ができる' : '防具が手に入る') : e.crude ? '6回で折れる、ひどい武器ができる' : '武器が手に入る'); add(e.log, '木材が手に入る'); add(e.rope, '縄が手に入る'); add(e.iron, '鉄が手に入る'); add(e.food, '食材が手に入る'); add(e.cloth, '布が手に入る'); add(e.xp, '旅の経験がたまる'); add(e.skill, e.skill ? (e.skill.who ? `${nameOf(e.skill.who)}が「${KINDS[e.skill.k].name}」を身につける` : `「${KINDS[e.skill.k].name}」の秘伝が手に入り、1人が身につけられる`) : ''); add(e.drill, e.drill ? (e.drill.k === 'own' ? '全員が、それぞれの得手の熟練をためる' : `${e.drill.who ? nameOf(e.drill.who) : nameOf(bestPupil(g, e.drill.k as Kind).id)}が「${KINDS[e.drill.k].name}」の熟練をためる`) : '');
-  add(e.mend, '武器の残り回数がもどる'); add(e.grow, '最大HPがのびる'); add(e.time, '期限がのびる'); add(e.reveal, 'まわりの札がめくれる'); add(e.spy, '敵の居場所がわかる'); add(e.leap, '奥へ大きく進む'); add(e.elem, `${e.elem ? ELEM[e.elem].name : ''}の力が強まる`); add(e.chest, '宝箱が開く'); add(e.block, '道がひらける'); add(e.cell && e.cell !== 'plain', `ここが「${e.cell ? CELL[e.cell].name : ''}」に変わる`); add(e.turn, `${e.turn}ターンすぎる`); add(e.spawn, '敵が現れる'); add(e.next, '続きの出来事が起きる'); return out;
+  add(e.boon, e.boon ? `${e.boon.name}：${BOON[e.boon.id].desc}` : ''); add((e.hp ?? 0) > 0, '全員のHPがもどる'); add((e.hp ?? 0) < 0, '傷を負う'); add((e.lp ?? 0) > 0, '全員のLPがもどる'); add((e.lp ?? 0) < 0, 'LPが減る'); add((e.gold ?? 0) > 0, 'お金が手に入る'); add((e.gold ?? 0) < 0, `お金が${-(e.gold ?? 0)}減る`); add(e.item, `${e.item ? ITEMS[e.item].name : ''}が手に入る`); add(e.weapon, WEAR[e.weapon ?? ''] ? (e.crude ? '守りの弱い、ひどい防具ができる' : '防具が手に入る') : e.crude ? '6回で折れる、ひどい武器ができる' : '武器が手に入る'); add(e.log, '木材が手に入る'); add(e.rope, 'ロープが手に入る'); add(e.iron, '鉄が手に入る'); add(e.food, '食材が手に入る'); add(e.cloth, '布が手に入る'); add(e.xp, '旅の経験がたまる'); add(e.skill, e.skill ? (e.skill.who ? `${nameOf(e.skill.who)}が「${KINDS[e.skill.k].name}」を身につける` : `「${KINDS[e.skill.k].name}」のスキルブックが手に入り、1人が身につけられる`) : ''); add(e.drill, e.drill ? (e.drill.k === 'own' ? '全員が、それぞれの得手の熟練度をためる' : `${e.drill.who ? nameOf(e.drill.who) : nameOf(bestPupil(g, e.drill.k as Kind).id)}が「${KINDS[e.drill.k].name}」の熟練度をためる`) : '');
+  add(e.mend, '武器の残り回数がもどる'); add(e.grow, '最大HPがのびる'); add(e.time, '期限がのびる'); add(e.reveal, 'まわりのマスがめくれる'); add(e.spy, '敵の居場所がわかる'); add(e.leap, '奥へ大きく進む'); add(e.elem, `${e.elem ? ELEM[e.elem].name : ''}の力が強まる`); add(e.chest, '宝箱が開く'); add(e.block, '道がひらける'); add(e.cell && e.cell !== 'plain', `ここが「${e.cell ? CELL[e.cell].name : ''}」に変わる`); add(e.turn, `${e.turn}ターンすぎる`); add(e.spawn, '敵が現れる'); add(e.next, '続きの出来事が起きる'); return out;
 }
-/** 札そのものを変える */
+/** マスそのものを変える */
 export function morph(t: Trip, c: Cell, kind: CellKind) { c.kind = kind; c.done = false; delete c.beast; delete c.trap; delete c.chest; if (kind === 'chest') c.chest = { diff: c.lv, locked: false, trap: null, read: true, open: false, loot: lootFor(t.tale) }; }
 /** 出来事では失敗すると必ず報いがある。自由な行動では大失敗のときだけ */
 export function choose(g: Game, c: Choice, grade: Grade, ck: Check, gentle = false): Note & Outcome {
   const fresh = !sheetOf(g.members[ck.who]!).skills[ck.kind]; mark(g.members[ck.who]!, ck.kind, grade); const ok = isOk(grade); const cell = here(g.trip!); const poor = ok && lacking(g, c); const e = poor ? c.crude!.good : ok ? c.good : gentle && grade === 'miss' ? undefined : c.bad; const r = effect(g, e, ck.who, grade === 'great' ? 1.5 : grade === 'bomb' ? (gentle ? 1 : 1.6) : 1);
   if (c.need && !poor && (ok || grade === 'bomb')) r.bits.push(...useMats(g, c));
-  // 心得のないままやってのけると、その場で身につく。大成功からひらめくこともある
+  // スキルのないままやってのけると、その場で身につく。大成功からひらめくこともある
   if (fresh && ok && (c.need?.lv || (grade === 'great' && chance(0.4))) && learn(g.members[ck.who]!, ck.kind)) r.bits.push(`${nm(g.members[ck.who]!)}は「${KINDS[ck.kind].name}」をひらめいた！`);
   if (grade === 'great' && isElem(ck.kind)) { /* 術で大成功すると、その場の力も動く */ g.trip!.elems[ck.kind] = Math.min(9, g.trip!.elems[ck.kind] + 1); }
-  // 自由な行動は札に覚えられる。はじめて果たした種類は、手帖に残って少しお金になる
+  // 自由な行動はマスに覚えられる。はじめて果たした種類は、記録に残って少しお金になる
   if (ok && !poor && c.deed && c.good?.skill) g.trip!.masters = (g.trip!.masters ?? 0) + 1;
-  if (ok) gain(g, 3); if (ok && !poor && c.deed) { (cell.did ??= []).push(c.deed); if (!c.deed.startsWith('aim:') && !g.feats.includes(c.deed)) { g.feats.push(c.deed); g.gold += 15; r.bits.push('手帖に新しい行い　お金+15'); } }
+  if (ok) gain(g, 3); if (ok && !poor && c.deed) { (cell.did ??= []).push(c.deed); if (!c.deed.startsWith('aim:') && !g.feats.includes(c.deed)) { g.feats.push(c.deed); g.gold += 15; r.bits.push('記録に新しい行い　お金+15'); } }
   return { ...note(`${poor ? c.crude!.ok : ok ? c.ok : c.ng}${r.bits.length ? `\n${r.bits.join('　')}` : ''}`, ok ? 'good' : 'bad'), ...r };
 }
 export function useItem(g: Game, id: ItemId, who: string, weapon?: number): Note | null {
   if (!g.bag[id]) return null; const m = g.members[who]!; if (id === 'salve') { const n = heal(m, 60); if (!n) return null; g.bag.salve -= 1; return note(`${nm(m)} HP+${n}`, 'good'); }
   if (id === 'elixir') { const top = sheetOf(m).maxLp; if (m.lp >= top) return null; m.lp = Math.min(top, m.lp + 2); g.bag.elixir -= 1; return note(`${nm(m)} LPがもどった`, 'good'); }
   if (id === 'whet') { const w = g.weapons.find((x) => x.id === weapon) ?? g.weapons.filter((x) => m.arms.includes(x.id)).sort((a, b) => a.dur - b.dur)[0]; if (!w || w.dur >= topOf(w)) return null; w.dur = Math.min(topOf(w), w.dur + 15); g.bag.whet -= 1; return note(`${weaponName(w)}を研いだ`, 'good'); }
+  if (id === 'orb') return useOrb(g, m) ? note(`${nm(m)}のスキルスロットを1つ増やせるようになった`, 'good') : null;
   if (id !== 'smoke') return null;
   const t = g.trip; const k = t && meeting(t); if (!k || k.boss) return null; drop(t, k.id); g.bag.smoke -= 1; return note('煙にまぎれて離れた。', 'good');
 }
