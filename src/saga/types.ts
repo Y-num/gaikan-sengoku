@@ -36,6 +36,8 @@ export interface Member {
   /** 0=中央 1〜6=上から時計回り 7〜18=外がわ（ランクか宝珠で開ける） */
   board: (Panel | null)[];
   arts: string[]; arms: [number | null, number | null];
+  /** 覚えている、研究でつくった魔法 */
+  spells: string[];
   /** 冒険を重ねて伸びた最大HP */
   grown: number;
   /** この冒険で使ったスキルの回数。終わったあとに出るパネルの種類を決める */
@@ -206,6 +208,8 @@ export interface Game {
   heard: string[]; folk: Record<string, number>; spoke: Record<string, number>;
   /** 酒場：街ごとの、きょうの客と場の空気 / 冒険地ごとの下調べ / 伝説の手がかり / ひらいている闇市 */
   inn: Record<string, { day: number; done: number[]; mood: number; acts: string[] }>; tips: Record<string, number>; clues: number; den: { at: string; till: number; v: number; stock: Weapon[] } | null;
+  /** 研究所：持っている魔素 / つくった魔法とその段 / しくじって得た手がかり / 属性ごとに究めた盤の魔法 */
+  lab: { motes: Record<Elem, number>; made: Record<string, number>; tries: Record<string, number>; school: Partial<Record<Elem, number>> };
   /** 冒険地ごとの、果たした段・回数・星・めくった割合 */
   sites: Record<string, { lv: number; n: number; stars: number; seen: number }>;
   /** 引き受けたクエスト / 街の掲示板 / 街の続きものの進み / 報告した数 */

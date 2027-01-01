@@ -33,10 +33,11 @@ import { came, Trek } from './Trek';
 import { Brand, Market, MapTab, QuestTab, TownShop, aimAt } from './World';
 import { Voices } from './Voices';
 import { Tavern } from './Tavern';
+import { Lab } from './Lab';
 import { askedToday, canDeep, folkOf, hasRoad } from '../saga/folk';
 
-type Tab = 'go' | 'talk' | 'inn' | 'quest' | 'deep' | 'shop' | 'forge' | 'crew' | 'hall';
-const TABS: [Tab, string][] = [['go', '地図'], ['talk', '会話'], ['inn', '酒場'], ['quest', '依頼'], ['deep', '百層'], ['crew', '仲間'], ['shop', '店'], ['forge', '鍛冶'], ['hall', '記録']];
+type Tab = 'go' | 'talk' | 'inn' | 'quest' | 'deep' | 'shop' | 'forge' | 'lab' | 'crew' | 'hall';
+const TABS: [Tab, string][] = [['go', '地図'], ['talk', '会話'], ['inn', '酒場'], ['quest', '依頼'], ['deep', '百層'], ['crew', '仲間'], ['shop', '店'], ['forge', '鍛冶'], ['lab', '研究'], ['hall', '記録']];
 const owner = (g: Game, wid: number) => Object.values(g.members).find((m) => m.arms.includes(wid) || m.wear.includes(wid))?.id;
 const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); bump(); toast(text); } else { sfx('cancel'); toast('お金が足りません'); } };
 
@@ -68,6 +69,7 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
           {g.stock.map((w) => <GearRow key={w.id} w={w} onClick={() => deal(!!buyGear(g, w), `${weaponName(w)}を買った。仲間の画面で身につけられます`)} right={<span className={g.gold < gearPrice(g, w) ? 'no' : ''}>{gearPrice(g, w)}</span>} />)}
         </>}
         {tab === 'forge' && <Smithy key={g.at} g={g} />}
+        {tab === 'lab' && <Lab key={g.at} g={g} busy={busy} />}
         {tab === 'crew' && <><p className="hint">旅立つ仲間　{g.party.length}/{PARTY}人</p><Books g={g} /><Bonds g={g} />
           <button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button>
           {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small><i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i>HP{s.max}　LP{s.maxLp}{(keysOf(m) > 0 || !rankLock(g, m)) && <em className="news">{keysOf(m) ? 'スロットを開けられる' : 'ランクアップできる'}</em>}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}</>}

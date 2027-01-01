@@ -6,6 +6,7 @@ import { ALL_KINDS, ARMS, KINDS, STATS, isArms, isElem, type Group } from './kin
 import { addUp, craft, isWear, localMods, modWorth, modsOf, own, refit, rollMod, weaponName, weaponPower, WEAR } from './gear';
 import { PERSON, PEOPLE } from './people';
 import { ARTS, artsOf, baseArt } from './arts';
+import { FORM, RECIPE, artId } from './weave';
 import { WEAPON } from './goods';
 import { chance, clamp, pick, rnd, shuffle } from './rng';
 
@@ -53,7 +54,7 @@ export function newMember(g: { weapons: Weapon[]; wears: Weapon[]; seq: number }
   p.arms.forEach((d, i) => { arms[i] = own(g, craft(d, 1 + lift)).id; });
   // 途中で加わる仲間は、物語の進みに合わせてパネルが育っている
   const board = Array.from({ length: SLOTS }, (_, i) => p.board[i] ?? null).map((x) => (x ? { kind: x.kind, lv: clamp(x.lv + Math.floor(lift / 2), 1, 5) } : null));
-  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], arms, grown: lift * 8, used: {}, know: {}, prac: {}, rank: 0, merit: Math.round(lift * 3), orbs: 0, open: [], wear: [null, null], gear: [], gifts: [], boost: [] };
+  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], spells: [], arms, grown: lift * 8, used: {}, know: {}, prac: {}, rank: 0, merit: Math.round(lift * 3), orbs: 0, open: [], wear: [null, null], gear: [], gifts: [], boost: [] };
   refit(g, m); m.hp = sheetOf(m).max; return m;
 }
 
@@ -63,6 +64,7 @@ export function artsFor(g: Game, m: Member): { art: string; weapon: number | nul
   for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (!w || w.dur <= 0) continue; const k = WEAPON[w.def]!.kind; for (const a of artsOf(k)) if ((a.tier === 0 || m.arts.includes(a.id)) && !out.some((o) => o.art === a.id)) out.push({ art: a.id, weapon: w.id }); }
   if (!out.some((o) => ARTS[o.art]!.kind === 'fist')) for (const a of artsOf('fist')) if (a.tier === 0 || m.arts.includes(a.id)) out.push({ art: a.id, weapon: null });
   for (const k of ALL_KINDS) if (isElem(k) && sk[k]) for (const a of artsOf(k)) if (a.tier === 0 || sk[k]! >= 3) out.push({ art: a.id, weapon: null });
+  for (const key of m.spells) { const r = RECIPE[key]!; const lv = g.lab.made[key]; if (lv && (sk[r.el] ?? 0) >= FORM[r.form].need) out.push({ art: artId(key, lv), weapon: null }); }
   return out;
 }
 export const weaponOf = (g: Game, id: number | null) => (id === null ? undefined : g.weapons.find((w) => w.id === id));

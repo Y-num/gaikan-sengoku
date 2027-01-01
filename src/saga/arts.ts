@@ -1,5 +1,6 @@
 /** 技と魔法。武器の種類ごとに基本の1手と、戦いの中でひらめく4手がある */
 import type { Ail, Arms, Elem } from './types';
+import { WOVEN } from './weave';
 
 export interface Art {
   id: string; name: string; kind: Arms | Elem; desc: string;
@@ -11,6 +12,8 @@ export interface Art {
   ail?: { a: Ail; turns: number; p: number };
   /** 味方に使う */
   aid?: 'heal' | 'guard' | 'might'; tier: number; fx: string;
+  /** 研究でつくった魔法の、混ぜた力。もう1つの不調 / 味方へのもう1つの効き目 / 不調を消す / 長く続くターン */
+  ail2?: { a: Ail; turns: number; p: number }; also?: 'heal' | 'guard' | 'might'; clean?: boolean; more?: number;
 }
 const T = (kind: Arms, fx: string, rows: [string, string, string, number, number, number, number, number, Partial<Art>?][]): Art[] =>
   rows.map(([id, name, desc, cost, wear, power, hits, lp, more], i) => ({ id, name, kind, desc, cost, wear, power, hits, lp, tier: i, fx, ...more }));
@@ -81,6 +84,6 @@ const list: Art[] = [
     ['sap', 'テイルウィンド', '味方ひとりの攻めを上げる', 8, 0, 0, { aid: 'might' }],
   ]),
 ];
-export const ARTS: Record<string, Art> = Object.fromEntries(list.map((a) => [a.id, a]));
+export const ARTS: Record<string, Art> = Object.fromEntries([...list, ...WOVEN].map((a) => [a.id, a]));
 export const artsOf = (k: Arms | Elem) => list.filter((a) => a.kind === k);
 export const baseArt = (k: Arms) => artsOf(k)[0]!;
