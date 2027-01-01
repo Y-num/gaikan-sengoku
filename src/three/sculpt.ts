@@ -10,7 +10,7 @@ const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1
 export function cloud(x: number, y: number, z: number) { const a = Math.floor(x); const b = Math.floor(y); const c = Math.floor(z); const f = (t: number) => t * t * (3 - 2 * t); const u = f(x - a); const v = f(y - b); const w = f(z - c); const l = (p: number, q: number, t: number) => p + (q - p) * t; return l(l(l(hash(a, b, c), hash(a + 1, b, c), u), l(hash(a, b + 1, c), hash(a + 1, b + 1, c), u), v), l(l(hash(a, b, c + 1), hash(a + 1, b, c + 1), u), l(hash(a, b + 1, c + 1), hash(a + 1, b + 1, c + 1), u), v), w); }
 
 /** 網の粗さ。盤の上の小さなコマは粗く、大写しの肖像は細かく作る */
-export const GRAIN = { k: 1 };
+export const GRAIN = { k: 1, /** 角を丸めず、箱を軽くする */ sharp: false };
 export class Sculpt {
   private ops: Op[] = []; private paints: { at: V3; r: V3; c: THREE.Color; soft: number }[] = [];
   private cell: number;

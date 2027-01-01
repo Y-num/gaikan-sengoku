@@ -9,7 +9,9 @@ import { GIFT_MAX } from '../saga/gifts';
 import { WEAR_SLOT } from '../saga/gear';
 import { ALL_KINDS, APT, KINDS, STAT, STATS } from '../saga/kinds';
 import { PERSON } from '../saga/people';
-import { bump, keep, toast } from '../play/store';
+import { bump, keep, toast, useUI } from '../play/store';
+import { forkAt, pathOf, soloArt } from '../saga/paths';
+import { PathBody, SoloCard } from './Path';
 import { leanText } from '../saga/parley';
 import { sfx } from '../audio/sfx';
 import { ORB_MAX, RANKS, RANK_TOP, bestOpen, keysOf, meritNeed, openSlot, rankFee, rankLock, rankUp, useOrb } from '../saga/rank';
@@ -24,14 +26,15 @@ import { honors, pursue } from '../play/fame';
 import { GearRow, GiftCard } from './Gear';
 
 export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: string; onClose: () => void; go?: (id: string) => void; more?: ReactNode }) {
-  const m = g.members[id]!; const p = PERSON[id]!; const s = sheetOf(m); const [slot, setSlot] = useState<0 | 1 | null>(null); const [worn, setWorn] = useState<0 | 1 | null>(null); const arts = artsFor(g, m); const near = progress(m).slice(0, 5); const more = bonusText(m.board); const [part, setPart] = useState(0);
+  const m = g.members[id]!; const p = PERSON[id]!; const s = sheetOf(m); const [slot, setSlot] = useState<0 | 1 | null>(null); const [worn, setWorn] = useState<0 | 1 | null>(null); const arts = artsFor(g, m); const near = progress(m).slice(0, 5); const more = bonusText(m.board); const [part, setPart] = useState(0); const { busy } = useUI();
   const put = (wid: number | null) => { arm(g, m, slot!, wid); sfx('confirm'); setSlot(null); keep(); bump(); }; const wear = (wid: number | null) => { putOn(g, m, worn!, wid); sfx('confirm'); setWorn(null); keep(); bump(); }; const skills = ALL_KINDS.filter((k) => s.skills[k]); const gifts = [...m.gifts.map((x) => ({ x, now: false })), ...m.boost.map((x) => ({ x, now: true }))];
   const best = () => { const n = dressUp(g, m); m.hp = g.trip ? Math.min(m.hp, sheetOf(m).max) : sheetOf(m).max; m.lp = g.trip ? Math.min(m.lp, sheetOf(m).maxLp) : sheetOf(m).maxLp; sfx(n ? 'confirm' : 'cancel'); toast(n ? `装備を${n}つ替えた` : 'いまの装備がいちばん合っています'); setSlot(null); setWorn(null); keep(); bump(); };
   const pry = (i: number) => { if (!openSlot(m, i)) return; if (!g.trip) m.hp = sheetOf(m).max; sfx('panel'); toast(`${slotName(i)}のスロットが開いた`); keep(); bump(); };
   return (
     <Sheet title={<><small>{p.epithet}</small>{p.name}</>} onClose={onClose}>
       {go && g.party.length > 1 && <div className="tabs-face">{g.party.map((x) => <button key={x} className={x === id ? 'on' : ''} onClick={() => { sfx('tap'); setSlot(null); setWorn(null); go(x); }} aria-label={PERSON[x]!.name}><Face id={x} size={38} /></button>)}</div>}
-      <div className="seg">{['能力', '装備', '技'].map((x, i) => <button key={x} className={part === i ? 'on' : ''} onClick={() => { sfx('tap'); setPart(i); }}>{x}</button>)}</div>
+      <div className="seg">{['能力', '装備', '技', '物語'].map((x, i) => <button key={x} className={part === i ? 'on' : ''} onClick={() => { sfx('tap'); setPart(i); }}>{x}{i === 3 && forkAt(m) >= 0 && <i className="news-dot" />}</button>)}</div>
+      {part === 3 && <div className="member-path"><h3>{pathOf(id)?.title}</h3><PathBody g={g} id={id} busy={busy} out={!!g.trip || !!g.dive} /></div>}
       {part === 0 && <><p className="bio">{p.bio}</p>{extra}{leanText(id).length > 0 && <ul className="leans" aria-label="話の得手不得手">{leanText(id).map((x) => <li key={x}>{x}</li>)}</ul>}
       <div className="vital"><span>HP</span><Bar v={m.hp} max={s.max} /><b>{Math.round(m.hp)}<small>/{s.max}</small></b><span>LP</span><Lp v={m.lp} max={s.maxLp} /><b>{m.lp}<small>/{s.maxLp}</small></b></div>
       <Ranks g={g} id={id} />
@@ -50,7 +53,7 @@ export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: 
       {([0, 1] as const).map((i) => { const w = g.wears.find((x) => x.id === m.wear[i]); const tail = worn === i ? 'やめる' : '替える'; const press = () => { sfx('tap'); setSlot(null); setWorn(worn === i ? null : i); }; const o = spareWear(g, i); return <div key={i} className="equip">{w ? <GearRow w={w} on={worn === i} onClick={press} right={tail} /> : <button className={`row ${worn === i ? 'on' : ''}`} onClick={press}><span><b>{WEAR_SLOT[i]}なし</b><small>{o.length ? `予備が${o.length}つある` : '何も身につけていない'}</small></span><em>{tail}</em></button>}
         {worn === i && <div className="options">{o.length === 0 && <p className="hint">余っている{WEAR_SLOT[i]}がありません。</p>}{o.sort((a, b) => fitOf(m, b) - fitOf(m, a)).map((x) => <GearRow key={x.id} w={x} onClick={() => wear(x.id)} />)}{w && <button className="row" onClick={() => wear(null)}><span><b>はずす</b></span></button>}</div>}</div>; })}
       </>}
-      {part === 2 && <Spells g={g} id={id} />}{part === 2 && <ul className="arts-list">{arts.map((a) => { const d = ARTS[a.art]!; return <li key={a.art}><Mark k={d.kind} size={22} /><b>{d.name}</b><small>{d.desc}</small></li>; })}</ul>}
+      {part === 2 && <Spells g={g} id={id} />}{part === 2 && soloArt(m) && <SoloCard id={id} got />}{part === 2 && <ul className="arts-list">{arts.map((a) => { const d = ARTS[a.art]!; return <li key={a.art}><Mark k={d.kind} size={22} /><b>{d.name}</b><small>{d.desc}</small></li>; })}</ul>}
       
     </Sheet>
   );

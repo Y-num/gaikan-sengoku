@@ -9,6 +9,7 @@ import { PARTY, dismiss, mainTale, refresh, toggleParty, townPlace } from '../sa
 import { sheetOf } from '../saga/grow';
 import { MOD, modText } from '../saga/gear';
 import { RANKS, keysOf, rankLock } from '../saga/rank';
+import { forkAt } from '../saga/paths';
 import { BONDS, bondsNow } from '../saga/bonds';
 import { MADE_MAX, madeCost } from '../saga/make';
 import { ready } from '../saga/quests';
@@ -19,7 +20,7 @@ import { DEEDS } from '../gm/deeds';
 import { honors } from '../play/fame';
 import { bump, keep, talk, toast, useUI } from '../play/store';
 import { sfx } from '../audio/sfx';
-import { Bar, Face, Lp, Mark, Sheet } from './bits';
+import { Bar, Face, Mark, Sheet } from './bits';
 import { GearRow } from './Gear';
 import { Pic } from './glyph';
 import { Hall } from './Hall';
@@ -30,18 +31,18 @@ import { MemberSheet } from './Member';
 export type Page = 'home' | 'crew' | 'bag' | 'quest' | 'hall';
 const NAME: Record<Page, string> = { home: 'メインメニュー', crew: '仲間', bag: '持ち物', quest: 'クエスト', hall: '記録' };
 /** 仲間のことで、できることがあるか */
-const crewNews = (g: Game) => bondsNow(g).length > 0 || g.party.some((id) => keysOf(g.members[id]!) > 0 || (!g.trip && !rankLock(g, g.members[id]!)));
+const crewNews = (g: Game) => bondsNow(g).length > 0 || Object.values(g.members).some((m) => forkAt(m) >= 0) || g.party.some((id) => keysOf(g.members[id]!) > 0 || (!g.trip && !rankLock(g, g.members[id]!)));
 export const MenuButton = ({ g, onClick }: { g: Game; onClick: () => void }) => <button className="menu-btn" onClick={onClick}><svg width="17" height="17" viewBox="0 0 17 17" aria-hidden><path d="M2 4h13M2 8.5h13M2 13h13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg><span>メインメニュー</span>{(crewNews(g) || (!g.trip && g.quests.some((q) => ready(g, q)))) && <i className="news-dot" />}</button>;
 
 export function MainMenu({ first, onClose, onHelp, onSettings, make, onMap }: { onMap: (id: string) => void; first: Page; onClose: () => void; onHelp: () => void; onSettings: () => void; make: (id?: string) => void }) {
   const { game, busy } = useUI(); const g = game!; const out = !!g.trip || !!g.dive; const [page, setPage] = useState<Page>(first); const [who, setWho] = useState<string | null>(null); const [bye, setBye] = useState<string | null>(null); const main = mainTale(g); const go = (p: Page) => { sfx('page'); setPage(p); };
-  const items: [Page, string, string, boolean][] = [['quest', 'lore', `メイン「${main?.title ?? '結び'}」　サブ ${g.quests.length}`, g.quests.some((q) => ready(g, q))], ['crew', 'party', `${Object.keys(g.members).length}人`, crewNews(g)], ['bag', 'chest', `道具 ${ITEM_IDS.reduce((n, i) => n + g.bag[i], 0)}　武具 ${g.weapons.length + g.wears.length}`, false], ['hall', 'ring', '実績・石碑・レリック・図鑑・行い', false]];
+  const items: [Page, string, string, boolean][] = [['quest', 'lore', `メイン「${main?.title ?? '結び'}」　サブ ${g.quests.length}　仲間の物語`, g.quests.some((q) => ready(g, q))], ['crew', 'party', `${Object.keys(g.members).length}人`, crewNews(g)], ['bag', 'chest', `道具 ${ITEM_IDS.reduce((n, i) => n + g.bag[i], 0)}　武具 ${g.weapons.length + g.wears.length}`, false], ['hall', 'ring', '実績・石碑・レリック・図鑑・行い', false]];
   return <div className="screen main-menu" role="dialog" aria-label="メインメニュー">
     <header className="menu-head">{page !== 'home' && <button className="btn back" onClick={() => { sfx('cancel'); setPage('home'); }}>もどる</button>}<h2>{NAME[page]}</h2><button className="btn" onClick={() => { sfx('cancel'); onClose(); }}>閉じる</button></header>
     <div className="menu-body" key={page}>
       {page === 'home' && <>
         <p className="menu-sum"><span><small>{out ? '冒険の途中' : 'いまいる街'}</small><b>{out ? g.trip?.tale.title ?? '百層の迷宮' : townPlace(g).name}</b></span><span><small>お金</small><b className="num">{g.gold}</b></span></p>
-        <div className="party-cards">{g.party.map((id) => { const m = g.members[id]!; const s = sheetOf(m); return <button key={id} onClick={() => { sfx('tap'); setWho(id); }}><Face id={id} size={54} /><span><b>{nameOf(id)}<i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i></b><span className="hpline"><small>HP</small><Bar v={m.hp} max={s.max} cls={m.hp < s.max * 0.3 ? 'low' : ''} /><em>{Math.round(m.hp)}/{s.max}</em></span><span className="hpline"><small>LP</small><Lp v={m.lp} max={s.maxLp} /><em>{m.lp}/{s.maxLp}</em></span></span></button>; })}</div>
+        <div className="party-strip">{g.party.map((id) => { const m = g.members[id]!; const s = sheetOf(m); return <button key={id} aria-label={`${nameOf(id)}　HP${Math.round(m.hp)}/${s.max}　LP${m.lp}/${s.maxLp}`} onClick={() => { sfx('tap'); setWho(id); }}><Face id={id} size={50} /><i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i>{forkAt(m) >= 0 && <i className="news-dot" />}<b>{nameOf(id)}</b><Bar v={m.hp} max={s.max} cls={m.hp < s.max * 0.3 ? 'low' : ''} /><small>{Math.round(m.hp)}/{s.max}</small><small className="lp">LP{m.lp}/{s.maxLp}</small></button>; })}</div>
         <nav className="menu-list" aria-label="メインメニュー">{items.map(([p, pic, sub, news]) => <button key={p} onClick={() => go(p)}><Pic n={pic} size={30} /><span><b>{NAME[p]}</b><small>{sub}</small></span>{news && <i className="news-dot" />}</button>)}</nav>
         <div className="row menu-foot"><button className="btn" onClick={onHelp}>あそびかた</button><button className="btn" onClick={onSettings}>設定</button></div></>}
       {page === 'crew' && <><h3>旅立つ仲間　<small>{g.party.length}/{PARTY}人</small></h3>

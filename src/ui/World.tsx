@@ -22,6 +22,8 @@ import { Chart } from './Chart';
 import { Mods } from './Gear';
 import { Stars } from './Hall';
 import { Trek } from './Trek';
+import { PathList } from './Path';
+import { forkAt } from '../saga/paths';
 
 const done = () => { keep(); bump(); honors(); };
 export const Level = ({ n }: { n: number }) => <span className="shop-lv" aria-label={`流通レベル${n}`}>{Array.from({ length: SHOP_TOP }, (_, i) => <i key={i} className={i < n ? 'on' : ''} />)}</span>;
@@ -79,10 +81,10 @@ export function Board({ g, busy, open }: { g: Game; busy: boolean; open: () => v
 }
 /** 受けたクエスト。メインとサブに分けて、ここだけで見る */
 export function QuestLog({ g, busy, out, show }: { g: Game; busy: boolean; out: boolean; show: (id: string) => void }) {
-  const [side, setSide] = useState(() => g.quests.some((q) => ready(g, q))); const main = mainTale(g); const h = heroOf(g);
+  const [part, setPart] = useState(() => (g.quests.some((q) => ready(g, q)) ? 1 : Object.values(g.members).some((m) => forkAt(m) >= 0) ? 2 : 0)); const side = part === 1; const main = mainTale(g); const h = heroOf(g);
   const turn = async (q: Quest) => { const r = report(g, q.id); if (!r) { sfx('cancel'); return; } sfx('victory'); jot((m) => earn(m, q.fame)); tally('quest'); tally(`qf:${q.form}`); tally(`qt:${q.at}`); refresh(g); const s = q.saga !== undefined ? SAGAS[q.at]![q.saga]! : null; if (s) await talk(s.close, s.title); done(); toast(`「${q.title}」　お金+${q.gold}　名声+${q.fame}${q.gift ? `　${giftText(q)}` : ''}${q.road ? `　${townName(q.road)}への道を教わった` : ''}${r.prize ? '　名のある品を手に入れた' : ''}${risen(g, q.at, r.up)}`); };
-  return <><div className="seg"><button className={side ? '' : 'on'} onClick={() => { sfx('tap'); setSide(false); }}>メインクエスト</button><button className={side ? 'on' : ''} onClick={() => { sfx('tap'); setSide(true); }}>サブクエスト　{g.quests.length}</button></div>
-    {!side && <><h3>{h.title}　<small>{g.chapter}/{h.tales.length}話</small></h3>{main ? out ? <div className="quest saga"><header><b>{main.title}</b><small>{townName(main.place)}</small></header><p>{main.goal.text}</p></div> : <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。</p>}
+  return <><div className="seg">{['メイン', `サブ　${g.quests.length}`, '仲間の物語'].map((x, i) => <button key={i} className={part === i ? 'on' : ''} onClick={() => { sfx('tap'); setPart(i); }}>{x}</button>)}</div>{part === 2 && <PathList g={g} busy={busy} out={out} />}
+    {part === 0 && <><h3>{h.title}　<small>{g.chapter}/{h.tales.length}話</small></h3>{main ? out ? <div className="quest saga"><header><b>{main.title}</b><small>{townName(main.place)}</small></header><p>{main.goal.text}</p></div> : <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。</p>}
       {g.chapter > 0 && <><h3>果たした話</h3><ol className="told">{h.tales.slice(0, g.chapter).map((t, i) => <li key={t.id}><small>第{i + 1}話</small><b>{t.title}</b><small>{townName(t.place)}</small></li>)}</ol></>}</>}
     {side && <>{!g.quests.length && <p className="hint">まだありません。</p>}
     {[...g.quests].sort((a, b) => Number(ready(g, b)) - Number(ready(g, a))).map((q) => { const have = haveOf(g, q); const ok = ready(g, q); const away = !!q.ware && q.at !== g.at; const site = siteOfQuest(q); return <div key={q.id} className={`quest ${ok ? 'ready' : ''} ${q.saga !== undefined ? 'saga' : ''}`}><header><b>{q.title}</b><small>{townName(q.at)}　{q.who}</small></header><p>{q.text}</p><div className="quest-bar"><Bar v={have} max={q.need} /><em>{have}/{q.need}</em></div><Pay q={q} /><div className="row">{out ? null : ok ? <button className="btn main" disabled={away || busy} onClick={() => void turn(q)}><b>{away ? `${townName(q.at)}で渡す` : q.ware ? '渡す' : '報告する'}</b></button> : site ? <button className="btn" onClick={() => show(site.id)}>{townName(site.at)}を地図で見る</button> : null}{!out && <button className="btn" onClick={() => { sfx('cancel'); dropQuest(g, q.id); done(); }}>やめる</button>}</div></div>; })}
@@ -93,7 +95,7 @@ const Pay = ({ q }: { q: Quest }) => <div className="pay"><span>お金 <b>{q.gol
 /* ───── 街の流通と商会、特産品 ───── */
 export function TownShop({ g }: { g: Game }) {
   const lv = lvOf(g); const next = nextTrust(g); const have = trustOf(g); const base = TRUST_AT[lv - 1]!; const cost = investCost(g); const t = TOWN[g.at]!; const guild = guildLv(g);
-  return <div className="town-card shop"><header><b>{townName(g.at)}の店</b><em>武具の段 {wareLv(g)}/{WARE_TOP}</em></header><div className="trade"><span>流通レベル <b>{lv}</b></span><Level n={lv} /><span>商会レベル <b>{guild}</b></span>{guild < GUILD_TOP ? <Bar v={g.guild - GUILD_AT[guild - 1]!} max={GUILD_AT[guild]! - GUILD_AT[guild - 1]!} /> : <small>最高</small>}</div>{next !== null ? <><Bar v={have - base} max={next - base} /><p>信用{have}/{next}。次の流通レベルで：{PERKS[lv + 1 <= SHOP_TOP ? lv + 1 : SHOP_TOP]}</p><button className="btn" onClick={() => { const r = invest(g); if (!r.ok) { sfx('cancel'); toast('お金が足りません'); return; } sfx('capture'); tally('invest'); restage(g); toast(`${townName(g.at)}に出資した。信用+12${risen(g, g.at, r.up)}`); done(); }}>出資する<small>{cost}</small></button></> : <p>「{t.prideName}」　{modText(t.pride)}</p>}</div>;
+  return <div className="town-card shop"><header><b>{townName(g.at)}の流通</b><em>武具の段 {wareLv(g)}/{WARE_TOP}</em></header><div className="trade"><span>流通レベル <b>{lv}</b></span><Level n={lv} /><span>商会レベル <b>{guild}</b></span>{guild < GUILD_TOP ? <Bar v={g.guild - GUILD_AT[guild - 1]!} max={GUILD_AT[guild]! - GUILD_AT[guild - 1]!} /> : <small>最高</small>}</div>{next !== null ? <><Bar v={have - base} max={next - base} /><p>信用{have}/{next}。次の流通レベルで：{PERKS[lv + 1 <= SHOP_TOP ? lv + 1 : SHOP_TOP]}</p><button className="btn" onClick={() => { const r = invest(g); if (!r.ok) { sfx('cancel'); toast('お金が足りません'); return; } sfx('capture'); tally('invest'); restage(g); toast(`${townName(g.at)}に出資した。信用+12${risen(g, g.at, r.up)}`); done(); }}>出資する<small>{cost}</small></button></> : <p>「{t.prideName}」　{modText(t.pride)}</p>}</div>;
 }
 const tag = (r: number) => (r < 0.75 ? ['とても安い', 'low'] : r < 0.95 ? ['安い', 'low'] : r < 1.15 ? ['ふつう', ''] : r < 1.4 ? ['高い', 'high'] : ['とても高い', 'high']) as [string, string];
 export function Market({ g }: { g: Game }) {

@@ -1,6 +1,7 @@
 /** 技と魔法。武器の種類ごとに基本の1手と、戦いの中でひらめく4手がある */
 import type { Ail, Arms, Elem } from './types';
 import { WOVEN } from './weave';
+import { OWNS, SOLOS } from './solo';
 import { SECRETS } from './secret';
 
 export interface Art {
@@ -17,6 +18,8 @@ export interface Art {
   ail2?: { a: Ail; turns: number; p: number }; also?: 'heal' | 'guard' | 'might'; clean?: boolean; more?: number;
   /** 体勢をくずす力(倍) / 使う闘志 / 切り札 / 合体技の相手に要る技能 / その場の物や、とっさの一手 */
   poise?: number; heat?: number; ult?: boolean; mate?: Arms | Elem; prop?: boolean;
+  /** 本人だけの固有技。1つの戦いで1度きり / 味方すべてに付く良い効き目 / わき上がる闘志 / 与えた傷を吸う割合(%) / 倒れた味方を起こすときのHPの割合 */
+  solo?: boolean; boon?: { a: Ail; turns: number }[]; zeal?: number; drink?: number; rise?: number;
 }
 const T = (kind: Arms, fx: string, rows: [string, string, string, number, number, number, number, number, Partial<Art>?][]): Art[] =>
   rows.map(([id, name, desc, cost, wear, power, hits, lp, more], i) => ({ id, name, kind, desc, cost, wear, power, hits, lp, tier: i, fx, ...more }));
@@ -104,6 +107,6 @@ const list: Art[] = [
     ['gale', 'ゲイルカッター', '敵すべてを斬り、血を流させる', 12, 1, 1, { all: true, ail: { a: 'bleed', turns: 3, p: 0.6 } }],
   ]),
 ];
-export const ARTS: Record<string, Art> = Object.fromEntries([...list, ...WOVEN, ...SECRETS].map((a) => [a.id, a]));
+export const ARTS: Record<string, Art> = Object.fromEntries([...list, ...WOVEN, ...SECRETS, ...SOLOS, ...OWNS].map((a) => [a.id, a]));
 export const artsOf = (k: Arms | Elem) => list.filter((a) => a.kind === k);
 export const baseArt = (k: Arms) => artsOf(k)[0]!;

@@ -9,6 +9,7 @@ import { sheetOf } from './grow';
 import { topOf } from './gear';
 import { ELEM, isArms, isElem } from './kinds';
 import { pierce } from './traits';
+import { soloArt } from './paths';
 import { CAP, LORD, fallBack } from './edge';
 import { chance, clamp, pick } from './rng';
 
@@ -22,6 +23,8 @@ function grip(g: Game, m: Member, k: Kind): { weapon: number | null } | null {
 export interface Pickable { art: string; weapon: number | null; mate?: string }
 /** 切り札。得意な順に3つまで */
 export const ultsOf = (g: Game, f: Fighter): Pickable[] => { const m = memberOf(g, f); return ULTS.flatMap((u) => { const h = grip(g, m, u.kind); return h ? [{ art: u.id, weapon: h.weapon, n: skillOf(m, u.kind) }] : []; }).sort((a, b) => b.n - a.n).slice(0, 3).map(({ art, weapon }) => ({ art, weapon })); };
+/** 本人の物語を果たした者の固有技。武器を選ばず、1つの戦いで1度だけ */
+export const soloOf = (g: Game, b: Battle, f: Fighter): Pickable[] => { const m = memberOf(g, f); const a = soloArt(m); if (!a || b.tried.includes(`${a.id}:${f.uid}`)) return []; const held = m.arms.find((id) => g.weapons.some((w) => w.id === id)) ?? null; return [{ art: a.id, weapon: isElem(a.kind) ? null : grip(g, m, a.kind)?.weapon ?? held }]; };
 /** いまの顔ぶれで出せる合体技 */
 export const duosOf = (g: Game, b: Battle, f: Fighter): Pickable[] => { const m = memberOf(g, f); const pals = side(b, 'ally').filter((x) => x !== f && !x.ail.stun); return DUOS.flatMap((d) => { const pair = (a: Kind, c: Kind) => { const h = grip(g, m, a); if (!h || skillOf(m, a) < 1) return null; const p = pals.filter((x) => grip(g, memberOf(g, x), c) && skillOf(memberOf(g, x), c) >= 1).sort((x, y) => skillOf(memberOf(g, y), c) - skillOf(memberOf(g, x), c))[0]; return p ? { art: d.id, weapon: h.weapon, mate: p.uid } : null; }; const r = pair(d.kind, d.mate!) ?? pair(d.mate!, d.kind); return r ? [r] : []; }); };
 export const propsOf = (b: Battle): Pickable[] => b.props.map((id) => ({ art: id, weapon: null }));
@@ -83,10 +86,12 @@ export function bestForm(b: Battle, plan: Plan[] = []): string {
 }
 /** 切り札・地形・身構えまで含めた、おまかせの手 */
 export function advise(g: Game, b: Battle, have: Plan[] = []): Plan[] {
-  const out = suggest(g, b, have); const foes = side(b, 'foe'); const al = side(b, 'ally').filter((f) => !f.ail.stun); if (!foes.length || !al.length) return out; const hard = b.boss || foes.some((f) => f.elite) || foes.length >= 3; const aim = out.find((p) => ARTS[p.art] && !ARTS[p.art]!.aid)?.target ?? foes[0]!.uid; const swap = (who: string, x: Pickable) => { for (let i = out.length - 1; i >= have.length; i--) if (out[i]!.who === who && !ARTS[out[i]!.art]?.aid && !ARTS[out[i]!.art]?.heat && !ARTS[out[i]!.art]?.prop) { out[i] = { who, art: x.art, weapon: x.weapon, target: aim, ...(x.mate ? { mate: x.mate } : {}) }; return true; } return false; };
+  const out = suggest(g, b, have); const foes = side(b, 'foe'); const al = side(b, 'ally').filter((f) => !f.ail.stun); if (!foes.length || !al.length) return out; const hard = b.boss || foes.some((f) => f.elite) || foes.length >= 3; const aim = out.find((p) => ARTS[p.art] && !ARTS[p.art]!.aid)?.target ?? foes[0]!.uid; const swap = (who: string, x: Pickable) => { for (let i = out.length - 1; i >= have.length; i--) if (out[i]!.who === who && !ARTS[out[i]!.art]?.aid && !ARTS[out[i]!.art]?.heat && !ARTS[out[i]!.art]?.prop && !ARTS[out[i]!.art]?.solo) { out[i] = { who, art: x.art, weapon: x.weapon, target: aim, ...(x.mate ? { mate: x.mate } : {}) }; return true; } return false; };
   const score = (x: Pickable) => { const a = ARTS[x.art]!; return a.aid ? 0 : a.power * a.hits * (a.all ? 1 + Math.min(3, foes.length) * 0.3 : 1) * (weakOf(find(b, aim)) === a.kind ? 1.4 : 1) * pierce(find(b, aim), a, weakOf(find(b, aim)) === a.kind).rate + a.lp * 0.15; };
   const left = b.heat - heatOf(out); if (hard || b.heat >= 85) { const c = al.flatMap((f) => [...ultsOf(g, f), ...duosOf(g, b, f)].map((x) => ({ f, x, v: score(x) / (ARTS[x.art]!.mate ? 0.85 : 1) }))).filter((o) => o.v > 0 && ARTS[o.x.art]!.heat! <= left).sort((p, q) => q.v - p.v); for (const o of c) if (swap(o.f.uid, o.x)) break; }
   if (hard && !have.length && !out.some((p) => ARTS[p.art]?.prop)) { const o = propsOf(b).map((x) => ({ x, v: score(x) })).sort((p, q) => q.v - p.v)[0]; const f = [...al].sort((x, y) => y.stats.str + y.stats.mag - x.stats.str - x.stats.mag)[0]!; if (o) swap(f.uid, o.x); }
+  // 固有技は、手ごわい相手に出しおしまない。味方を助ける技は、傷ついた者がいるときに使う
+  if (hard) for (const f of al) { const x = soloOf(g, b, f)[0]; if (!x || out.some((p) => p.art === x.art && p.who === f.uid)) continue; const a = ARTS[x.art]!; if (a.aid && !(b.fighters.some((y) => y.side === 'ally' && (y.out && a.rise)) || al.some((y) => y.hp < y.max * 0.55) || foes.some(charging))) continue; if (swap(f.uid, x)) { if (a.aid) out.find((p) => p.art === x.art)!.target = f.uid; break; } }
   const low = al.find((f) => f.ref === g.hero && f.hp < f.max * 0.3); if (low && al.length === 1 && foes.some(charging) && !have.length) out[0] = { who: low.uid, art: 'm:brace', weapon: null, target: low.uid };
   return out.slice(0, ACTS);
 }

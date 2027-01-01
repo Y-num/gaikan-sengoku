@@ -8,7 +8,6 @@ import { dull, fullPower, isWear, modsOf, needOf, ripe, roadOfGear, stepFor, wei
 import { PARTS, PART, ROADS, ROAD_AT, haulText, partHave } from '../saga/parts';
 import { melt, melted, moteText, readOrder, runesOf, scraps } from '../saga/rune';
 import { RECIPE, nameOfRecipe } from '../saga/weave';
-import { townName } from '../saga/towns';
 import { TOWN } from '../saga/wares';
 import { bump, keep, toast } from '../play/store';
 import { honors, tally } from '../play/fame';
@@ -45,7 +44,7 @@ export function Smithy({ g, busy }: { g: Game; busy: boolean }) {
     const barred = !x.w.shop && ['forge', 'retune', 'brand', 'imbue', 'boost'].includes(x.job); setReply({ q, n, text: barred ? `「${name}は拾い物だな。こいつは、もう打てん。とかせば、いい素材になる」` : x.unknown ? `「${name}だな。だが、その魔法は魔導書にないぞ」` : x.k && runesOf(x.w).some((r) => r.k === x.k) ? `「${name}には、もう「${nameOfRecipe(RECIPE[x.k]!)}」が宿っている」` : x.k ? `「${name}に「${nameOfRecipe(RECIPE[x.k]!)}」だな」` : x.part ? `「${name}に、${PART[x.part]!.name}だな」` : `「${name}を${ASKED[x.job]}んだな」`.replace('を刻印を押すんだな', 'に刻印を押すんだな') }); };
   const [open, setOpen] = useState<number | null>(null); const [side, setSide] = useState<'arms' | 'wear'>('arms'); const list = [...(side === 'arms' ? g.weapons : g.wears)].sort((a, b) => Number(!ownerOf(g, a.id)) - Number(!ownerOf(g, b.id)) || Number(!!b.shop) - Number(!!a.shop) || b.plus - a.plus || b.rar - a.rar);
   const junk = [...spare(g), ...spareWear(g)].filter((w) => !w.shop && w.rar <= 1 && !w.runes); const hurt = g.weapons.filter((w) => ownerOf(g, w.id) && repairCost(g, w.id) > 0); const bill = hurt.reduce((n, w) => n + repairCost(g, w.id), 0);
-  return <><p className="hint strong">{townName(g.at)}の鍛冶：{OFF[TOWN[g.at]!.smith]}　刻印「{TOWN[g.at]!.seal}」</p>
+  return <><p className="hint strong">{OFF[TOWN[g.at]!.smith]}　刻印「{TOWN[g.at]!.seal}」</p>
     <form className="free" onSubmit={(e) => { e.preventDefault(); ask(); }}><input value={said} onChange={(e) => setSaid(e.target.value)} placeholder="鍛冶屋への頼みを自由に書く" maxLength={60} aria-label="鍛冶屋への頼み" enterKeyHint="send" /><button type="submit" disabled={!said.trim() || busy} aria-label="伝える"><Icon n="send" /></button></form>{reply && <div className="chat inn-word" key={reply.n}><div className="reply" aria-live="polite"><p className="you">{reply.q}</p><p>{reply.text}</p></div></div>}
     <div className="seg"><button className={side === 'arms' ? 'on' : ''} onClick={() => { sfx('tap'); setSide('arms'); }}>武器<small>{g.weapons.length}</small></button><button className={side === 'wear' ? 'on' : ''} onClick={() => { sfx('tap'); setSide('wear'); }}>防具と飾り<small>{g.wears.length}</small></button></div>
     {hurt.length > 1 && <button className="row" onClick={() => { if (g.gold < bill) { deal(false, ''); return; } hurt.forEach((w) => repair(g, w.id)); deal(true, `武器${hurt.length}つを直した`); }}><span><b>使っている武器をまとめて直す</b><small>{hurt.length}つ</small></span><em className={g.gold < bill ? 'no' : ''}>{bill}</em></button>}

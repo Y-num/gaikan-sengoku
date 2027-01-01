@@ -353,21 +353,21 @@ const readLook = (key: string): Look => { try { return JSON.parse(key.slice(5)) 
 /** 盤に立てる台座。黒い塗りの台に、土をひとすくい */
 function plinth(b: B, c: string, r = 0.5) { b.add(turned([[0, -0.11], [r, -0.11], [r + 0.02, -0.095], [r + 0.016, -0.06], [r - 0.012, -0.035], [r - 0.006, -0.012], [r - 0.03, 0], [r - 0.05, 0]], undefined, 56), '#16130f', {}, 'gloss'); b.add(ring(r + 0.008, 0.0085, Math.PI * 2, 56), c, { at: [0, -0.062, 0], rot: [Math.PI / 2, 0, 0] }, 'metal'); b.add(turned([[r - 0.045, -0.004], [r * 0.7, 0.004], [r * 0.3, 0.007], [0, 0.008]], undefined, 40), '#5a4a38', {}, 'ground'); b.add(blades(70, (i) => { const a = rnd(i, 1) * 6.283; const d = r * (0.62 + 0.27 * rnd(i, 2)); return { p: [Math.cos(a) * d, 0, Math.sin(a) * d], d: [(rnd(i, 3) - 0.5) * 0.8, 1, (rnd(i, 4) - 0.5) * 0.8], l: 0.035 + rnd(i, 5) * 0.045, w: 0.0045, c: new THREE.Color('#5f6a38').lerp(new THREE.Color('#a39a5c'), rnd(i, 6)) }; }), '', {}, 'leaf'); }
 
-export interface FigureOpt { plinth?: string; /** またがった姿 */ ride?: boolean; /** 大写し用の細かい彫り */ fine?: boolean }
+export interface FigureOpt { plinth?: string; /** またがった姿 */ ride?: boolean; /** 大写し用の細かい彫り */ fine?: boolean; /** 遠くに小さく立つとき用の、軽い彫り */ far?: boolean }
 const cache = new Map<string, Parts>();
 /** 自作の姿は組み合わせが多いので、古いものから手放す */
 function trim() { const o = [...cache.keys()].filter((k) => k.startsWith('look:')); for (const k of o.slice(0, Math.max(0, o.length - 24))) { Object.values(cache.get(k)!).forEach((g) => g.dispose()); cache.delete(k); } }
 /** key: 人物ID / look:自作の見た目 / mon:魔物 / mob:勢力:兵種。color は一般兵の旗の色 */
 export function figure(who: string, color: string, opt: FigureOpt = {}): THREE.Group {
   const key = figOf(who);
-  const id = `${key}@${key in FIGURES ? '' : color}@${opt.plinth ?? ''}${opt.ride ? 'r' : ''}${opt.fine ? 'f' : ''}`; let parts = cache.get(id);
+  const id = `${key}@${key in FIGURES ? '' : color}@${opt.plinth ?? ''}${opt.ride ? 'r' : ''}${opt.fine ? 'f' : opt.far ? 'l' : ''}`; let parts = cache.get(id);
   if (!parts) {
-    const b = new Builder(0.34); b.base = 'cloth'; b.mute = 0.16; b.dim = 0.84; riding = !!opt.ride; GRAIN.k = opt.fine ? 1 : 1.5;
+    const b = new Builder(0.34); b.base = 'cloth'; b.mute = 0.16; b.dim = 0.84; riding = !!opt.ride; GRAIN.k = opt.fine ? 1 : opt.far ? 2.6 : 1.5; GRAIN.sharp = !!opt.far;
     if (Object.hasOwn(FIGURES, key)) FIGURES[key]!(b);
     else if (key.startsWith('look:')) dress(b, readLook(key));
     else if (key.startsWith('mon:')) (MONSTERS[key.slice(4)] ?? MONSTERS.slime)!(b);
     else { const p = key.split(':'); const faction = p[0] === 'mob' ? p[1]! : 'free'; const cls = ((p[0] === 'mob' ? p[2] : p[1]) ?? 'sword') as ClassId; const c = mixColor(color, '#3a2a20', 0.15); (KIT[cls] ?? KIT.sword)(b, c, mixColor(color, '#15161d', 0.55)); head(b, (q) => (HEADS[faction] ?? HEADS.free)!(q, c)); }
-    riding = false; if (opt.plinth) plinth(b, opt.plinth); GRAIN.k = 1;
+    riding = false; if (opt.plinth) plinth(b, opt.plinth); GRAIN.k = 1; GRAIN.sharp = false;
     parts = b.merged(); cache.set(id, parts); if (key.startsWith('look:')) trim();
   }
   return toGroup(parts);

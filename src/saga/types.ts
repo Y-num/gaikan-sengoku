@@ -52,6 +52,8 @@ export interface Member {
   /** 所属する魔術師塔と、そこでの位と功績。入門していなければ無い */
   tower?: { id: TowerId; rank: number; pts: number };
   /** 覚えている、研究でつくった魔法 */
+  /** 本人の物語の進みと、1話目と2話目のあとに選んだ生き方。選ぶ前は -1 */
+  path: { ch: number; pick: [number, number] };
   spells: string[];
   /** 冒険を重ねて伸びた最大HP */
   grown: number;
@@ -127,7 +129,7 @@ export interface Tale {
   size: number; turns: number;
   brief: string; open: Line[]; events: Happening[];
   goal: { kind: 'boss' | 'reach' | 'gather'; text: string; foes?: string[]; lines?: Line[]; need?: number };
-  close: Line[]; join?: string[]; gold: number;
+  close: Line[]; join?: string[]; gold: number; /** 仲間の物語の、だれの何話目か */ path?: { who: string; ch: number };
   main: boolean;
   /** 百層の迷宮なら何層目か。敵の強さの倍率と、その層のしきたり */
   floor?: number; power?: number; twist?: Twist;
@@ -294,6 +296,8 @@ export type BattleEvent =
   | { t: 'act'; uid: string; name: string; lv: number; style: 'melee' | 'shot' | 'spell' | 'self'; fx: string; targets: string[] }
   | { t: 'hit'; uid: string; dmg: number; hp: number; lp: number; lpDmg: number; chain: number; crit?: boolean }
   | { t: 'heal'; uid: string; hp: number; n: number }
+  /** 倒れた味方が起き上がる */
+  | { t: 'rise'; uid: string; hp: number; lp: number }
   | { t: 'ail'; uid: string; ail: Ail; on: boolean }
   | { t: 'miss'; uid: string }
   | { t: 'react'; uid: string; name: string }

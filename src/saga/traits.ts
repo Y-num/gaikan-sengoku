@@ -23,6 +23,7 @@ export const TRAIT: Record<string, Trait> = Object.fromEntries(list.map((x) => [
 const OF: Record<string, string[]> = {
   crab: ['shell'], moth: ['wing'], wisp: ['ghost'], zealot: ['flame'], acolyte: ['veil'], treant: ['regen'], golem: ['shell'], reaper: ['veil'], coffinguard: ['shell'], drake: ['wing'], shade: ['ghost'], lizard: ['shell'], bear: ['regen'],
   'B:bear': ['regen'], 'B:drake': ['wing'], 'B:maw': ['ghost', 'regen'], 'B:king': ['shell'], 'B:brunna': ['shell'], 'B:bruno': ['veil'], 'B:violetta': ['wing'], 'B:balthazar': ['flame'], 'B:ignacia': ['flame', 'veil'], 'B:golem': ['shell'], 'B:treant': ['regen'], 'B:gardrik': ['veil', 'regen'],
+  'B:graywolf': ['regen'], 'B:captain': ['shell'], 'B:ram': ['shell'], 'B:owl': ['veil'], 'B:keeper': ['ghost'], 'B:mask': ['shell'], 'B:lender': ['veil'], 'B:elsa': ['flame'], 'B:liar': ['ghost'], 'B:storm': ['wing'], 'B:elder': ['regen'], 'B:titan': ['shell'],
 };
 export const traitsOfFoe = (id: string): Trait[] => (OF[id] ?? []).map((x) => TRAIT[x]!);
 /** いま働いている性質。体勢がくずれた敵には、何も残らない */

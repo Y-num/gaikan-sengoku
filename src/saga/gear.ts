@@ -1,5 +1,6 @@
 /** 装備のゆらぎ。同じ名の品でも、希少度・出来・長持ち・効果が毎回ちがう。効果はパネルの付加効果とタレントにも使う */
 import type { Ail, Elem, Game, Kind, Member, Mod, Stat, Weapon } from './types';
+import { pathMods } from './paths';
 import { ALL_KINDS, CRAFTS, ELEM, ELEMS, KINDS, STAT, STATS, isArms } from './kinds';
 import { WEAPON, WEAPONS, type WeaponDef } from './goods';
 import { chance, clamp, pick, rnd } from './rng';
@@ -152,7 +153,7 @@ export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '最高の出来' : w.q >= 1.
 
 /** 身につけている物の効果を、本人の控えに写す */
 export function refit(x: Pick<Game, 'weapons' | 'wears'> & Partial<Pick<Game, 'perks' | 'goods' | 'towns' | 'bonds' | 'sites'>>, m: Member) {
-  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...addedMods(w).filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); out.push(...wareMods(x.goods), ...prideMods(x.towns), ...farMods(x.sites), ...bondMods(x.bonds)); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
+  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...addedMods(w).filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); out.push(...wareMods(x.goods), ...prideMods(x.towns), ...farMods(x.sites), ...bondMods(x.bonds), ...pathMods(m)); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
 }
 /** 不調を与える効果 */
 export const AIL_MODS: [string, Ail, number][] = [['a:poison', 'poison', 3], ['a:soft', 'soft', 2], ['a:stun', 'stun', 1]];

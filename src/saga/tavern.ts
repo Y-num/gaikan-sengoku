@@ -1,4 +1,5 @@
 /** 酒場。客から話を聞き出す。話術が高いほど奥の席まで通され、情報の価値も上がる */
+import { fairOf } from './fair';
 import type { Game, Grade, Kind, Tale, Weapon } from './types';
 
 import { find, craft, own, valueOf } from './gear';
@@ -58,7 +59,7 @@ export const askCheck = (g: Game, x: Guest): Check => check(g, 'talk', Math.max(
 const POINT: Record<Grade, number> = { great: 3, good: 2, miss: 1, bomb: 1 };
 /** 話すほど口がうまくなる。段が上がったら、その知らせを返す */
 function train(g: Game, grade: Grade): string | null { const m = g.members[talker(g)]!; const lv = skilled(m, 'talk'); if (lv >= KNOW_MAX) return null; const k: Kind = 'talk'; const need = needFor(k, lv); m.prac[k] = (m.prac[k] ?? 0) + POINT[grade]; if (m.prac[k]! < need) return null; m.prac[k]! -= need; learn(m, k); return `${nameOf(m.id)}の話術が${lv + 1}段になった`; }
-export const drinkCost = (g: Game) => 20 + TOWN[g.at]!.level * 12;
+export const drinkCost = (g: Game) => Math.round((20 + TOWN[g.at]!.level * 12) * (1 - (fairOf(g)?.drink ?? 0)));
 
 /* ───── 聞いた話 ───── */
 /** 下調べの深さごとに、盤ではじめからわかること */

@@ -7,7 +7,7 @@ import { FORMS, MOVES } from './tactics';
 import { artsFor, weaponOf } from './grow';
 import { WEAPON } from './goods';
 import { isElem } from './kinds';
-import { aimOf, advise, duosOf, heatOf, movesFor, nameOfAct, ultsOf, type Pickable } from './ploy';
+import { aimOf, advise, duosOf, heatOf, movesFor, nameOfAct, soloOf, ultsOf, type Pickable } from './ploy';
 import { nameOf } from './people';
 
 export interface Orders { plan: Plan[]; form: string | null; said: string; ok: boolean }
@@ -35,7 +35,7 @@ export function readOrders(g: Game, b: Battle, text: string, have: Plan[], focus
     const crew = subj.length ? subj : whole ? al : last.length && !named.length && part !== parts[0] ? last : []; const me = al.find((f) => f.uid === cur) ?? al[0]!; const free = (fs: Fighter[]) => [...fs].sort((x, y) => plan.filter((p) => p.who === x.uid).length - plan.filter((p) => p.who === y.uid).length);
     const any = crew.length ? crew : free(al.filter((f) => f !== obj)).sort((x, y) => Number(y === me) - Number(x === me)); const team = any.length ? any : al; if (subj.length) last = subj; const many = whole || subj.length > 1;
     // 技の名前がそのまま書かれている
-    const spelled = team.flatMap((f) => [...artsFor(g, g.members[f.ref]!), ...ultsOf(g, f), ...duosOf(g, b, f)].filter((x) => part.includes(ARTS[x.art]!.name)).map((x) => ({ f, x }))).sort((p, q) => ARTS[q.x.art]!.name.length - ARTS[p.x.art]!.name.length)[0];
+    const spelled = team.flatMap((f) => [...artsFor(g, g.members[f.ref]!), ...soloOf(g, b, f).filter((x) => !plan.some((p) => p.who === f.uid && p.art === x.art)), ...ultsOf(g, f), ...duosOf(g, b, f)].filter((x) => part.includes(ARTS[x.art]!.name) || (ARTS[x.art]!.solo && /固有技|固有スキル|とっておき/.test(part))).map((x) => ({ f, x }))).sort((p, q) => ARTS[q.x.art]!.name.length - ARTS[p.x.art]!.name.length)[0];
     if (spelled) { add(spelled.f, spelled.x, ARTS[spelled.x.art]!.aid ? (obj ?? spelled.f).uid : aim.uid); continue; }
     const best = (f: Fighter, l: Pickable[]) => [...l].sort((x, y) => { const v = (p: Pickable) => { const a = ARTS[p.art]!; return a.power * a.hits * (WIDE.test(part) === !!a.all ? 1.6 : 1) * (1 + aimOf(g, b, { who: f.uid, art: p.art, ...(p.mate ? { mate: p.mate } : {}) }) * 0.12) * (1 + (WEAPON[weaponOf(g, p.weapon)?.def ?? '']?.power ?? 0) / 60); }; return v(y) - v(x); })[0];
     if (DUO.test(part)) { const c = team.map((f) => ({ f, x: best(f, duosOf(g, b, f).filter((x) => !subj.length || subj.length < 2 || subj.some((s) => s.uid === x.mate))) })).find((o) => o.x); if (c?.x) { add(c.f, c.x, ARTS[c.x.art]!.aid ? c.f.uid : aim.uid); continue; } no ||= '合体技を出せる組み合わせがない'; if (!HIT.test(part)) continue; }

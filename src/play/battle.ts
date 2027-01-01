@@ -28,7 +28,7 @@ const first = (b: ReturnType<typeof F.startBattle>) => [...F.side(b, 'foe')].sor
 /* ───── 行動を決める ───── */
 export const ready = (uid: string) => { const f = F.find(B(), uid); return !f.out && !f.ail.stun; };
 export function addPlan(who: string, art: string, weapon: number | null, target?: string, mate?: string) {
-  if (ui.phase !== 'plan' || ui.plan.length >= F.ACTS) return; const a = ARTS[art]; if (a?.heat && heatOf(ui.plan) + a.heat > B().heat) { toast('闘志が足りません'); return; } const to = target ?? (a?.aid ? who : ui.focus ?? first(B())); if (!to) return; sfx('tap'); set({ plan: [...ui.plan, { who, art, weapon, target: to, ...(mate ? { mate } : {}) }] });
+  if (ui.phase !== 'plan' || ui.plan.length >= F.ACTS) return; const a = ARTS[art]; if (a?.heat && heatOf(ui.plan) + a.heat > B().heat) { toast('闘志が足りません'); return; } if (a?.solo && ui.plan.some((p) => p.who === who && p.art === art)) return; const to = target ?? (a?.aid ? who : ui.focus ?? first(B())); if (!to) return; sfx('tap'); set({ plan: [...ui.plan, { who, art, weapon, target: to, ...(mate ? { mate } : {}) }] });
 }
 /** 陣形を変える。何度でも変えられる */
 export const array = (id: string) => { if (ui.phase !== 'plan' || !FORM[id]) return; sfx('tap'); B().form = id; views.battle?.sync(B()); bump(); };

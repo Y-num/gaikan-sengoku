@@ -1,4 +1,5 @@
 /** 地図と街。移動、特産品の売り買い、信用と流通、商会、刻印、何度でも行ける冒険地 */
+import { fairOf } from './fair';
 import type { Game, Mod, Tale, Weapon } from './types';
 import { PLACES } from './places';
 import { FOES } from './foes';
@@ -33,7 +34,7 @@ export const investCost = (g: Game) => 90 + lvOf(g) * 70;
 export function invest(g: Game): { ok: boolean; up: number | null } { const n = investCost(g); if (g.gold < n || lvOf(g) >= SHOP_TOP) return { ok: false, up: null }; g.gold -= n; profit(g, n / 10); return { ok: true, up: trust(g, g.at, 12) }; }
 /** 街の店での割引 */
 export const townOff = (g: Game) => (lvOf(g) - 1) * 0.03;
-export const smithOff = (g: Game, job: 'forge' | 'retune' | 'repair') => (TOWN[g.at]?.smith === job ? 0.7 : 1) * (1 - townOff(g));
+export const smithOff = (g: Game, job: 'forge' | 'retune' | 'repair') => (TOWN[g.at]?.smith === job ? 0.7 : 1) * (1 - townOff(g)) * (1 - (fairOf(g)?.smith ?? 0));
 export const forgeLift = (g: Game) => (lvOf(g) >= 3 ? 1 : 0) + (lvOf(g) >= 5 ? 1 : 0) + (g.at === 'mine' || g.at === 'ember' ? 1 : 0) + Math.floor(guildLv(g) / 2);
 
 /* ───── 特産品 ───── */
@@ -43,7 +44,7 @@ export function rateOf(g: Game, ware: string, at = g.at): number {
   const x = WARE[ware]!; const q = TOWN[at]!; const base = x.town === at ? 0.62 : 0.92 + roadOf(x.town, at) * 0.11 + (q.wants.includes(ware) ? 0.32 : 0); const sway = 0.86 + wave(`${g.day}:${at}:${ware}`) * 0.28; return Math.max(0.3, base * sway * (1 + (g.market[`${at}:${ware}`] ?? 0)));
 }
 export const buyRate = (g: Game, ware: string) => Math.max(1, Math.round(WARE[ware]!.price * rateOf(g, ware) * 1.06));
-export const sellRate = (g: Game, ware: string) => Math.max(1, Math.round(WARE[ware]!.price * rateOf(g, ware) * 0.94));
+export const sellRate = (g: Game, ware: string) => Math.max(1, Math.round(WARE[ware]!.price * rateOf(g, ware) * 0.94 * (1 + (onSale(g).includes(ware) ? 0 : fairOf(g)?.sell ?? 0))));
 /** その街で買える品。作っている品と、日がわりの2つ */
 export const onSale = (g: Game, at = g.at): string[] => { const own = TOWN[at]!.ware; const rest = knownTowns(g).map((x) => x.ware).filter((id) => id !== own).sort((a, b) => wave(`${g.day}${at}${a}`) - wave(`${g.day}${at}${b}`)); return [own, ...rest.slice(0, 2)]; };
 /** 運べる数。街の店が育つほど、荷車が大きくなる */

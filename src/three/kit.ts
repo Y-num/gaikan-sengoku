@@ -54,15 +54,15 @@ export function toGroup(parts: Parts, shadow = true): THREE.Group {
 /* ───── 形 ───── */
 const coarse = (seg: number, min: number) => (GRAIN.k > 1 ? Math.max(Math.min(seg, min), Math.round(seg / GRAIN.k)) : seg);
 export const ball = (r = 1, seg = 16) => new THREE.SphereGeometry(r, coarse(seg, 8), Math.round(coarse(seg, 8) * 0.7));
-export const box = (w: number, h: number, d: number, r = 0.03) => new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const box = (w: number, h: number, d: number, r = 0.03): THREE.BufferGeometry => GRAIN.sharp ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 export const rod = (r0: number, r1: number, h: number, seg = 14) => new THREE.CylinderGeometry(r1, r0, h, seg).translate(0, h / 2, 0);
 export const cone = (r: number, h: number, seg = 16) => new THREE.ConeGeometry(r, h, seg).translate(0, h / 2, 0);
 export const pill = (r: number, h: number) => new THREE.CapsuleGeometry(r, h, 5, 12);
 export const ring = (r: number, t: number, arc = Math.PI * 2, seg = 30) => new THREE.TorusGeometry(r, t, GRAIN.k > 1 ? 5 : 8, coarse(seg, 12), arc);
 /** 輪郭を回した形。open を付けると背中側だけの外套になる */
 export function turned(pts: readonly (readonly [number, number])[], open?: { from: number; arc: number }, seg = 28, fine = 4) {
-  const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(Math.max(0, x), y))).getPoints(pts.length * fine).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
-  return new THREE.LatheGeometry(c, seg, open?.from ?? 0, open?.arc ?? Math.PI * 2);
+  const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(Math.max(0, x), y))).getPoints(pts.length * (GRAIN.sharp ? 2 : fine)).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
+  return new THREE.LatheGeometry(c, GRAIN.sharp ? Math.round(seg * 0.55) : seg, open?.from ?? 0, open?.arc ?? Math.PI * 2);
 }
 /** 顔の所だけ丸く開いた頭巾・兜・髪の土台。open は開き具合（ラジアン）、tilt は開きを下へ向ける量 */
 export const hoodShell = (r: number, open = 1.02, tilt = 0.17) => new THREE.SphereGeometry(r, 34, 16, 0, Math.PI * 2, open, Math.PI - open).rotateX(Math.PI / 2 + tilt);
@@ -79,7 +79,7 @@ export function panel(pts: readonly (readonly [number, number])[], half: number,
 }
 /** 先細りの管。髪・角・耳・尾・布の端・羽根に使う。flat<1 で平たくなる */
 export function horn(path: readonly V3[], r: number, opt: { tip?: number; flat?: number; seg?: number; swell?: number } = {}) {
-  const n = opt.seg ?? 9; const rad = 8; const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p))); const f = curve.computeFrenetFrames(n); const pos: number[] = []; const idx: number[] = []; const tip = opt.tip ?? 0.02; const swell = opt.swell ?? 0;
+  const n = GRAIN.sharp ? Math.max(3, Math.round((opt.seg ?? 9) * 0.5)) : opt.seg ?? 9; const rad = GRAIN.sharp ? 5 : 8; const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p))); const f = curve.computeFrenetFrames(n); const pos: number[] = []; const idx: number[] = []; const tip = opt.tip ?? 0.02; const swell = opt.swell ?? 0;
   for (let i = 0; i <= n; i++) {
     const t = i / n; const p = curve.getPointAt(t); const k = r * ((1 - t ** 1.6) * (1 - tip) + tip + swell * Math.sin(Math.PI * t));
     for (let j = 0; j < rad; j++) { const a = (j / rad) * Math.PI * 2; const u = Math.cos(a) * k; const v = Math.sin(a) * k * (opt.flat ?? 1); const N = f.normals[i]!; const B = f.binormals[i]!; pos.push(p.x + B.x * u + N.x * v, p.y + B.y * u + N.y * v, p.z + B.z * u + N.z * v); }
@@ -91,14 +91,14 @@ export function horn(path: readonly V3[], r: number, opt: { tip?: number; flat?:
 }
 /** 布。輪郭を回し、裾へ向かって深くなるひだを付ける。正面は角度0 */
 export function drape(pts: readonly (readonly [number, number])[], o: { folds?: number; depth?: number; from?: number; arc?: number; seg?: number; rows?: number; squash?: number; seed?: number; hem?: number; /** 裾の帯だけを作る時、全体のうち何割の高さか */ span?: number } = {}) {
-  const from = o.from ?? 0; const arc = o.arc ?? Math.PI * 2; const shut = arc > 6.28; const n = o.seg ?? Math.round(18 * arc); const m = o.rows ?? 18; const s = o.seed ?? 1; const nf = o.folds ?? 11; const dp = o.depth ?? 0.16; const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))); const pos: number[] = []; const sh: number[] = []; const idx: number[] = []; const w = shut ? n : n + 1;
+  const from = o.from ?? 0; const arc = o.arc ?? Math.PI * 2; const shut = arc > 6.28; const lite = GRAIN.sharp; const n = lite ? Math.round((o.seg ?? 18 * arc) * 0.44) : o.seg ?? Math.round(18 * arc); const m = lite ? Math.max(3, Math.round((o.rows ?? 18) * 0.4)) : o.rows ?? 18; const s = o.seed ?? 1; const nf = o.folds ?? 11; const dp = o.depth ?? 0.16; const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))); const pos: number[] = []; const sh: number[] = []; const idx: number[] = []; const w = shut ? n : n + 1;
   for (let j = 0; j <= m; j++) { const u = j / m; const t = u * (o.span ?? 1); const p = c.getPoint(u); const k = (1 - t) ** 0.9 * 0.85 + 0.15 * (1 - t); for (let i = 0; i < w; i++) { const a = from + (arc * i) / n; const A = a * nf + Math.sin(a * 2 + s) * 1.5 + Math.sin(a * 3 + s * 2.1) * 0.9 + t * Math.sin(a * 2 + s * 3) * 1.4; const f = Math.abs(Math.sin(A / 2)) ** 0.75 - 0.58 + 0.16 * Math.sin(A * 1.6 + s + t * 2); const r = Math.max(0, p.x) * (1 + dp * k * f); pos.push(Math.sin(a) * r, p.y + (o.hem ?? 0) * (1 - t) ** 3 * Math.sin(a * 5 + s), Math.cos(a) * r * (o.squash ?? 1)); sh.push(0.96 + Math.min(0.1, f * 0.9 * Math.min(1, k * 1.5 + 0.1) * Math.min(1, dp * 7))); } }
   for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * w + i; const b = j * w + ((i + 1) % w); idx.push(a, b, a + w, b, b + w, a + w); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shade', new THREE.Float32BufferAttribute(sh, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 /** 口の開いた布の筒。広い袖に使う。点は [x, y, z, 太さ] */
 export function sleeve(pts: readonly (readonly [number, number, number, number])[], o: { folds?: number; depth?: number; flat?: number; seed?: number } = {}) {
-  const n = 12; const q = 30; const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]))); const f = c.computeFrenetFrames(n); const R = new THREE.SplineCurve(pts.map((p, i) => new THREE.Vector2(i / (pts.length - 1), p[3]))); const pos: number[] = []; const sh: number[] = []; const idx: number[] = []; const s = o.seed ?? 1;
+  const n = GRAIN.sharp ? 6 : 12; const q = GRAIN.sharp ? 14 : 30; const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]))); const f = c.computeFrenetFrames(n); const R = new THREE.SplineCurve(pts.map((p, i) => new THREE.Vector2(i / (pts.length - 1), p[3]))); const pos: number[] = []; const sh: number[] = []; const idx: number[] = []; const s = o.seed ?? 1;
   for (let j = 0; j <= n; j++) { const t = j / n; const p = c.getPoint(t); const r = R.getPoint(t).y; for (let i = 0; i < q; i++) { const a = (i / q) * Math.PI * 2; const e = Math.sin(a * (o.folds ?? 5) + s + Math.sin(a * 2) + t * 3) * (o.depth ?? 0.12) * (0.4 + 0.6 * t); const k = r * (1 + e); const u = Math.cos(a) * k; const v = Math.sin(a) * k * (o.flat ?? 1); const N = f.normals[j]!; const B = f.binormals[j]!; pos.push(p.x + N.x * u + B.x * v, p.y + N.y * u + B.y * v, p.z + N.z * u + B.z * v); sh.push(0.86 + e * 1.5); } }
   for (let j = 0; j < n; j++) for (let i = 0; i < q; i++) { const a = j * q + i; const b = j * q + ((i + 1) % q); idx.push(a, a + q, b, b, a + q, b + q); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shade', new THREE.Float32BufferAttribute(sh, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
