@@ -14,9 +14,9 @@ export const HAPPENINGS: Happening[] = [
     { label: '崖を下りて登る', kind: 'climb', diff: 2, ok: '谷底に、落ちた荷がそのまま残っていた。', ng: '下りるだけで日が暮れそうだ。', good: { gold: 70 }, bad: { turn: 2 } }] },
   { title: '賭けをする子ども', lines: [[null, '三つの椀を伏せた子どもが、にやりと笑う。「豆はどーこだ」']], choices: [
     { label: '目で追う', kind: 'eye', diff: 3, ok: '当たり。子どもは泣きそうな顔で、銅貨の山を押しだした。半分だけもらった。', ng: '外れ。財布が少し軽くなった。', good: { gold: 50 }, bad: { gold: -30 } },
-    { label: '仕掛けを見破る', kind: 'trap', diff: 3, ok: '豆は最初から、袖の中だった。口止め料に煙玉をくれた。', ng: '「証拠は？」と言われて、言葉につまった。', good: { item: 'smoke' }, bad: { turn: 1 } }] },
+    { label: '仕掛けを見破る', kind: 'trap', diff: 3, ok: '豆は最初から、袖の中だった。口止め料にけむり玉をくれた。', ng: '「証拠は？」と言われて、言葉につまった。', good: { item: 'smoke' }, bad: { turn: 1 } }] },
   { title: '眠る大熊', lines: [[null, '道いっぱいに、大きな熊が寝ている。腹の下に、何か光るものがある。']], choices: [
-    { label: 'そっと引きぬく', kind: 'sneak', diff: 3, ok: 'まだ使える傷薬の包みだった。熊は鼻を鳴らしただけだった。', ng: '目が合った。', good: { item: 'salve', gold: 40 }, bad: { hp: -28 } },
+    { label: 'そっと引きぬく', kind: 'sneak', diff: 3, ok: 'まだ使えるポーションの包みだった。熊は鼻を鳴らしただけだった。', ng: '目が合った。', good: { item: 'salve', gold: 40 }, bad: { hp: -28 } },
     { label: '子守歌を歌う', kind: 'talk', diff: 2, ok: '熊は寝返りを打ち、道があいた。こちらまで気持ちが落ちついた。', ng: '熊は起きて、歌の下手さに首をふった。', good: { hp: 30 }, bad: { turn: 1 } }] },
   { title: '封じられた井戸', lines: [[null, '井戸の蓋に、色あせた護符が何枚も貼られている。中から水音がする。']], choices: [
     { label: '護符を読む', kind: 'lore', diff: 3, ok: '「飲め」と書いてあった。冷たくて、うまい水だった。', ng: '「飲むな」と書いてあった。読み終えたのは、飲んだあとだった。', good: { hp: 60 }, bad: { hp: -20 } },

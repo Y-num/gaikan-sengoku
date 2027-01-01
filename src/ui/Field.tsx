@@ -27,6 +27,7 @@ import * as P from '../play/field';
 import { sfx } from '../audio/sfx';
 import { Face, Icon, Level, Mark, Sheet, Who, useInset } from './bits';
 import { MemberSheet } from './Member';
+import { MenuButton } from './Menu';
 import { GearRow } from './Gear';
 import { XpBar } from './River';
 import { present } from '../saga/crew';
@@ -72,7 +73,7 @@ function Shop({ g, onClose }: { g: Game; onClose: () => void }) {
   return <Sheet title={<><small>お金 {g.gold}</small>行商人の荷</>} onClose={onClose}>{ITEM_IDS.map((i) => row(i, ITEMS[i].name, `${ITEMS[i].desc}　持っている数 ${g.bag[i]}`))}{g.stock.filter((_, i) => i % 2 === 0).map((w) => <GearRow key={w.id} w={w} onClick={() => P.shopGear(w)} right={<span className={g.gold < gearPrice(g, w) ? 'no' : ''}>{gearPrice(g, w)}</span>} />)}</Sheet>;
 }
 
-export function Field({ onSettings, onHelp }: { onSettings: () => void; onHelp: () => void }) {
+export function Field({ onMenu }: { onMenu: () => void }) {
   const st = useUI(); const g = st.game!; const t = g.trip!; const root = useRef<HTMLDivElement>(null); const tags = useRef<HTMLDivElement>(null); const top = useRef<HTMLDivElement>(null); const foot = useRef<HTMLDivElement>(null); const [wide, setWide] = useState(false); const [bag, setBag] = useState(false); const [who, setWho] = useState<string | null>(null); const [shop, setShop] = useState(false);
   useEffect(() => { const v = new BoardView(tags.current!, root.current!); views.board = v; v.onTap = (id) => { setWide(false); v.setWide(0); P.tapCell(id); }; v.sync(g.trip!, ...P.leads(g)); stage.show(root.current!, v); void P.resume(); return () => { views.board = null; stage.hide(v); }; }, []); // eslint-disable-line
   useInset(top, foot, (a, b) => views.board?.inset(a, b));
@@ -81,8 +82,8 @@ export function Field({ onSettings, onHelp }: { onSettings: () => void; onHelp: 
   const left = T.left(t); const need = t.tale.goal.need;
   return (
     <div className="screen field" ref={root}><div className="tags" ref={tags} />
-      <div className="hud field-hud" ref={top}><div className="hud-row"><div><small>{t.tale.title}</small><h2>{t.tale.goal.text}{need && t.tale.goal.kind === 'gather' ? `（${t.got}/${need}）` : ''}</h2></div><button className="ico" onClick={() => { sfx('tap'); views.board?.setWide(wide ? 0 : 1); setWide(!wide); }} aria-label={wide ? '近くを見る' : '全体を見る'}><Icon n={wide ? 'in' : 'map'} /></button><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button><button className="ico" onClick={onSettings} aria-label="設定"><Icon n="gear" /></button></div>
-        <div className={`clock ${left <= 6 ? 'low' : ''}`}><span className="bar"><i style={{ width: `${(left / t.tale.turns) * 100}%` }} /></span><b>あと{left}<small>ターン</small></b></div>{t.door && <p className={`door-line ${T.shutDoor(t) ? '' : 'open'}`}><span>{Array.from({ length: t.door.need }, (_, i) => <i key={i} className={i < t.door!.lit ? 'on' : ''} />)}</span>{T.shutDoor(t) ? `奥の扉は閉じている。消えた灯を探して、あと${T.shutDoor(t)}つともす` : '奥の扉はひらいた'}</p>}<XpBar g={g} /><Boons g={g} /></div>
+      <div className="hud field-hud" ref={top}><div className="hud-row"><div><small>{t.tale.title}</small><h2>{t.tale.goal.text}{need && t.tale.goal.kind === 'gather' ? `（${t.got}/${need}）` : ''}</h2></div><button className="ico" onClick={() => { sfx('tap'); views.board?.setWide(wide ? 0 : 1); setWide(!wide); }} aria-label={wide ? '近くを見る' : '全体を見る'}><Icon n={wide ? 'in' : 'map'} /></button><MenuButton g={g} onClick={onMenu} /></div>
+        <div className={`clock ${left <= 6 ? 'low' : ''}`}><span className="bar"><i style={{ width: `${(left / t.tale.turns) * 100}%` }} /></span><b>あと{left}<small>ターン</small></b></div>{t.door && <p className={`door-line ${T.shutDoor(t) ? '' : 'open'}`}><span>{Array.from({ length: t.door.need }, (_, i) => <i key={i} className={i < t.door!.lit ? 'on' : ''} />)}</span>{T.shutDoor(t) ? `奥の扉　消えた灯 あと${T.shutDoor(t)}つ` : '奥の扉はひらいた'}</p>}<XpBar g={g} /><Boons g={g} /></div>
       <div className="foot" ref={foot}>
         
         {st.note && <p key={st.note.key} className={`note ${st.note.tone}`} role="status">{st.note.text}</p>}
@@ -113,7 +114,7 @@ function Meet({ g, off }: { g: Game; off: boolean }) {
       {t.rally && <p className="ahead good"><b>{t.rally.map(nameOf).join('と')}</b>が駆けつけ、挟みうちになった。こちらが先に動く。</p>}
       
       <div className="deeds"><button className="deed fight" disabled={off} onClick={() => void P.fight()}><span><b>戦う</b><small>{k.boss ? '準備はいいですか' : `手ごわさ ${Math.max(...k.foes.map((f) => FOES[f]!.rank))}`}</small></span></button>
-        {!k.boss && <DeedButton off={off} d={{ id: 's', name: 'やりすごす', check: sneak, run: () => void P.slip('sneak') }} />}{!k.boss && T.talkative(k) && <DeedButton off={off} d={{ id: 't', name: k.foes.every((f) => FOES[f]!.sort === 'beast') ? 'なだめる' : '話をつける', check: talk, run: () => void P.slip('talk') }} />}{!k.boss && g.bag.smoke > 0 && <DeedButton off={off} d={{ id: 'k', name: '煙玉を投げる', note: `必ず離れる　残り${g.bag.smoke}`, run: () => void P.smoke() }} />}
+        {!k.boss && <DeedButton off={off} d={{ id: 's', name: 'やりすごす', check: sneak, run: () => void P.slip('sneak') }} />}{!k.boss && T.talkative(k) && <DeedButton off={off} d={{ id: 't', name: k.foes.every((f) => FOES[f]!.sort === 'beast') ? 'なだめる' : '話をつける', check: talk, run: () => void P.slip('talk') }} />}{!k.boss && g.bag.smoke > 0 && <DeedButton off={off} d={{ id: 'k', name: 'けむり玉を投げる', note: `必ず離れる　残り${g.bag.smoke}`, run: () => void P.smoke() }} />}
         <DeedButton off={off || !!deaf} d={{ id: 'j', name: '仲間に誘う', check: woo?.check, note: deaf ?? '', run: () => P.openParley() }} />{part && <DeedButton off={off} d={{ id: 'p', name: '隊を分ける', note: jobsNow(g).map((j) => (j === 'pincer' ? '挟みうち' : JOBS[j].id === 'decoy' ? 'おとり' : '')).join('・'), run: () => P.openSquad() }} />}{show.map((x) => <DeedButton key={x.id} off={off} d={{ id: x.id, name: x.name, check: x.check, run: () => void P.doTrick(x.choice, x.check) }} />)}</div>{more.length > show.length && <button className="link" onClick={() => { sfx('tap'); setAll(true); }}>ほかの手も見る（{more.length - show.length}）</button>}
       <Ideas g={g} off={off} /><FreeText hint={k.boss ? '先手を取る工夫を書く' : 'どう切り抜けるか、自由に書く'} off={off} /></div>
   );

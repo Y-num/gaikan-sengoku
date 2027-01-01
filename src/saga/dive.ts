@@ -29,7 +29,7 @@ export const DOORS: Record<DoorId, Door> = {
   fierce: { id: 'fierce', name: 'エリートの扉', mark: 'skull', desc: 'エリートの敵が多く出る。その層の名声が2倍', bend: (t) => { t.fierce = true; } },
   smith: { id: 'smith', name: '鍛冶の扉', mark: 'build', desc: '武器がすべて直る', act: (g) => { for (const w of g.weapons) w.dur = w.top; } },
   short: { id: 'short', name: '近道の扉', mark: 'road', desc: '次の層が短くなる', bend: (t) => { t.size = Math.max(4, t.size - 2); } },
-  supply: { id: 'supply', name: '倉庫の扉', mark: 'tool', desc: '傷薬2つと、素材をひととおりもらう', act: (g) => { g.bag.salve += 2; for (const m of MATS) g.bag[m] += 1; } },
+  supply: { id: 'supply', name: '倉庫の扉', mark: 'tool', desc: 'ポーション2つと、素材をひととおりもらう', act: (g) => { g.bag.salve += 2; for (const m of MATS) g.bag[m] += 1; } },
   dark: { id: 'dark', name: '暗がりの扉', mark: 'moon', desc: '先が見えにくい。その層のお金が3倍', bend: (t) => { twist(t, 'fog'); t.gold *= 3; } },
   lamp: { id: 'lamp', name: '灯の扉', mark: 'fire', desc: '次の層の灯・装置・宝箱が、はじめから見えている', bend: (t) => { t.bright = true; } },
   wager: { id: 'wager', name: '賭けの扉', mark: 'orb', desc: '五分五分で、預けた分け前のお金と名声が1.6倍か、6割になる', act: (g) => { const c = g.dive!; const win = chance(0.5); const k = win ? 1.6 : 0.6; c.gold = Math.round(c.gold * k); c.fame = Math.round(c.fame * k); return win ? '賭けに勝った。分け前が1.6倍になった' : '賭けに負けた。分け前が6割に減った'; } },

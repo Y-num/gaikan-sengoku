@@ -1,5 +1,5 @@
 import { Lesson } from './ui/Learn';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useUI } from './play/store';
 import { salvageRate } from './saga/dive';
 import { canRetry, retry } from './play/battle';
@@ -20,20 +20,25 @@ import { Settings } from './ui/Settings';
 import { Dive } from './ui/Dive';
 import { Fin } from './ui/Fin';
 import { Sheet } from './ui/bits';
+import { MainMenu, type Page } from './ui/Menu';
+import { Maker } from './ui/Maker';
 
 export function App() {
   const st = useUI(); const [panel, setPanel] = useState<'help' | 'settings' | null>(null); const [page, setPage] = useState(0); const s = st.screen;
   const help = (n = 0) => { sfx('tap'); setPage(n); setPanel('help'); }; const settings = () => { sfx('tap'); setPanel('settings'); };
+  /* メインメニューと、仲間をつくる画面 */
+  const [menu, setMenu] = useState<Page | null>(null); const [maker, setMaker] = useState<{ id?: string } | null>(null); useEffect(() => { if (s !== 'town' && s !== 'field') { setMenu(null); setMaker(null); } }, [s]); const openMenu = () => { sfx('page'); setMenu('home'); }; const make = (id?: string) => { sfx('page'); setMenu(null); setMaker({ id }); };
   return (
     <div className="stage-bg"><div className="phone">
       {s === 'title' && <Title onSettings={settings} onHelp={() => help()} />}
       {s === 'pick' && <Pick />}
-      {st.game && s === 'town' && !st.fin && <Town onSettings={settings} onHelp={() => help()} />}
-      {st.game?.trip && s === 'field' && <Field key={st.game.trip.tale.id} onSettings={settings} onHelp={() => help(2)} />}
+      {st.game && s === 'town' && !st.fin && (maker ? <Maker id={maker.id} onClose={() => { setMaker(null); setMenu('crew'); }} /> : <Town onMenu={openMenu} make={() => make()} />)}
+      {st.game?.trip && s === 'field' && <Field key={st.game.trip.tale.id} onMenu={openMenu} />}
       {st.battle && s === 'battle' && <Battle key={st.battle.id} onHelp={() => help(4)} />}
       {st.game?.dive && s === 'dive' && <Dive key={st.game.dive.floor} />}
       {st.game && s === 'growth' && !st.fin && <Growth />}{st.fin && !st.talk && !st.lesson && !st.loot.length && <Fin />}
       {st.game && s === 'ending' && <Ending />}
+      {st.game && menu && (s === 'town' || s === 'field') && !st.fin && !maker && <MainMenu key={menu} first={menu} onClose={() => setMenu(null)} onHelp={() => help(s === 'field' ? 2 : 0)} onSettings={settings} make={make} />}
       {st.event && <EventCard />}{st.propose && <Propose />}{st.river && s === 'field' && <River key={`${st.river.cell}${st.river.way}`} />}{st.squad && s === 'field' && <Squad key={`${st.squad.job}`} />}{st.parley && s === 'field' && <Parley />}{st.brace && <Brace key={st.brace.trap.type} />}
       {s === 'field' && st.game?.trip?.draft && !st.event && !st.loot.length && !st.lesson && !st.over && !st.talk && !st.reel && <Draft key={`${st.game.trip.lv}`} />}{st.lesson && !st.loot.length && !st.talk && !st.reel && !st.event && <Lesson key={st.lesson} />}{st.loot.length > 0 && !st.talk && !st.reel && !st.event && <Found key={st.loot[0]!.id} />}
       {st.reel && <Reel key={st.reel.key} ask={st.reel} />}

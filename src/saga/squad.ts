@@ -13,7 +13,7 @@ import { clamp, pick } from './rng';
 export interface Job { id: JobId; name: string; /** 敵の前でだけ選べる */ meet?: boolean; kinds: Kind[]; turns: number; hard: number; desc: string; title: string; re: RegExp }
 export const JOBS: Record<JobId, Job> = {
   scout: { id: 'scout', name: '先をさぐる', kinds: ['lore', 'sneak', 'climb', 'swift'], turns: 3, hard: 0, desc: 'もどると、広い範囲のマスと罠と敵がわかる', title: '先のようすをさぐる', re: /偵察|斥候|先(を|に|の)|見て(き|こ|く)|さぐ|探|調べ|様子|ようす/ },
-  gather: { id: 'gather', name: '素材を集める', kinds: ['lore', 'build', 'aid', 'tough'], turns: 4, hard: 0, desc: '木材、ロープ、鉄、食材、布、傷薬のどれかを持ち帰る', title: '手分けして素材を集める', re: /素材|材料|木材|食料|食材|薪|拾|採|集め|鉄|布/ },
+  gather: { id: 'gather', name: '素材を集める', kinds: ['lore', 'build', 'aid', 'tough'], turns: 4, hard: 0, desc: '木材、ロープ、鉄、食材、布、ポーションのどれかを持ち帰る', title: '手分けして素材を集める', re: /素材|材料|木材|食料|食材|薪|拾|採|集め|鉄|布/ },
   fetch: { id: 'fetch', name: '宝箱を取りに行く', kinds: ['lock', 'trap', 'swift', 'sneak'], turns: 0, hard: 0, desc: '見えている宝箱のうち、いちばん近いものの中身を持ち帰る', title: '宝箱の中身を取ってくる', re: /宝|箱/ },
   lure: { id: 'lure', name: '敵を引きつける', kinds: ['swift', 'talk', 'sneak'], turns: 4, hard: 0, desc: 'もどるまで、敵のコマが残りの者を追わなくなる', title: '敵を引きつけて走る', re: /おとり|囮|引きつけ|ひきつけ|気を引|陽動|かく乱|撹乱/ },
   lay: { id: 'lay', name: '罠をしかけておく', kinds: ['trap', 'build', 'sneak'], turns: 3, hard: 0, desc: '次に出会う敵が2組まで、弱った状態になる', title: '先回りして罠をしかける', re: /罠|わな|待ち伏せ|待ちぶせ|仕掛|しかけ/ },
