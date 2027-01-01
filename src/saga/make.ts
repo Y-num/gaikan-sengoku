@@ -31,9 +31,7 @@ export const NATURES: Nature[] = [
   { id: 'firm', name: 'がまん強い', stat: 'vit', say: { join: '……ついていく。どこまでも。', fight: '下がっていろ。', win: '……まだ立てる。' } },
 ];
 export const WEARS: [string, string][] = [['coat', '旅のコート'], ['plate', 'プレートメイル'], ['shinobi', '盗賊の服'], ['robe', 'ローブ'], ['gown', 'ドレス'], ['fur', '毛皮']];
-export const MASKS: [string, string][] = [['human', '人'], ['wolf', '狼の耳'], ['fox', 'キツネの耳'], ['cat', '猫の耳'], ['bird', '鳥の羽'], ['oni', 'デーモン'], ['iron', '鉄仮面'], ['skull', 'ドクロ']];
-/** おまかせと、町で出会う仲間の顔。人を多めにし、ドクロと鉄仮面は自分で選んだ時だけ */
-const FACES = ['human', 'human', 'human', 'human', 'wolf', 'fox', 'cat', 'bird', 'oni'];
+export const MASKS: [string, string][] = [['human', '襟巻き'], ['iron', '騎士の兜'], ['wolf', '狼の兜'], ['fox', 'キツネの兜'], ['cat', '猫の兜'], ['bird', '鳥の兜'], ['oni', '角の兜'], ['skull', '白い兜']];
 export const HAIRS: [string, string][] = [['short', '短い髪'], ['long', '長い髪'], ['tail', 'ポニーテール'], ['wild', '逆立て'], ['hood', 'フード'], ['kasa', 'つば広帽子'], ['horned', '角つき兜'], ['witch', 'とんがり帽子']];
 /** 衣の色 / 髪とかぶり物の色 / 面と飾りの色 */
 export const TINTS = ['#2c4a74', '#8e2d35', '#3d7a5c', '#6a4b94', '#c0762f', '#3a3c4a', '#b8ac94', '#2f8a94'];
@@ -58,7 +56,7 @@ export function personOf(m: Made): Person {
   return { id: m.id, name: m.name, epithet: m.epithet || originOf(m.origin).name, bio: `${n.name}な${originOf(m.origin).name}。${originOf(m.origin).desc}。`, hp: o.hp, lp: o.lp, base, apt, arms: [START[m.look.arms]], board, aliases: [m.name], say: n.say };
 }
 export const register = (g: Pick<Game, 'made'>) => enroll(g.made, personOf);
-export function randomMade(): Made { const o = pick(ORIGINS); return { id: 'my:0', name: pick(NAMES), epithet: '', origin: o.id, nature: pick(NATURES).id, skills: [...o.skills], look: { wear: pick(WEARS)[0], mask: pick(FACES), hair: pick(HAIRS)[0], arms: o.arms, c1: Math.floor(rnd() * TINTS.length), c2: Math.floor(rnd() * DYES.length), c3: Math.floor(rnd() * PAINTS.length) } }; }
+export function randomMade(): Made { const o = pick(ORIGINS); return { id: 'my:0', name: pick(NAMES), epithet: '', origin: o.id, nature: pick(NATURES).id, skills: [...o.skills], look: { wear: pick(WEARS)[0], mask: pick(MASKS)[0], hair: pick(HAIRS)[0], arms: o.arms, c1: Math.floor(rnd() * TINTS.length), c2: Math.floor(rnd() * DYES.length), c3: Math.floor(rnd() * PAINTS.length) } }; }
 export const randomName = (not: string) => shuffle(NAMES).find((n) => n !== not)!;
 /** 名簿に加える。隊に空きがあれば、そのまま同行する */
 export function welcome(g: Game, x: Made): Made | null {

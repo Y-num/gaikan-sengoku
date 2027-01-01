@@ -22,7 +22,7 @@ export function portrait(who: string, shot: Shot): HTMLCanvasElement {
   const [w, h] = SIZE[shot]; const out = document.createElement('canvas'); out.width = w; out.height = h; const st = setup();
   if (st) {
     const f = figure(key, '#5a5470', { fine: true }); f.rotation.y = 0.28; st.s.add(f); st.c.aspect = w / h;
-    const mon = key.startsWith('mon:'); if (shot === 'face') { const q = new THREE.Box3().setFromObject(f); const y = mon ? (q.min.y + q.max.y) / 2 + (q.max.y - q.min.y) * 0.08 : 1.63; st.c.position.set(0, y + (mon ? 0.55 : 0.12), 4.5); st.c.lookAt(0, y, 0); st.c.zoom = mon ? Math.max(0.5, Math.min(1.9, 0.78 / Math.max((q.max.y - q.min.y) / 2, Math.max(q.max.x, -q.min.x) * 0.86))) : 2.75; } else {
+    const mon = key.startsWith('mon:'); if (shot === 'face') { const q = new THREE.Box3().setFromObject(f); const y = mon ? (q.min.y + q.max.y) / 2 + (q.max.y - q.min.y) * 0.08 : 1.56; st.c.position.set(0, y + (mon ? 0.55 : 0.12), 4.5); st.c.lookAt(0, y, 0); st.c.zoom = mon ? Math.max(0.5, Math.min(1.9, 0.78 / Math.max((q.max.y - q.min.y) / 2, Math.max(q.max.x, -q.min.x) * 0.86))) : 2.0; } else {
       // 背の高い帽子や冠も切れないように、高さに合わせて引く
       const box = new THREE.Box3().setFromObject(f); const top = box.max.y; const wide = mon ? (Math.max(box.max.x, -box.min.x) * 1.05) / (w / h) : 0; const mid = Math.max(0.98, top / 2); const d = Math.max(7.1, Math.max((top / 2) * 1.05, wide) / Math.tan((9 * Math.PI) / 180) + 0.5); st.c.position.set(0, mid + 0.47, d); st.c.lookAt(0, mid, 0); st.c.zoom = 1;
     }
