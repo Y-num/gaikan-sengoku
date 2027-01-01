@@ -6,6 +6,7 @@ import { chance, clamp, pick, rnd } from './rng';
 import { prideMods, wareMods } from './wares';
 import { farMods } from './sites';
 import { bondMods } from './bonds';
+import { RECIPE, RECIPES, keyOf } from './weave';
 
 export const RARITY = [{ name: '並', color: '#a9adb8' }, { name: '良品', color: '#7fc28a' }, { name: '稀品', color: '#6fa9e6' }, { name: '秘宝', color: '#b98af0' }, { name: '伝説', color: '#f2a24a' }] as const;
 export const RAR_MAX = RARITY.length - 1;
@@ -90,7 +91,7 @@ const NICK = [['夜', '灰', '月', '骨', '紅', '霜', '鴉', '影', '竜', '�
 export function craft(def: string, hard: number, o: { luck?: number; min?: number; rar?: number } = {}): Weapon {
   const base = WEAPON[def]; const rar = o.rar ?? rollRarity(hard, o.luck ?? 0, o.min ?? 0); const on: On = base ? 'w' : WEAR[def]!.slot ? 'c' : 'a'; const hex = rar >= 1 && rar < 4 && chance(0.1); const mods = rollMods(on, rar + (hex ? 1 : 0), hard, hex ? 0.3 : 0);
   if (hex) mods.push(chance(0.4) ? { id: 'ward', n: -Math.round(4 + hard * 0.5) } : chance(0.5) ? { id: 'hp', n: -Math.round(14 + hard * 4) } : { id: pick(STATS), n: -Math.round(2 + hard * 0.4) }); const merged = Object.entries(addUp(mods)).filter(([, n]) => n !== 0).map(([id, n]) => ({ id, n }));
-  const top = base ? Math.max(12, Math.round(base.dur * (0.8 + rnd() * 0.5))) : 1; return { id: 0, def, dur: top, plus: 0, rar, q: Math.round((0.88 + rnd() * 0.26 + rar * 0.015) * 100) / 100, top, mods: merged, ...(rar === RAR_MAX ? { nick: pick(NICK[0]) + pick(NICK[1]) } : {}), ...(hex ? { hex } : {}) };
+  const top = base ? Math.max(12, Math.round(base.dur * (0.8 + rnd() * 0.5))) : 1; return { id: 0, def, dur: top, plus: 0, rar, q: Math.round((0.88 + rnd() * 0.26 + rar * 0.015) * 100) / 100, top, mods: merged, ...(rar === RAR_MAX ? { nick: pick(NICK[0]) + pick(NICK[1]) } : {}), ...(hex ? { hex } : {}), ...(rar >= 2 && chance(0.1 + rar * 0.04) ? { runes: [{ k: keyOf(pick(RECIPES)), lv: rar >= 4 ? 3 : rar >= 3 ? 2 : 1 }] } : {}) };
 }
 /** その深さで見つかる品。3つに1つは防具か飾り */
 export function find(rank: number, hard: number, o: { luck?: number; min?: number; only?: 'w' | 'x' } = {}): Weapon {
@@ -104,12 +105,17 @@ export const topOf = (w: Weapon) => w.top;
 export const weaponPower = (w: Weapon | undefined) => (w && WEAPON[w.def] ? Math.round(WEAPON[w.def]!.power * w.q * (1 + w.plus * 0.12)) : 6);
 /** 効き目のすべて。防具と飾りは、はじめから持つ効果も鍛えると伸びる */
 /** 武器と防具に付いた効果。街の刻印もふくむ */
-export const addedMods = (w: Weapon): Mod[] => (w.brand ? [...w.mods, w.brand.mod] : w.mods);
+export const addedMods = (w: Weapon): Mod[] => (w.brand || w.runes ? [...w.mods, ...(w.brand ? [w.brand.mod] : []), ...runeMods(w)] : w.mods);
+/* 付与した魔法は、ひとりでに放たれるほかに、品そのものも少し強くする。武器は属性をまとい、防具は堅く、飾りは魔法を強くする */
+export const RUNE_MAX = 5;
+/** 魔法を付けられる数。希少度で増える */
+export const slotsOf = (w: Pick<Weapon, 'rar'>) => (w.rar >= 4 ? 3 : w.rar >= 2 ? 2 : 1);
+const runeMods = (w: Weapon): Mod[] => (w.runes ?? []).map((r) => (!isWear(w) ? { id: `e:${RECIPE[r.k]!.el}`, n: 2 + r.lv * 2 } : WEAR[w.def]!.slot ? { id: 'spell', n: 1 + r.lv * 2 } : { id: 'ward', n: r.lv }));
 export const modsOf = (w: Weapon): Mod[] => { const b = WEAR[w.def]; return b ? [...b.base.map((m) => (isSkill(m) || m.id === 'aim' || m.n < 0 ? m : { id: m.id, n: Math.max(1, Math.round(m.n * w.q * (1 + w.plus * 0.12))) })), ...addedMods(w)] : addedMods(w); };
 export const weaponName = (w: Weapon) => { const m = w.mods.find((x) => x.n > 0); const n = defOf(w).name; return (w.nick ? `${n}「${w.nick}」` : (m ? MOD[m.id]!.pre : '') + n) + (w.plus ? `+${w.plus}` : ''); };
 /** 振るったときだけ効くもの */
 export const localMods = (w: Weapon | undefined) => (w && !isWear(w) ? addedMods(w).filter((m) => MOD[m.id]!.local) : []);
-export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35, 1.9, 2.7, 4][w.rar]! * (w.hex ? 0.75 : 1));
+export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35, 1.9, 2.7, 4][w.rar]! * (w.hex ? 0.75 : 1)) + (w.runes ?? []).reduce((s, r) => s + r.lv * 70, 0);
 /** 出来の言葉 */
 export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '最高の出来' : w.q >= 1.03 ? '良い出来' : w.q >= 0.95 ? 'ふつうの出来' : '粗い出来');
 

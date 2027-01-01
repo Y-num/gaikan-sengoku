@@ -34,6 +34,7 @@ const FORMS: Form[] = [
   { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '街の人に聞くか、道で見つけて、新しい場所を1つ地図に足す', who: '測量士の親方', pay: 1.35 }) },
   { id: 'chat', from: 1, w: 5, make: () => ({ stat: 'chat', need: 3, title: '街の声を聞く', text: '街の人から、話を3つ聞き出す', who: 'うわさ好きの床屋' }) },
   { id: 'study', from: 1, w: 4, make: () => ({ stat: 'study', need: 1, title: '実験の手伝い', text: '研究所で、研究を1つ成功させる', who: 'こげくさい助手', pay: 1.2 }) },
+  { id: 'imbue', from: 1, w: 4, make: (g) => (Object.keys(g.lab.made).length ? { stat: 'imbue', need: 1, title: '魔法の品を見たい', text: '鍛冶で、品に魔法を1つ付ける', who: '目のない収集家', pay: 1.2 } : null) },
   { id: 'inn', from: 1, w: 5, make: () => ({ stat: 'inn', need: 2, title: '酒場の耳', text: '酒場の客から、話を2つ聞き出す', who: 'あぶれた新聞書き', pay: 1.1 }) },
   { id: 'star', from: 1, w: 4, make: () => ({ stat: 'perfect', need: 1, title: '見事な仕事', text: '物語か冒険地を、星3つで果たす', who: 'ギルドの長', pay: 1.2 }) },
 ];

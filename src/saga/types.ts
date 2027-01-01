@@ -11,6 +11,7 @@ export interface Mod { id: string; n: number }
 /** 成長のパネル。盤のスロットにはめる。銘が入っていれば効果が1つ付く */
 export interface Panel { kind: Kind; lv: number; mod?: Mod }
 /** 武器・防具・飾り。同じ def でも、出来と効果は1つずつちがう */
+export interface Rune { k: string; lv: number }
 export interface Weapon {
   id: number; def: string; dur: number; plus: number;
   /** 希少度0〜4 */
@@ -21,6 +22,8 @@ export interface Weapon {
   top: number; mods: Mod[];
   /** 街の刻印。1つだけ押せて、押し直せる */
   brand?: { at: string; mod: Mod };
+  /** 付与した魔法。k は組み合わせの鍵、lv は1〜5 */
+  runes?: Rune[];
   /** 伝説の品の名 */
   nick?: string;
   /** 呪われている */

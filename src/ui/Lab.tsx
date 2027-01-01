@@ -42,8 +42,8 @@ function Bench({ g, r, busy, pick, make, res }: { g: Game; r: Recipe; busy: bool
   const key = keyOf(r); const lv = madeLv(g, key); const top = lv >= LEVELS; const c = costOf(g, r); const no = top ? null : lack(g, r.el, c); const who = scholar(g, r.el);
   return <div className="bench">
     <h3>属性</h3><div className="schools">{SCHOOLS.map((el) => <button key={el} className={r.el === el ? 'on' : ''} aria-pressed={r.el === el} style={{ '--c': ELEM[el].color } as React.CSSProperties} onClick={() => pick({ el })}><Mark k={el} size={22} /><b>{ELEM[el].name}</b></button>)}</div>
-    <h3>形</h3><div className="forms">{FORMS.map((f) => <button key={f.id} className={r.form === f.id ? 'on' : ''} aria-pressed={r.form === f.id} onClick={() => pick({ form: f.id })}>{f.name}</button>)}</div>
-    <h3>混ぜる力</h3><div className="forms six">{MIXES.map((m) => <button key={m} className={r.mix === m ? 'on' : ''} aria-pressed={r.mix === m} onClick={() => pick({ mix: m })}>{m === 'none' ? 'なし' : <><i className="mote" style={{ background: ELEM[m].color }} />{ELEM[m].name}</>}</button>)}</div>
+    <h3>形</h3><div className="shapes">{FORMS.map((f) => <button key={f.id} className={r.form === f.id ? 'on' : ''} aria-pressed={r.form === f.id} onClick={() => pick({ form: f.id })}>{f.name}</button>)}</div>
+    <h3>混ぜる力</h3><div className="shapes six">{MIXES.map((m) => <button key={m} className={r.mix === m ? 'on' : ''} aria-pressed={r.mix === m} onClick={() => pick({ mix: m })}>{m === 'none' ? 'なし' : <><i className="mote" style={{ background: ELEM[m].color }} />{ELEM[m].name}</>}</button>)}</div>
     <div className="brew" style={{ '--c': ELEM[r.el].color } as React.CSSProperties}><header><b>{nameOfRecipe(r)}</b><Pips n={lv} of={LEVELS} /></header><Spell k={key} lv={lv} next={!top} />{res}
       {top ? <p className="done">極めた魔法</p> : <><Price g={g} c={c} el={r.el} /><button className="btn main" disabled={busy || !!no} onClick={make}>{lv ? `${lv + 1}段へ研究する` : '研究する'}<small>{no ?? `${nameOf(who.id)}　成功の目 ${studyCheck(g, r).rate}%`}</small></button></>}
       {lv > 0 && <Learners g={g} k={key} />}</div></div>;

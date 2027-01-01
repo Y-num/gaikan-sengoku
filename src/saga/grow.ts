@@ -62,9 +62,10 @@ export function newMember(g: { weapons: Weapon[]; wears: Weapon[]; seq: number }
 export function artsFor(g: Game, m: Member): { art: string; weapon: number | null }[] {
   const out: { art: string; weapon: number | null }[] = []; const sk = sheetOf(m).skills;
   for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (!w || w.dur <= 0) continue; const k = WEAPON[w.def]!.kind; for (const a of artsOf(k)) if ((a.tier === 0 || m.arts.includes(a.id)) && !out.some((o) => o.art === a.id)) out.push({ art: a.id, weapon: w.id }); }
+  for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (w && w.dur > 0) for (const r of w.runes ?? []) { const art = artId(r.k, Math.min(3, Math.ceil(r.lv / 2))); if (r.lv >= 3 && !out.some((o) => o.art === art)) out.push({ art, weapon: w.id }); } }
   if (!out.some((o) => ARTS[o.art]!.kind === 'fist')) for (const a of artsOf('fist')) if (a.tier === 0 || m.arts.includes(a.id)) out.push({ art: a.id, weapon: null });
   for (const k of ALL_KINDS) if (isElem(k) && sk[k]) for (const a of artsOf(k)) if (a.tier === 0 || sk[k]! >= 3) out.push({ art: a.id, weapon: null });
-  for (const key of m.spells) { const r = RECIPE[key]!; const lv = g.lab.made[key]; if (lv && (sk[r.el] ?? 0) >= FORM[r.form].need) out.push({ art: artId(key, lv), weapon: null }); }
+  for (const key of m.spells) { const r = RECIPE[key]!; const lv = g.lab.made[key]; if (lv && (sk[r.el] ?? 0) >= FORM[r.form].need && !out.some((o) => o.art === artId(key, lv))) out.push({ art: artId(key, lv), weapon: null }); }
   return out;
 }
 export const weaponOf = (g: Game, id: number | null) => (id === null ? undefined : g.weapons.find((w) => w.id === id));
@@ -77,7 +78,7 @@ export const spareWear = (g: Game, slot?: 0 | 1) => g.wears.filter((w) => (slot 
 export const canHold = (id: string, w: Weapon) => isWear(w) || !PERSON[id]?.claw || WEAPON[w.def]!.kind === 'fist';
 /** その人が持ったときの良さ。武器は得意なほど、振るう時の効果も数える */
 export function fitOf(m: Member, w: Weapon): number {
-  if (isWear(w)) return own2(m, modsOf(w)) + 0.1; if (!canHold(m.id, w)) return 0; const k = WEAPON[w.def]!.kind; const s = sheetOf(m); const loc = localMods(w); return (weaponPower(w) + s.stats[KINDS[k].stat] * 1.15) * (1 + (s.skills[k] ?? 0) * 0.12 + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 0.12 : 0)) * (1 + modWorth(loc) / 90) + own2(m, w.mods.filter((x) => !loc.includes(x)));
+  if (isWear(w)) return own2(m, modsOf(w)) + 0.1 + (w.runes ?? []).reduce((s, r) => s + r.lv, 0); if (!canHold(m.id, w)) return 0; const k = WEAPON[w.def]!.kind; const s = sheetOf(m); const loc = localMods(w); return (weaponPower(w) + s.stats[KINDS[k].stat] * 1.15) * (1 + (s.skills[k] ?? 0) * 0.12 + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 0.12 : 0)) * (1 + modWorth(loc) / 90 + (w.runes ?? []).reduce((s, r) => s + r.lv, 0) * 0.03) + own2(m, w.mods.filter((x) => !loc.includes(x)));
 }
 const own2 = (m: Member, ms: Mod[]) => ms.reduce((v, x) => { const k = x.id.startsWith('k:') ? (x.id.slice(2) as Kind) : null; if (k && isArms(k)) return v + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 6 : 0) * x.n; const st = STATS.find((q) => q === x.id); return v + modWorth([x]) * (st ? 0.4 + PERSON[m.id]!.apt[st] * 0.22 : 1); }, 0);
 /** 持ち物の中から、いちばん合う装備を選んで身につける。変わった数を返す */

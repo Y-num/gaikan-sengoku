@@ -32,16 +32,16 @@ export const madeLv = (g: Game, key: string) => g.lab.made[key] ?? 0;
 export const scholar = (g: Game, el: Elem): Member => Object.values(g.members).reduce((a, b) => (skillOf(b, el) > skillOf(a, el) ? b : a));
 export const skillNow = (g: Game, el: Elem) => skillOf(scholar(g, el), el);
 export interface Cost { motes: Partial<Record<Elem, number>>; gold: number; need: number }
-const cheap = (g: Game, el: Elem, n: number) => Math.max(1, n - (LABS[g.at]!.el === el ? 1 : 0));
+export const cheap = (g: Game, el: Elem, n: number) => Math.max(1, n - (LABS[g.at]!.el === el ? 1 : 0));
 export function costOf(g: Game, r: Recipe): Cost {
   const lv = madeLv(g, keyOf(r)); const f = FORM[r.form]; const motes: Cost['motes'] = { [r.el]: cheap(g, r.el, 1 + f.need + lv * 2) }; if (r.mix !== 'none') motes[r.mix] = r.mix === r.el ? motes[r.el]! + 1 + lv : cheap(g, r.mix, 2 + lv);
   return { motes, gold: (30 + f.need * 20) * (lv + 1), need: Math.min(5, f.need + (r.mix === 'none' ? 0 : 1) + lv) };
 }
 /** できないときの理由 */
 export function lack(g: Game, el: Elem, c: Cost): string | null { if (skillNow(g, el) < c.need) return `${ELEM[el].name}魔法 ${c.need} がいる`; const no = ELEMS.filter((e) => (c.motes[e] ?? 0) > g.lab.motes[e]); if (no.length) return `${no.map((e) => ELEM[e].name).join('と')}の魔素が足りない`; return g.gold < c.gold ? 'お金が足りない' : null; }
-const hard = (g: Game, el: Elem, need: number, tries: number) => Math.max(0, need + 1 - tries - (LABS[g.at]!.el === el ? 1 : 0));
+export const hard = (g: Game, el: Elem, need: number, tries: number) => Math.max(0, need + 1 - tries - (LABS[g.at]!.el === el ? 1 : 0));
 export const studyCheck = (g: Game, r: Recipe): Check => check(g, r.el, hard(g, r.el, costOf(g, r).need, g.lab.tries[keyOf(r)] ?? 0), `${nameOfRecipe(r)}の研究`, scholar(g, r.el).id);
-function pay(g: Game, c: Cost, back: boolean) { g.gold -= c.gold; for (const e of ELEMS) { const n = c.motes[e] ?? 0; if (n) addMote(g, e, -(back ? Math.ceil(n / 2) : n)); } }
+export function pay(g: Game, c: Cost, back: boolean) { g.gold -= c.gold; for (const e of ELEMS) { const n = c.motes[e] ?? 0; if (n) addMote(g, e, -(back ? Math.ceil(n / 2) : n)); } }
 const POINT: Record<Grade, number> = { great: 6, good: 4, miss: 2, bomb: 3 };
 function train(g: Game, el: Elem, grade: Grade): string | null { const m = scholar(g, el); const lv = knows(m, el); if (lv >= KNOW_MAX) return null; const need = needFor(el, lv); m.prac[el] = (m.prac[el] ?? 0) + POINT[grade]; if (m.prac[el]! < need) return null; m.prac[el]! -= need; learn(m, el); return `${nameOf(m.id)}の${ELEM[el].name}魔法が${lv + 1}段になった`; }
 export interface Study { ok: boolean; boom: boolean; text: string; lv: number; up: string | null; /** すぐに覚えた者 */ who?: string }
