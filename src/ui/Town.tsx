@@ -18,48 +18,42 @@ import { Pic } from './glyph';
 import { melt, melted, moteText, readOrder, runesOf } from '../saga/rune';
 import { RECIPE, nameOfRecipe } from '../saga/weave';
 import { Depths } from './Depths';
-import { bestDepth } from '../saga/depths';
 
 import { MenuButton } from './Menu';
 import { rankNow } from '../saga/game';
 import { townName } from '../saga/towns';
 import { TOWN } from '../saga/wares';
-import { ready } from '../saga/quests';
 import { honors, tally } from '../play/fame';
-import { came, Trek } from './Trek';
-import { Brand, Market, MapTab, QuestTab, TownShop, aimAt } from './World';
+import { came } from './Trek';
+import { Brand, Market, Board, MapTab, TownShop, aimAt } from './World';
 import { Voices } from './Voices';
 import { Tavern } from './Tavern';
 import { Lab } from './Lab';
 import { askedToday, canDeep, folkOf, hasRoad } from '../saga/folk';
 
-type Tab = 'go' | 'talk' | 'inn' | 'quest' | 'deep' | 'shop' | 'forge' | 'lab';
-const TABS: [Tab, string][] = [['go', '地図'], ['talk', '会話'], ['inn', '酒場'], ['quest', '依頼'], ['deep', '百層'], ['shop', '店'], ['forge', '鍛冶'], ['lab', '研究']];
-/** メニューのしるし */
-const PIC: Record<Tab, string> = { go: 'road', talk: 'talk', inn: 'moon', quest: 'lore', deep: 'skull', shop: 'chest', forge: 'heavy', lab: 'orb' };
+type Tab = 'go' | 'inn' | 'shop' | 'forge' | 'lab';
+/** 街のメニュー。同じ系統のものは1つの場所にまとめ、中で切り替える */
+const TABS: [Tab, string, string][] = [['go', '旅立つ', 'road'], ['inn', '酒場', 'talk'], ['shop', '店', 'chest'], ['forge', '鍛冶', 'heavy'], ['lab', '魔術師塔', 'orb']];
+const WAYS = ['地図', '百層の迷宮'] as const; const ROOMS = ['酒場の客', '街の人', '掲示板'] as const;
+const Seg = ({ list, at, set: to, dot = [] }: { list: readonly string[]; at: number; set: (i: number) => void; dot?: boolean[] }) => <div className="seg">{list.map((x, i) => <button key={x} className={at === i ? 'on' : ''} onClick={() => { sfx('tap'); to(i); }}>{x}{dot[i] && <i className="news-dot" />}</button>)}</div>;
 /** 店の棚 */
 const GOODS = ['道具', '武具', '本', '特産品'] as const;
 const owner = (g: Game, wid: number) => Object.values(g.members).find((m) => m.arms.includes(wid) || m.wear.includes(wid))?.id;
 const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); bump(); toast(text); } else { sfx('cancel'); toast('お金が足りません'); } };
 
 /** 街。左に街のメニュー、上にメインメニューへの入口 */
-export function Town({ onMenu, make }: { onMenu: () => void; make: () => void }) {
-  const [tab, setTab] = useState<Tab>(() => (came.floor && ui.game!.deep > 0 ? 'deep' : 'go')); const [goods, setGoods] = useState<(typeof GOODS)[number]>('道具');
-  const { game, busy } = useUI(); const g = game!; const box = useRef<HTMLDivElement>(null); const place = townPlace(g); const h = heroOf(g); const main = mainTale(g); const crowd = g.party.join();
+export function Town({ onMenu }: { onMenu: (page?: 'quest') => void }) {
+  const [tab, setTab] = useState<Tab>('go'); const [way, setWay] = useState(() => (came.floor && ui.game!.deep > 0 ? 1 : 0)); const [room, setRoom] = useState(0); const onMap = (id: string) => { aimAt(id); setWay(0); setTab('go'); }; const [goods, setGoods] = useState<(typeof GOODS)[number]>('道具');
+  const { game, busy } = useUI(); const g = game!; const box = useRef<HTMLDivElement>(null); const place = townPlace(g); const h = heroOf(g); const main = mainTale(g); const crowd = g.party.join(); const chat = folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g))));
   useEffect(() => { const v = new Diorama({ up: 0.38, spread: 2.0 }); v.inset(0.16, 0.06); const list = crowd.split(','); v.show(place.id, list.map((id, i) => ({ id, x: [0, -1.05, 1.05, -1.95, 1.95][i]!, z: [0.95, 0.5, 0.5, -0.1, -0.1][i]!, turn: [0.1, 0.35, -0.3, 0.5, -0.45][i]!, size: i ? 0.76 : 0.86 })), { site: true }); stage.show(box.current!, v); return () => stage.hide(v); }, [place.id, crowd]);
   return (
     <div className="screen town">
-      <div className="view town-view" ref={box}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}の街</h2></div><span className="gold"><small>お金</small>{g.gold}</span><MenuButton g={g} onClick={onMenu} /></header></div>
+      <div className="view town-view" ref={box}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}の街</h2></div><span className="gold"><small>お金</small>{g.gold}</span><MenuButton g={g} onClick={() => onMenu()} /></header></div>
       <div className="town-main">
-      <nav className="rail" aria-label="街のメニュー">{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}><Pic n={PIC[k]} size={21} /><span>{n}</span>{k === 'talk' && folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g)))) && <i className="news-dot" />}{k === 'quest' && g.quests.some((q) => ready(g, q)) && <i className="news-dot" />}</button>)}</nav>
+      <nav className="rail" aria-label="街のメニュー">{TABS.map(([k, n, pic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}><Pic n={pic} size={24} /><span>{n}</span>{k === 'inn' && chat && <i className="news-dot" />}</button>)}</nav>
       <div className="town-body" key={tab}>
-        {tab === 'quest' && <><QuestTab g={g} busy={busy} /><h3>急ぎの依頼</h3>{g.subs.map((t) => <Trek key={t.id} t={t} busy={busy} />)}</>}
-        {tab === 'talk' && <Voices key={g.at} g={g} show={(id) => { aimAt(id); setTab('go'); }} />}
-        {tab === 'inn' && <Tavern key={g.at} g={g} busy={busy} show={(id) => { aimAt(id); setTab('go'); }} />}
-        {tab === 'go' && <><MapTab key={g.at} g={g} busy={busy} />{main && main.place !== g.at && <><h3>物語の続き　<small>{townName(main.place)}</small></h3><Trek t={main} main busy={busy} /></>}{!main && <p className="hint strong">物語は結ばれました。</p>}
-          {!g.made.length && <button className="row call" onClick={() => make()}><span><b>自分だけの仲間をつくる</b><small>1人目は無料</small></span><em>つくる</em></button>}
-          <button className="row call" onClick={() => { sfx('tap'); setTab('deep'); }}><span><b>百層の迷宮</b><small>{g.deep ? `第${g.deep}層まで踏破` : 'まだ挑んでいない'}</small></span><em>第{bestDepth(g.deep)}層へ</em></button></>}
-        {tab === 'deep' && <Depths g={g} busy={busy} />}
+        {tab === 'go' && <><Seg list={WAYS} at={way} set={setWay} />{way === 0 ? <><MapTab key={g.at} g={g} busy={busy} />{main && main.place !== g.at && <button className="row call" onClick={() => onMenu('quest')}><span><small>メインクエスト　{townName(main.place)}</small><b>{main.title}</b></span><em>見る</em></button>}</> : <Depths g={g} busy={busy} />}</>}
+        {tab === 'inn' && <><Seg list={ROOMS} at={room} set={setRoom} dot={[false, chat]} />{room === 0 && <Tavern key={g.at} g={g} busy={busy} show={onMap} />}{room === 1 && <Voices key={g.at} g={g} show={onMap} />}{room === 2 && <Board g={g} busy={busy} open={() => onMenu('quest')} />}</>}
         {tab === 'shop' && <><TownShop g={g} /><div className="seg">{GOODS.map((x) => <button key={x} className={goods === x ? 'on' : ''} onClick={() => { sfx('tap'); setGoods(x); }}>{x}</button>)}</div>{goods === '特産品' && <Market g={g} />}
           {discount(g) < 1 && <p className="hint">いま{Math.round((1 - discount(g)) * 100)}%引き</p>}
           {goods === '道具' && ITEM_IDS.map((id) => <button key={id} className="row" onClick={() => deal(buy(g, id), `${ITEMS[id].name}を買った`)}><span><b>{ITEMS[id].name}</b><small>{ITEMS[id].desc}　持っている数 {g.bag[id]}</small></span><em className={g.gold < price(g, id) ? 'no' : ''}>{price(g, id)}</em></button>)}

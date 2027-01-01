@@ -15,7 +15,7 @@ export const ORIGINS: Origin[] = [
   { id: 'giant', name: '力自慢', desc: '体が大きく、たくさん殴って、たくさん食べる', hp: 152, lp: 10, base: [16, 7, 7, 8, 5, 15], apt: [5, 2, 2, 2, 1, 5], arms: 'heavy', skills: ['heavy', 'tough', 'climb'] },
   { id: 'shadow', name: '盗賊', desc: '速くて器用。打たれ弱い', hp: 92, lp: 7, base: [9, 14, 15, 9, 7, 8], apt: [3, 5, 5, 2, 2, 2], arms: 'dagger', skills: ['sneak', 'trap', 'lock'] },
   { id: 'hunter', name: '狩人', desc: '弓と獣のあつかいに慣れている', hp: 104, lp: 8, base: [10, 14, 12, 12, 7, 10], apt: [3, 5, 4, 4, 1, 3], arms: 'bow', skills: ['bow', 'lore', 'eye'] },
-  { id: 'mage', name: '魔術師', desc: '属性の魔法をあやつる。体は弱い', hp: 82, lp: 6, base: [6, 9, 8, 13, 15, 7], apt: [1, 2, 2, 4, 5, 2], arms: 'dagger', skills: ['fire', 'water', 'lore'] },
+  { id: 'mage', name: '魔術師', desc: '属性の魔法をあやつり、魔術師塔に籍がある。体は弱い', hp: 82, lp: 6, base: [6, 9, 8, 13, 15, 7], apt: [1, 2, 2, 4, 5, 2], arms: 'dagger', skills: ['fire', 'water', 'lore'] },
   { id: 'healer', name: '僧侶', desc: '傷をなおし、話をまとめる', hp: 98, lp: 8, base: [7, 10, 9, 15, 13, 9], apt: [2, 3, 2, 5, 4, 3], arms: 'bow', skills: ['aid', 'water', 'talk'] },
   { id: 'monk', name: '武闘家', desc: '武器がいらず、身も軽い', hp: 128, lp: 9, base: [14, 10, 14, 10, 6, 11], apt: [5, 2, 4, 3, 1, 3], arms: 'fist', skills: ['fist', 'swift', 'focus'] },
   { id: 'trader', name: '商人', desc: '目が利き、口がうまい。戦いは人なみ', hp: 100, lp: 8, base: [9, 12, 10, 15, 9, 9], apt: [2, 4, 3, 5, 3, 2], arms: 'spear', skills: ['talk', 'eye', 'lock'] },
@@ -53,7 +53,7 @@ export function personOf(m: Made): Person {
   const slots = (['str', 'skl', 'spd', 'mnd', 'mag', 'vit'] as Stat[]); const put = (k: Kind) => { const want = slots.indexOf(KINDS[k].stat) + 1; const free = [want, 4, 1, 6, 2, 3, 5].find((i) => !board[i]); if (free) board[free] = { kind: k, lv: 1 }; };
   board[0] = { kind: m.look.arms, lv: 1 }; m.skills.slice(0, SKILLS).forEach(put);
   if (was) return { id: m.id, name: m.name, epithet: m.epithet || f!.name, bio: `${was.bio}。`, hp: was.hp, lp: was.lp, base, apt, arms: claw ? (f!.sort === 'beast' ? ['claws'] : []) : [START[m.look.arms]], board, aliases: [m.name], say: claw ? (f!.sort === 'beast' ? MUTE : HUSH) : n.say, ...(claw ? { claw } : {}) };
-  return { id: m.id, name: m.name, epithet: m.epithet || originOf(m.origin).name, bio: `${n.name}な${originOf(m.origin).name}。${originOf(m.origin).desc}。`, hp: o.hp, lp: o.lp, base, apt, arms: [START[m.look.arms]], board, aliases: [m.name], say: n.say };
+  return { id: m.id, name: m.name, epithet: m.epithet || originOf(m.origin).name, bio: `${n.name}な${originOf(m.origin).name}。${originOf(m.origin).desc}。`, hp: o.hp, lp: o.lp, base, apt, arms: [START[m.look.arms]], board, aliases: [m.name], say: n.say, ...(m.origin === 'mage' ? { seat: 1 } : {}) };
 }
 export const register = (g: Pick<Game, 'made'>) => enroll(g.made, personOf);
 export function randomMade(): Made { const o = pick(ORIGINS); return { id: 'my:0', name: pick(NAMES), epithet: '', origin: o.id, nature: pick(NATURES).id, skills: [...o.skills], look: { wear: pick(WEARS)[0], mask: pick(MASKS)[0], hair: pick(HAIRS)[0], arms: o.arms, c1: Math.floor(rnd() * TINTS.length), c2: Math.floor(rnd() * DYES.length), c3: Math.floor(rnd() * PAINTS.length) } }; }

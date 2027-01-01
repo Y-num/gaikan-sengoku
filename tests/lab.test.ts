@@ -16,7 +16,7 @@ import type { Elem, Game, Trip } from '../src/saga/types';
 beforeEach(() => setRandom(mulberry32(5))); afterAll(() => setRandom(null));
 const R = (el: Elem, form: Recipe['form'], mix: Recipe['mix'] = 'none'): Recipe => ({ el, form, mix });
 /** 主人公だけが、その属性を n 段で使える */
-const mage = (n = 5, els: Elem[] = ELEMS) => { const g = G.newGame('noa'); for (const m of Object.values(g.members)) { m.board = m.board.map((p) => (p && (ELEMS as string[]).includes(p.kind) ? null : p)); m.know = {}; } for (const e of els) g.members[g.hero]!.know[e] = n; g.gold = 99999; for (const e of ELEMS) g.lab.motes[e] = 99; return g; };
+const mage = (n = 5, els: Elem[] = ELEMS) => { const g = G.newGame('noa'); for (const m of Object.values(g.members)) { m.board = m.board.map((p) => (p && (ELEMS as string[]).includes(p.kind) ? null : p)); m.know = {}; } for (const e of els) g.members[g.hero]!.know[e] = n; g.gold = 99999; for (const e of ELEMS) g.lab.motes[e] = 99; g.members[g.hero]!.tower = { rank: 3, pts: 24 }; return g; };
 const trip = (g: Game): Trip => { G.depart(g, G.mainTale(g)!); const t = g.trip!; t.cells.forEach((c) => { c.seen = true; delete c.trap; }); return t; };
 
 describe('研究所', () => {

@@ -61,17 +61,28 @@ function SiteCard({ id, top, busy }: { id: string; top: number; busy: boolean })
 }
 
 /* ───── クエスト ───── */
-export function QuestTab({ g, busy }: { g: Game; busy: boolean }) {
+/** 掲示板。ここで引き受けたものは、メインメニューの「クエスト」に入る */
+export function Board({ g, busy, open }: { g: Game; busy: boolean; open: () => void }) {
   const posts = g.posts[g.at] ?? []; const saga = sagaNow(g, g.at); const n = g.sagas[g.at] ?? 0; const full = g.quests.length >= QUEST_MAX;
   const take = (ok: boolean) => { if (!ok) { sfx('cancel'); toast(`引き受けられるのは${QUEST_MAX}つまでです`); return; } sfx('confirm'); done(); };
-  const turn = async (q: Quest) => { const r = report(g, q.id); if (!r) { sfx('cancel'); return; } sfx('victory'); jot((m) => earn(m, q.fame)); tally('quest'); tally(`qf:${q.form}`); tally(`qt:${q.at}`); refresh(g); const s = q.saga !== undefined ? SAGAS[q.at]![q.saga]! : null; if (s) await talk(s.close, s.title); done(); toast(`「${q.title}」　お金+${q.gold}　名声+${q.fame}${q.gift ? `　${giftText(q)}` : ''}${r.prize ? '　名のある品を手に入れた' : ''}${risen(g, q.at, r.up)}`); };
   return <>
-    <h3>引き受けたもの　{g.quests.length}/{QUEST_MAX}</h3>{!g.quests.length && <p className="hint">まだありません。</p>}
-    {g.quests.map((q) => { const have = haveOf(g, q); const ok = ready(g, q); const away = !!q.ware && q.at !== g.at; const site = siteOfQuest(q); return <div key={q.id} className={`quest ${ok ? 'ready' : ''} ${q.saga !== undefined ? 'saga' : ''}`}><header><b>{q.title}</b><small>{townName(q.at)}　{q.who}</small></header><p>{q.text}</p><div className="quest-bar"><Bar v={have} max={q.need} /><em>{have}/{q.need}</em></div><Pay q={q} /><div className="row">{ok ? <button className="btn main" disabled={away} onClick={() => void turn(q)}><b>{away ? `${townName(q.at)}で渡す` : q.ware ? '渡す' : '報告する'}</b></button> : site ? <small className="hint">行き先　{townName(site.at)}</small> : null}<button className="btn" onClick={() => { sfx('cancel'); dropQuest(g, q.id); done(); }}>断る</button></div></div>; })}
+    <button className="row call" onClick={open}><span><b>受けたクエスト</b><small>{g.quests.length}/{QUEST_MAX}{g.quests.some((q) => ready(g, q)) ? '　報告できるものがある' : ''}</small></span><em>見る</em></button>
     {saga && <><h3>{townName(g.at)}の物語　{n + 1}/3</h3><div className="quest saga"><header><b>{saga.title}</b><small>{saga.who}</small></header><p>{saga.text}</p><button className="btn main" disabled={full || busy} onClick={async () => { const x = takeSaga(g, g.at); if (!x) { take(false); return; } sfx('page'); await talk(saga.open, saga.title); take(true); }}><b>話を聞く</b></button></div></>}
     {!saga && n >= 3 && <p className="hint">{townName(g.at)}の物語は、結びまで聞きました。</p>}
     <h3>{townName(g.at)}の掲示板</h3>{!posts.length && <p className="hint">貼り紙はもうありません。</p>}
-    {posts.map((q) => <div key={q.id} className="quest"><header><b>{q.title}</b><small>{q.who}</small></header><p>{q.text}</p><Pay q={q} /><button className="btn" disabled={full} onClick={() => take(takeQuest(g, q.id))}>引き受ける</button></div>)}</>;
+    {posts.map((q) => <div key={q.id} className="quest"><header><b>{q.title}</b><small>{q.who}</small></header><p>{q.text}</p><Pay q={q} /><button className="btn" disabled={full} onClick={() => take(takeQuest(g, q.id))}>引き受ける</button></div>)}
+    {g.subs.length > 0 && <><h3>すぐに旅立つ仕事</h3>{g.subs.map((t) => <Trek key={t.id} t={t} busy={busy} />)}</>}</>;
+}
+/** 受けたクエスト。メインとサブに分けて、ここだけで見る */
+export function QuestLog({ g, busy, out, show }: { g: Game; busy: boolean; out: boolean; show: (id: string) => void }) {
+  const [side, setSide] = useState(() => g.quests.some((q) => ready(g, q))); const main = mainTale(g); const h = heroOf(g);
+  const turn = async (q: Quest) => { const r = report(g, q.id); if (!r) { sfx('cancel'); return; } sfx('victory'); jot((m) => earn(m, q.fame)); tally('quest'); tally(`qf:${q.form}`); tally(`qt:${q.at}`); refresh(g); const s = q.saga !== undefined ? SAGAS[q.at]![q.saga]! : null; if (s) await talk(s.close, s.title); done(); toast(`「${q.title}」　お金+${q.gold}　名声+${q.fame}${q.gift ? `　${giftText(q)}` : ''}${r.prize ? '　名のある品を手に入れた' : ''}${risen(g, q.at, r.up)}`); };
+  return <><div className="seg"><button className={side ? '' : 'on'} onClick={() => { sfx('tap'); setSide(false); }}>メインクエスト</button><button className={side ? 'on' : ''} onClick={() => { sfx('tap'); setSide(true); }}>サブクエスト　{g.quests.length}/{QUEST_MAX}</button></div>
+    {!side && <><h3>{h.title}　<small>{g.chapter}/{h.tales.length}話</small></h3>{main ? out ? <div className="quest saga"><header><b>{main.title}</b><small>{townName(main.place)}</small></header><p>{main.goal.text}</p></div> : <Trek t={main} main busy={busy} /> : <p className="hint strong">物語は結ばれました。</p>}
+      {g.chapter > 0 && <><h3>果たした話</h3><ol className="told">{h.tales.slice(0, g.chapter).map((t, i) => <li key={t.id}><small>第{i + 1}話</small><b>{t.title}</b><small>{townName(t.place)}</small></li>)}</ol></>}</>}
+    {side && <>{!g.quests.length && <p className="hint">まだありません。</p>}
+    {[...g.quests].sort((a, b) => Number(ready(g, b)) - Number(ready(g, a))).map((q) => { const have = haveOf(g, q); const ok = ready(g, q); const away = !!q.ware && q.at !== g.at; const site = siteOfQuest(q); return <div key={q.id} className={`quest ${ok ? 'ready' : ''} ${q.saga !== undefined ? 'saga' : ''}`}><header><b>{q.title}</b><small>{townName(q.at)}　{q.who}</small></header><p>{q.text}</p><div className="quest-bar"><Bar v={have} max={q.need} /><em>{have}/{q.need}</em></div><Pay q={q} /><div className="row">{out ? null : ok ? <button className="btn main" disabled={away || busy} onClick={() => void turn(q)}><b>{away ? `${townName(q.at)}で渡す` : q.ware ? '渡す' : '報告する'}</b></button> : site ? <button className="btn" onClick={() => show(site.id)}>{townName(site.at)}を地図で見る</button> : null}{!out && <button className="btn" onClick={() => { sfx('cancel'); dropQuest(g, q.id); done(); }}>やめる</button>}</div></div>; })}
+    </>}</>;
 }
 const Pay = ({ q }: { q: Quest }) => <div className="pay"><span>お金 <b>{q.gold}</b></span><span>信用 <b>+{q.trust}</b></span><span>名声 <b>+{q.fame}</b></span>{q.gift && <span>{giftText(q)}</span>}</div>;
 

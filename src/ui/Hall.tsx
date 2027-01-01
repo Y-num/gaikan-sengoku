@@ -1,5 +1,5 @@
 /** 記録の間。実績、石碑、レリック、コンボと敵の図鑑。主人公をまたいで残る */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { GROUPS, HONORS, HONOR_ALL, haveOf, type Honor, LORE_AT, LORE_UP, RELIC, RELIC_IDS, STELES, carveStele, honorsDone, loreOf, relicMods, shelfOf, steleCost, tellerOf, toggleRelic } from '../saga/meta';
 import { KATA, gainOf } from '../saga/kata';
 import { FOES } from '../saga/foes';
@@ -11,11 +11,11 @@ import { Mods } from './Gear';
 
 const PARTS = ['実績', '石碑', 'レリック', '図鑑'] as const;
 export const Stars = ({ n, max = 3 }: { n: number; max?: number }) => <span className="stars" aria-label={`星${n}つ`}>{'★'.repeat(n)}<i>{'★'.repeat(max - n)}</i></span>;
-export function Hall({ first = 0 }: { first?: number }) {
+export function Hall({ first = 0, deeds }: { first?: number; /** 自由な行いの記録。冒険を始めているときだけ */ deeds?: ReactNode }) {
   const { meta: m } = useUI(); const [p, setP] = useState(first);
   return <><div className="deep-head"><span><small>名声</small><b>{m.fame}</b><small>これまでに{m.total}　実績{honorsDone(m)}/{HONOR_ALL}</small></span></div>
-    <div className="seg">{PARTS.map((x, i) => <button key={x} className={p === i ? 'on' : ''} onClick={() => { sfx('tap'); setP(i); }}>{x}</button>)}</div>
-    {p === 0 && <Honors />}{p === 1 && <Steles />}{p === 2 && <Relics />}{p === 3 && <Atlas />}</>;
+    <div className="seg">{[...PARTS, ...(deeds ? ['行い'] : [])].map((x, i) => <button key={x} className={p === i ? 'on' : ''} onClick={() => { sfx('tap'); setP(i); }}>{x}</button>)}</div>
+    {p === 0 && <Honors />}{p === 1 && <Steles />}{p === 2 && <Relics />}{p === 3 && <Atlas />}{p === 4 && deeds}</>;
 }
 /** 実績。数が多いので、組ごとに分け、あと少しのものを先に出す */
 function Honors() {
