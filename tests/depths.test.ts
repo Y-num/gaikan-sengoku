@@ -63,8 +63,8 @@ describe('自由な行動', () => {
   it('敵と出会っているときは、相手に合った結果になる', () => {
     const g = down(3); const t = g.trip!; const k = t.tokens.find((x) => !x.boss) ?? t.tokens[0]!; k.boss = false; t.meet = k.id; k.foes = ['wolf', 'wolf']; expect(rule('背中に飛び乗る', g).good).toMatchObject({ foe: 'leave', boon: { id: 'ride' } }); k.foes = ['bones', 'bones']; expect(rule('祈って成仏させる', g).good).toEqual({ fell: 2 }); const c = rule('祈って成仏させる', g); const r = T.choose(g, c, 'good', T.choiceCheck(g, c), true); expect(r.fight).toBe(false); expect(t.meet).toBeNull();
   });
-  it('例として出す行動は、書いたとおりの種類として読まれる', () => {
-    const odd = new Set<string>(); for (const n of [1, 15, 25, 35, 45, 65, 95]) for (let s = 1; s <= 6; s++) { const g = down(n, s); const t = g.trip!; T.addBoon(t, { id: 'ride', name: '野馬', left: 9, fig: 'mon:horse' }); for (const c of t.cells.filter((x) => x.kind !== 'block').slice(0, 12)) { t.at = c.id; c.done = false; for (const k of [null, t.tokens[0]!]) { t.meet = k?.id ?? null; expect(ideas(g, k).length).toBe(4); const x = sceneOf(g, '', k, null); for (const d of DEEDS.filter((q) => q.mode === (k ? 'meet' : 'field'))) { const i = d.idea?.(x); if (i) { const got = rule(i, g).deed; if (got !== d.id) odd.add(`${i}：${d.id}→${got}`); } } } } }
+  it.each([1, 15, 25, 35, 45, 65, 95])('例として出す行動は、書いたとおりの種類として読まれる（%i層）', (n) => {
+    const odd = new Set<string>(); for (let s = 1; s <= 6; s++) { const g = down(n, s); const t = g.trip!; T.addBoon(t, { id: 'ride', name: '野馬', left: 9, fig: 'mon:horse' }); for (const c of t.cells.filter((x) => x.kind !== 'block').slice(0, 12)) { t.at = c.id; c.done = false; for (const k of [null, t.tokens[0]!]) { t.meet = k?.id ?? null; expect(ideas(g, k).length).toBe(4); const x = sceneOf(g, '', k, null); for (const d of DEEDS.filter((q) => q.mode === (k ? 'meet' : 'field'))) { const i = d.idea?.(x); if (i) { const got = rule(i, g).deed; if (got !== d.id) odd.add(`${i}：${d.id}→${got}`); } } } } }
     expect([...odd]).toEqual([]);
   });
   it('効果の先の出来事は、すべて用意されている。どの行動も実行できる', () => {
