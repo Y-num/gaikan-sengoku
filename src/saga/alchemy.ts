@@ -1,4 +1,4 @@
-/** 錬金術。魔術師塔で、素材と魔素から道具を作り、品どうしをかけ合わせる */
+/** 錬金術。塔ごとにつくれる物がちがう。素材と魔素から道具を作り、黒の塔では品どうしをかけ合わせる */
 import type { Elem, Game, Grade, ItemId, Kind, Member, Weapon } from './types';
 import { ELEM, ELEMS, KINDS } from './kinds';
 import { ITEMS } from './goods';
@@ -6,23 +6,30 @@ import { skillOf, spare, spareWear, weaponName } from './grow';
 import { craft, own, RAR_MAX } from './gear';
 import { addMote } from './lab';
 import { check, type Check } from './trip';
-import { barred, fellow, merit } from './tower';
+import { barred, fellow, merit, towerAt } from './tower';
+import { TOWER, type TowerId } from './spire';
 
-export interface Brew { id: string; name: string; el: Elem; seat: number; need: number; items: Partial<Record<ItemId, number>>; motes: Partial<Record<Elem, number>>; out: { item: ItemId; n: number } | { gold: number }; re: RegExp }
+export interface Brew { id: string; name: string; /** つくれる塔 */ at: TowerId; el: Elem; seat: number; need: number; items: Partial<Record<ItemId, number>>; motes: Partial<Record<Elem, number>>; out: { item: ItemId; n: number } | { gold: number }; re: RegExp }
 export const BREWS: Brew[] = [
-  { id: 'salve', name: 'ポーション', el: 'water', seat: 1, need: 0, items: { food: 1 }, motes: { water: 2 }, out: { item: 'salve', n: 2 }, re: /ポーション|傷薬|回復薬|薬/ },
-  { id: 'whet', name: '砥石', el: 'earth', seat: 1, need: 1, items: { iron: 1 }, motes: { earth: 2 }, out: { item: 'whet', n: 1 }, re: /砥石|といし/ },
-  { id: 'smoke', name: 'けむり玉', el: 'fire', seat: 1, need: 1, items: { cloth: 1 }, motes: { fire: 2 }, out: { item: 'smoke', n: 1 }, re: /けむり|煙|爆弾/ },
-  { id: 'elixir', name: 'エリクサー', el: 'water', seat: 2, need: 2, items: { salve: 2 }, motes: { water: 3, wood: 3 }, out: { item: 'elixir', n: 1 }, re: /エリクサー|霊薬|万能薬|不老|命の水/ },
-  { id: 'gold', name: '黄金', el: 'metal', seat: 2, need: 2, items: { iron: 3 }, motes: { metal: 4 }, out: { gold: 180 }, re: /黄金|金を|金に|お金|金貨/ },
-  { id: 'orb', name: '拡張の宝珠', el: 'fire', seat: 3, need: 4, items: { elixir: 1 }, motes: { fire: 4, earth: 4, metal: 4, water: 4, wood: 4 }, out: { item: 'orb', n: 1 }, re: /宝珠|オーブ|賢者の石/ },
+  { id: 'salve', name: 'ポーション', at: 'blue', el: 'water', seat: 1, need: 0, items: { food: 1 }, motes: { water: 2 }, out: { item: 'salve', n: 2 }, re: /ポーション|傷薬|回復薬|薬/ },
+  { id: 'whet', name: '砥石', at: 'black', el: 'earth', seat: 1, need: 1, items: { iron: 1 }, motes: { earth: 2 }, out: { item: 'whet', n: 1 }, re: /砥石|といし/ },
+  { id: 'smoke', name: 'けむり玉', at: 'red', el: 'fire', seat: 1, need: 1, items: { cloth: 1 }, motes: { fire: 2 }, out: { item: 'smoke', n: 1 }, re: /けむり|煙|爆弾/ },
+  { id: 'elixir', name: 'エリクサー', at: 'blue', el: 'water', seat: 2, need: 2, items: { salve: 2 }, motes: { water: 3, wood: 3 }, out: { item: 'elixir', n: 1 }, re: /エリクサー|霊薬|万能薬|不老|命の水/ },
+  { id: 'gold', name: '黄金', at: 'black', el: 'metal', seat: 2, need: 2, items: { iron: 3 }, motes: { metal: 4 }, out: { gold: 180 }, re: /黄金|金を|金に|お金|金貨/ },
+  { id: 'orb', name: '拡張の宝珠', at: 'black', el: 'earth', seat: 3, need: 4, items: { elixir: 1 }, motes: { fire: 4, earth: 4, metal: 4, water: 4, wood: 4 }, out: { item: 'orb', n: 1 }, re: /宝珠|オーブ|賢者の石/ },
 ];
 export const BREW: Record<string, Brew> = Object.fromEntries(BREWS.map((b) => [b.id, b]));
-/** 錬金するのは、入門ずみで、その属性の魔法か工作にいちばん長けた仲間 */
+/** 品の錬成ができる塔 */
+export const FUSE_AT: TowerId = 'black';
+/** その塔でつくれる物 */
+export const brewsAt = (id: TowerId) => BREWS.filter((b) => b.at === id);
+/** ほかの塔の仕事なら、その塔の名 */
+const away = (g: Game, id: TowerId) => { const t = towerAt(g); return t && t.id !== id ? `${TOWER[id].name}でできる` : null; };
+/** 錬金するのは、塔の仲間で、その属性の魔法か工作にいちばん長けた仲間 */
 export function alchemist(g: Game, el: Elem, seat = 1): { m: Member; k: Kind; n: number } { const x = fellow(g, [el, 'build'], seat); if (x) return x; const m = Object.values(g.members)[0]!; return { m, k: el, n: skillOf(m, el) }; }
 const shortMote = (g: Game, motes: Brew['motes']) => { const no = ELEMS.filter((e) => (motes[e] ?? 0) > g.lab.motes[e]); return no.length ? `${no.map((e) => ELEM[e].name).join('と')}の魔素が足りない` : null; };
 export function brewLack(g: Game, b: Brew): string | null {
-  const no = barred(g, b.seat); if (no) return no; if (alchemist(g, b.el, b.seat).n < b.need) return `${KINDS[b.el].name}か工作 ${b.need} がいる`; const i = (Object.keys(b.items) as ItemId[]).filter((k) => g.bag[k] < b.items[k]!); return i.length ? `${i.map((k) => ITEMS[k].name).join('と')}が足りない` : shortMote(g, b.motes);
+  const no = away(g, b.at) ?? barred(g, b.seat); if (no) return no; if (alchemist(g, b.el, b.seat).n < b.need) return `${KINDS[b.el].name}か工作 ${b.need} がいる`; const i = (Object.keys(b.items) as ItemId[]).filter((k) => g.bag[k] < b.items[k]!); return i.length ? `${i.map((k) => ITEMS[k].name).join('と')}が足りない` : shortMote(g, b.motes);
 }
 export const brewCheck = (g: Game, b: Brew): Check => { const a = alchemist(g, b.el, b.seat); return check(g, a.k, Math.max(0, b.need + 1 - (g.lab.tries[`a:${b.id}`] ?? 0)), `${b.name}の錬金`, a.m.id); };
 export interface Made { ok: boolean; boom: boolean; text: string; up: string | null; got?: Weapon }
@@ -34,14 +41,14 @@ export function brew(g: Game, b: Brew, grade: Grade): Made {
   delete g.lab.tries[key]; const great = grade === 'great'; let text: string; if ('gold' in b.out) { const n = Math.round(b.out.gold * (great ? 1.5 : 1)); g.gold += n; text = `釜の底に黄金が光っている。お金+${n}`; } else { const n = b.out.n + (great ? 1 : 0); g.bag[b.out.item] += n; text = `${b.name}が${n}つできた。`; } return { ok: true, boom: false, text, up: merit(who, great ? 3 : 2) };
 }
 
-/* ───── 魔素の変成。3つが、ほかの2つになる ───── */
+/* ───── 魔素の変成。3つが、その塔であつかう魔素2つになる ───── */
 export const TURN = [3, 2] as const;
-export function transmute(g: Game, from: Elem, to: Elem): boolean { if (barred(g, 1) || from === to || g.lab.motes[from] < TURN[0]) return false; addMote(g, from, -TURN[0]); addMote(g, to, TURN[1]); return true; }
+export function transmute(g: Game, from: Elem, to: Elem): boolean { if (barred(g, 1, to) || from === to || g.lab.motes[from] < TURN[0]) return false; addMote(g, from, -TURN[0]); addMote(g, to, TURN[1]); return true; }
 
 /* ───── 錬成。同じ希少度の予備2つが、1つ上の品になる ───── */
 export const idle = (g: Game): Weapon[] => [...spare(g), ...spareWear(g)];
 export const fuseCost = (w: Weapon) => ({ gold: 60 * (w.rar + 1), motes: Object.fromEntries(ELEMS.map((e) => [e, 1 + w.rar])) as Record<Elem, number>, seat: w.rar + 1 >= RAR_MAX ? 3 : 2 });
-export function fuseLack(g: Game, a: Weapon, b: Weapon): string | null { const c = fuseCost(a); const pool = idle(g); if (a.id === b.id || !pool.some((w) => w.id === a.id) || !pool.some((w) => w.id === b.id)) return '予備の品が2ついる'; if (a.rar >= RAR_MAX) return 'これより上の品はない'; if (a.rar !== b.rar) return '同じ希少度の品がいる'; return barred(g, c.seat) ?? shortMote(g, c.motes) ?? (g.gold < c.gold ? 'お金が足りない' : null); }
+export function fuseLack(g: Game, a: Weapon, b: Weapon): string | null { const c = fuseCost(a); const pool = idle(g); if (a.id === b.id || !pool.some((w) => w.id === a.id) || !pool.some((w) => w.id === b.id)) return '予備の品が2ついる'; if (a.rar >= RAR_MAX) return 'これより上の品はない'; if (a.rar !== b.rar) return '同じ希少度の品がいる'; return away(g, FUSE_AT) ?? barred(g, c.seat) ?? shortMote(g, c.motes) ?? (g.gold < c.gold ? 'お金が足りない' : null); }
 export const fuseCheck = (g: Game, a: Weapon): Check => { const x = alchemist(g, 'metal', fuseCost(a).seat); return check(g, x.k, Math.max(0, a.rar + 2 - (g.lab.tries['a:fuse'] ?? 0)), '品の錬成', x.m.id); };
 /** 形は1つ目の品から。効果は新しく決まり、付いていた魔法は残る。できた品は、もう鍛えられない */
 export function fuse(g: Game, a: Weapon, b: Weapon, grade: Grade, hard: number): Made {

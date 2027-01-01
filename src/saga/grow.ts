@@ -54,7 +54,7 @@ export function newMember(g: { weapons: Weapon[]; wears: Weapon[]; seq: number }
   p.arms.forEach((d, i) => { arms[i] = own(g, plain(d, undefined, Array.from({ length: Math.min(3, lift) }, () => 'iron'))).id; });
   // 途中で加わる仲間は、物語の進みに合わせてパネルが育っている
   const board = Array.from({ length: SLOTS }, (_, i) => p.board[i] ?? null).map((x) => (x ? { kind: x.kind, lv: clamp(x.lv + Math.floor(lift / 2), 1, 5) } : null));
-  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], spells: [], arms, grown: lift * 8, used: {}, know: {}, prac: {}, rank: 0, merit: Math.round(lift * 3), orbs: 0, open: [], wear: [null, null], gear: [], gifts: [], boost: [], ...(p.seat ? { tower: { rank: p.seat, pts: p.seat > 1 ? 8 : 0 } } : {}) };
+  const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], spells: [], arms, grown: lift * 8, used: {}, know: {}, prac: {}, rank: 0, merit: Math.round(lift * 3), orbs: 0, open: [], wear: [null, null], gear: [], gifts: [], boost: [], ...(p.seat ? { tower: { ...p.seat, pts: p.seat.rank > 1 ? 8 : 0 } } : {}) };
   refit(g, m); m.hp = sheetOf(m).max; return m;
 }
 

@@ -15,6 +15,12 @@ import { sfx } from '../audio/sfx';
 import { ORB_MAX, RANKS, RANK_TOP, bestOpen, keysOf, meritNeed, openSlot, rankFee, rankLock, rankUp, useOrb } from '../saga/rank';
 import { Bar, Chains, Face, HexBoard, Lp, Mark, Sheet, bonusText, slotName } from './bits';
 import { Pic } from './glyph';
+import { TOWER } from '../saga/spire';
+import { SEAT, knowsTower, leadTo, seatOf } from '../saga/tower';
+import { SPELL_MAX, canUse, forget, madeLv, teach } from '../saga/lab';
+import { RECIPE, RECIPES, artId, keyOf, nameOfRecipe } from '../saga/weave';
+import { townName } from '../saga/towns';
+import { honors, pursue } from '../play/fame';
 import { GearRow, GiftCard } from './Gear';
 
 export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: string; onClose: () => void; go?: (id: string) => void; more?: ReactNode }) {
@@ -29,6 +35,7 @@ export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: 
       {part === 0 && <><p className="bio">{p.bio}</p>{extra}{leanText(id).length > 0 && <ul className="leans" aria-label="話の得手不得手">{leanText(id).map((x) => <li key={x}>{x}</li>)}</ul>}
       <div className="vital"><span>HP</span><Bar v={m.hp} max={s.max} /><b>{Math.round(m.hp)}<small>/{s.max}</small></b><span>LP</span><Lp v={m.lp} max={s.maxLp} /><b>{m.lp}<small>/{s.maxLp}</small></b></div>
       <Ranks g={g} id={id} />
+      {m.tower && <Spire g={g} id={id} />}
       <div className={`board-row ${m.open.length || keysOf(m) ? 'tall' : ''}`}><HexBoard board={m.board} open={m.open} onOpen={keysOf(m) ? pry : undefined} size={m.open.length || keysOf(m) ? 320 : 196} /><dl className="stats">{STATS.map((k) => <div key={k}><dt title={STAT[k].desc}>{STAT[k].name}</dt><dd>{s.stats[k]}</dd><small>のび{APT[p.apt[k]]}</small></div>)}</dl></div>
       <Chains board={m.board} />{more && <p className="bonus-text">{more}</p>}
       <ul className="skill-list">{skills.map((k) => <li key={k}><Mark k={k} size={20} />{KINDS[k].name}<b>{s.skills[k]}</b>{!!m.know[k] && <i>習得</i>}</li>)}</ul>
@@ -43,12 +50,23 @@ export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: 
       {([0, 1] as const).map((i) => { const w = g.wears.find((x) => x.id === m.wear[i]); const tail = worn === i ? 'やめる' : '替える'; const press = () => { sfx('tap'); setSlot(null); setWorn(worn === i ? null : i); }; const o = spareWear(g, i); return <div key={i} className="equip">{w ? <GearRow w={w} on={worn === i} onClick={press} right={tail} /> : <button className={`row ${worn === i ? 'on' : ''}`} onClick={press}><span><b>{WEAR_SLOT[i]}なし</b><small>{o.length ? `予備が${o.length}つある` : '何も身につけていない'}</small></span><em>{tail}</em></button>}
         {worn === i && <div className="options">{o.length === 0 && <p className="hint">余っている{WEAR_SLOT[i]}がありません。</p>}{o.sort((a, b) => fitOf(m, b) - fitOf(m, a)).map((x) => <GearRow key={x.id} w={x} onClick={() => wear(x.id)} />)}{w && <button className="row" onClick={() => wear(null)}><span><b>はずす</b></span></button>}</div>}</div>; })}
       </>}
-      {part === 2 && <ul className="arts-list">{arts.map((a) => { const d = ARTS[a.art]!; return <li key={a.art}><Mark k={d.kind} size={22} /><b>{d.name}</b><small>{d.desc}</small></li>; })}</ul>}
+      {part === 2 && <Spells g={g} id={id} />}{part === 2 && <ul className="arts-list">{arts.map((a) => { const d = ARTS[a.art]!; return <li key={a.art}><Mark k={d.kind} size={22} /><b>{d.name}</b><small>{d.desc}</small></li>; })}</ul>}
       
     </Sheet>
   );
 }
 
+/** 所属する塔。術士になった仲間は、塔への道も知っている */
+function Spire({ g, id }: { g: Game; id: string }) {
+  const m = g.members[id]!; const t = TOWER[m.tower!.id]; const known = knowsTower(g, t.id); const away = !!g.trip || !!g.dive;
+  return <section className="ranks spire-card" style={{ '--c': t.color } as React.CSSProperties}><div className="rank-row"><span className="wear-mark orb" style={{ width: 38, height: 38 }}><Pic n="orb" size={30} /></span><span><b>{t.name}の{SEAT[seatOf(m)]}</b><small>{known ? `${townName(t.at)}に立つ` : 'どこに立つかは、まだ聞いていない'}</small></span>{!known && !away && <button className="btn" onClick={() => { const { land } = leadTo(g, t.id); sfx('capture'); toast(`${land ? `${land}への道がひらけた。` : ''}${t.name}は${townName(t.at)}にある`); pursue('found'); keep(); bump(); honors(); }}>道を聞く</button>}</div></section>;
+}
+/** つくった魔法のうち、この者が唱えられるもの。街にいれば付けかえられる */
+function Spells({ g, id }: { g: Game; id: string }) {
+  const m = g.members[id]!; const away = !!g.trip || !!g.dive; const list = RECIPES.map(keyOf).filter((k) => madeLv(g, k) && (m.spells.includes(k) || (!away && canUse(m, k)))); if (!list.length) return null;
+  const flip = (k: string) => { if (m.spells.includes(k)) { forget(m, k); sfx('cancel'); } else if (teach(g, m, k)) sfx('confirm'); else { sfx('cancel'); toast(`覚えられる魔法は1人${SPELL_MAX}つまでです`); return; } keep(); bump(); };
+  return <><h3>つくった魔法　<small>{m.spells.length}/{SPELL_MAX}</small></h3><div className="spell-pick">{list.map((k) => { const on = m.spells.includes(k); const r = RECIPE[k]!; return <button key={k} className={`row ${on ? 'on' : ''}`} disabled={away} aria-pressed={on} onClick={() => flip(k)}><Mark k={r.el} size={26} /><span><b>{nameOfRecipe(r)}</b><small>{ARTS[artId(k, Math.max(1, madeLv(g, k)))]!.desc}</small></span><em>{on ? '覚えている' : '覚える'}</em></button>; })}</div><h3>技</h3></>;
+}
 /** 冒険者ランクと拡張の宝珠。どちらでもスキルスロットが1つ増える */
 function Ranks({ g, id }: { g: Game; id: string }) {
   const m = g.members[id]!; const keys = keysOf(m); const top = m.rank >= RANK_TOP; const need = meritNeed(m); const away = !!g.trip || !!g.dive; const why = away ? '街にいるときに上げられます' : rankLock(g, m);

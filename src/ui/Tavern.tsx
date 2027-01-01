@@ -9,6 +9,7 @@ import { weaponName } from '../saga/grow';
 import { roll } from '../play/field';
 import { honors, jot, tally } from '../play/fame';
 import { peak } from '../saga/meta';
+import { aboutTower, mageOf } from '../saga/mages';
 import { act, bump, keep, toast } from '../play/store';
 import { sfx } from '../audio/sfx';
 import { Face, Icon } from './bits';
@@ -24,7 +25,7 @@ export function Tavern({ g, busy, show }: { g: Game; busy: boolean; show: (id: s
   const inn = INNS[g.at]!; const list = guestsOf(g); const night = nightOf(g); const den = denHere(g); const talk = talkOf(g); const [who, setWho] = useState<number | null>(null); const [heard, setHeard] = useState<Record<string, Heard>>({}); const [word, setWord] = useState<{ q: string; lines: string[] } | null>(null); const [s, setS] = useState(''); const key = (x: Guest) => `${g.day}:${x.i}`; const main = mainTale(g);
   const hear = (x: Guest, treat: boolean) => act(async () => { const cost = drinkCost(g); if (treat && g.gold < cost) { poor(); return; } if (treat) g.gold -= cost; setWord(null); const grade = await roll(askCheck(g, x)); const r = listen(g, x, grade, treat, main); setHeard((h) => ({ ...h, [key(x)]: { ...r, q: treat ? `${inn.drink}をおごって、話を聞いた` : '話を聞いた' } })); if (r.ok) { sfx(x.topic === 'myth' ? 'victory' : 'capture'); jot((m) => peak(m, 'mouth', r.v)); tally('inn'); if (r.open && r.show && ['hunt', 'lair'].includes(x.topic)) tally('found'); } if (r.up) { refresh(g); toast(r.up); } done(); });
   const play = (a: Act) => act(async () => { if (g.gold < (a.cost?.(g) ?? 0)) { poor(); return; } const grade: Grade = a.kind ? await roll(actCheck(g, a)) : 'good'; const r = perform(g, a, grade); if (!a.kind) sfx('capture'); setWord({ q: a.name, lines: [r.text, ...(r.gold ? [`お金${r.gold > 0 ? '+' : ''}${r.gold}`] : [])] }); done(); });
-  const write = () => { const q = s.trim(); if (!q || busy) return; setS(''); const x = readSaid(q); const say = (...lines: string[]) => { sfx('page'); setWord({ q, lines }); };
+  const write = () => { const q = s.trim(); if (!q || busy) return; setS(''); const x = readSaid(q); const say = (...lines: string[]) => { sfx('page'); setWord({ q, lines }); }; if (aboutTower(q)) { const m = mageOf(g); say(`${inn.host}「塔のことなら、${m.role}の${m.name}に聞きな。${m.room}にいる」`); return; }
     if (x?.t === 'act') { const a = ACTS.find((y) => y.id === x.id)!; if (night.acts.includes(a.id)) say(`${inn.host}「それは、きょうはもう見たよ」`); else void play(a); return; }
     if (x?.t === 'topic') { const to = list.find((y) => y.topic === x.topic && !blocked(g, y)) ?? list.find((y) => y.topic === x.topic); if (!to) { say(`${inn.host}「その話にくわしい客は、今夜は来ていないね」`); return; } const no = blocked(g, to); setWho(to.i); if (no) say(!seated(g, to) ? `${to.role}は、ちらりとこちらを見て、グラスに目をもどした。` : `${to.role}「その話は、もうしまいだ」`); else void hear(to, false); return; }
     const w = readWish(q); if (w && w.t !== 'self') { const f = folkOf(g.at).find((y) => y.know !== (w.t === 'road' ? 'place' : 'road'))!; say(`${inn.host}「それなら、${f.role}の${f.name}が話したがっていたよ」`); return; } say(`${inn.host}は、グラスをふく手を止めた。「……${inn.hi}」`); };

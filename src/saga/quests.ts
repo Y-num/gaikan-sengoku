@@ -1,5 +1,6 @@
 /** クエスト。街の掲示板に日がわりで並ぶものと、街ごとに3話つづくもの。進みは、遊びの中で数えた出来事から自動で増える */
-import { topSeat } from './tower';
+import { fellows, knowsTower } from './tower';
+import { TOWERS } from './spire';
 import type { Elem, Game, ItemId, Line, Quest } from './types';
 import { FOES } from './foes';
 import { PLACES } from './places';
@@ -15,6 +16,8 @@ export const QUEST_MAX = 6;
 /** 進みを数える種類。stat は、遊びのあちこちで数える出来事の名と同じ */
 interface Form { id: string; from: number; w: number; make: (g: Game, at: string, r: number) => { stat: string; need: number; title: string; text: string; who: string; pay?: number; ware?: string } | null }
 const EL: Elem[] = ['fire', 'metal', 'water', 'wood', 'earth']; const few = (n: number, r: number) => Math.round(n * (1 + r * 0.22));
+/** 行ける塔に、所属する仲間がいるか */
+const inTower = (g: Game) => TOWERS.some((t) => knowsTower(g, t.id) && fellows(g, t.id).length > 0);
 const FORMS: Form[] = [
   { id: 'hunt', from: 1, w: 9, make: (_g, at, r) => { const id = pick(PLACES[at]!.foes.filter((f) => FOES[f])); const n = few(irand(3, 5), r); return { stat: `slay:${id}`, need: n, title: `${FOES[id]!.name}を追いはらう`, text: `${FOES[id]!.name}を${n}体たおす`, who: pick(['荷車の御者', '街の門番', '畑の主']), pay: 1.1 }; } },
   { id: 'wins', from: 1, w: 5, make: (_g, _a, r) => { const n = few(6, r); return { stat: 'wins', need: n, title: '街道の見まわり', text: `戦いに${n}回勝つ`, who: '街の衛兵長' }; } },
@@ -34,8 +37,8 @@ const FORMS: Form[] = [
   { id: 'sway', from: 2, w: 3, make: () => ({ stat: 'sway', need: 1, title: '話せばわかる', text: '敵を1組、仲間に引き入れる', who: '物しずかな修道士', pay: 1.2 }) },
   { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '街の人に聞くか、道で見つけて、新しい場所を1つ地図に足す', who: '測量士の親方', pay: 1.35 }) },
   { id: 'chat', from: 1, w: 5, make: () => ({ stat: 'chat', need: 3, title: '街の声を聞く', text: '街の人から、話を3つ聞き出す', who: 'うわさ好きの床屋' }) },
-  { id: 'study', from: 1, w: 4, make: (g) => (topSeat(g) ? { stat: 'study', need: 1, title: '実験の手伝い', text: '魔術師塔で、研究を1つ成功させる', who: 'こげくさい助手', pay: 1.2 } : { stat: 'enroll', need: 1, title: '塔からの手紙', text: '仲間をひとり、魔術師塔に入門させる', who: 'とんがり帽子の使い', pay: 1.4 }) },
-  { id: 'brew', from: 1, w: 4, make: (g) => (topSeat(g) ? { stat: 'brew', need: 2, title: '釜の火を絶やすな', text: '魔術師塔で、錬金を2つ成功させる', who: 'すすけた釜番', pay: 1.3 } : null) },
+  { id: 'study', from: 1, w: 4, make: (g) => (inTower(g) ? { stat: 'study', need: 1, title: '実験の手伝い', text: '魔術師塔で、研究を1つ成功させる', who: 'こげくさい助手', pay: 1.2 } : { stat: 'letter', need: 1, title: '塔からの手紙', text: '街の術士と仲良くなり、魔術師塔への紹介状を1通書いてもらう', who: 'とんがり帽子の使い', pay: 1.4 }) },
+  { id: 'brew', from: 1, w: 4, make: (g) => (inTower(g) ? { stat: 'brew', need: 2, title: '釜の火を絶やすな', text: '魔術師塔で、錬金を2つ成功させる', who: 'すすけた釜番', pay: 1.3 } : null) },
   { id: 'imbue', from: 1, w: 4, make: (g) => (Object.keys(g.lab.made).length ? { stat: 'imbue', need: 1, title: '魔法の品を見たい', text: '鍛冶で、品に魔法を1つ付ける', who: '目のない収集家', pay: 1.2 } : null) },
   { id: 'inn', from: 1, w: 5, make: () => ({ stat: 'inn', need: 2, title: '酒場の耳', text: '酒場の客から、話を2つ聞き出す', who: 'あぶれた新聞書き', pay: 1.1 }) },
   { id: 'star', from: 1, w: 4, make: () => ({ stat: 'perfect', need: 1, title: '見事な仕事', text: '物語か冒険地を、星3つで果たす', who: 'ギルドの長', pay: 1.2 }) },

@@ -5,7 +5,8 @@ import { MOD, RUNE_MAX, WEAR, defOf, isWear, refit, slotsOf } from './gear';
 import { ITEMS } from './goods';
 import { PART, PARTS, addPart, scrap, type Haul } from './parts';
 import { spare, spareWear } from './grow';
-import { LABS, addMote, cheap, hard, lack, madeLv, pay, scholar, type Cost } from './lab';
+import { addMote, cheap, hard, lack, madeLv, pay, scholar, type Cost } from './lab';
+import { MAGES } from './spire';
 import { townOff } from './towns';
 import { check, type Check } from './trip';
 import { FORM, RECIPE, RECIPES, keyOf, nameOfRecipe, readIdea } from './weave';
@@ -64,7 +65,7 @@ export const homes = (g: Game, w: Weapon, r: Rune): Weapon[] => (isWear(w) ? g.w
 export function move(g: Game, w: Weapon, r: Rune, to: Weapon): boolean { const n = moveCost(g, r); if (g.gold < n || !homes(g, w, r).includes(to)) return false; g.gold -= n; drop(w, r); to.runes = [...runesOf(to), r]; fit(g); return true; }
 /** とかしたときに出る魔素。品の属性の力と、宿った魔法から出る */
 export function melted(g: Game, w: Weapon): Partial<Record<Elem, number>> {
-  const out: Partial<Record<Elem, number>> = {}; const add = (e: Elem, n: number) => { out[e] = (out[e] ?? 0) + n; }; const own = ELEMS.find((e) => w.mods.some((m) => m.id === `e:${e}`)); add(own ?? LABS[g.at]!.el, 1 + w.rar * 2 + Math.floor(w.plus / 2)); for (const r of runesOf(w)) for (const [e, n] of inside(r)) add(e, n); return out;
+  const out: Partial<Record<Elem, number>> = {}; const add = (e: Elem, n: number) => { out[e] = (out[e] ?? 0) + n; }; const own = ELEMS.find((e) => w.mods.some((m) => m.id === `e:${e}`)); add(own ?? MAGES[g.at]!.el, 1 + w.rar * 2 + Math.floor(w.plus / 2)); for (const r of runesOf(w)) for (const [e, n] of inside(r)) add(e, n); return out;
 }
 /** とかしたときに取れる素材 */
 export const scraps = (w: Weapon): Haul => { const d = defOf(w); return scrap(w, d.rank, isWear(w) && !('mark' in d && d.mark === 'mail')); };

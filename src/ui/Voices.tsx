@@ -13,22 +13,25 @@ import { bump, keep, toast } from '../play/store';
 import { sfx } from '../audio/sfx';
 import { Icon } from './bits';
 import { Pic } from './glyph';
+import { MageRow } from './Mage';
+import { aboutTower, mageOf } from '../saga/mages';
 
 const KNOWS = { place: '近くの場所', road: 'よその街への道', both: '場所と道' }; const PIC = { place: 'eye', road: 'key', both: 'talk' };
 const near: [string, Wish][] = [['近くの場所', { t: 'place' }], ['強い敵の居場所', { t: 'place', kind: 'boss' }], ['宝や素材のある所', { t: 'place', kind: 'gather' }], ['古い遺跡や奥地', { t: 'place', kind: 'reach' }]]; const road: [string, Wish] = ['よその街への道', { t: 'road' }];
 const MENU: Record<Folk['know'], [string, Wish][]> = { place: near, road: [road], both: [near[0]!, road, near[2]!] };
 type Said = Reply & { q: string };
 
-export function Voices({ g, show }: { g: Game; show: (id: string) => void }) {
+export function Voices({ g, busy, show }: { g: Game; busy: boolean; show: (id: string) => void }) {
   const [who, setWho] = useState<string | null>(null); const [said, setSaid] = useState<Record<string, Said>>({}); const wait = waiting(g, g.at);
   const tell = (id: string, q: string, r: Reply) => { setSaid((x) => ({ ...x, [id]: { ...r, q } })); if (r.got) { sfx(r.land ? 'victory' : 'capture'); tally('chat'); pursue('found'); } else sfx('page'); keep(); bump(); honors(); };
   return <>
     <h3>{townName(g.at)}の人々　<small>{wait.length ? `聞いたまま行っていない場所 ${wait.length}か所` : ''}</small></h3>
-    {folkOf(g.at).map((f) => { const on = who === f.id; const c = Math.min(CLOSE, closeness(g, f.id)); const done = askedToday(g, f.id); return <div key={f.id} className={`folk ${on ? 'open' : ''}`}><button className="row" aria-expanded={on} onClick={() => { sfx('tap'); setWho(on ? null : f.id); }}><span className="folk-pic"><Pic n={PIC[f.know]} size={24} /></span><span><b>{f.name}<small>{f.role}</small></b><small>{KNOWS[f.know]}</small></span><em>{canDeep(g, f.id) ? <small className="deep">打ち明け話</small> : <small className={done ? '' : 'can'}>{done ? 'きょうは聞いた' : '話せる'}</small>}<i className="close-by" aria-label={`なじみ ${c}/${CLOSE}`}>{Array.from({ length: CLOSE }, (_, i) => <i key={i} className={i < c ? 'on' : ''} />)}</i></em></button>{on && <Chat g={g} f={f} said={said[f.id]} tell={(q, r) => tell(f.id, q, r)} show={show} />}</div>; })}</>;
+    {folkOf(g.at).map((f) => { const on = who === f.id; const c = Math.min(CLOSE, closeness(g, f.id)); const done = askedToday(g, f.id); return <div key={f.id} className={`folk ${on ? 'open' : ''}`}><button className="row" aria-expanded={on} onClick={() => { sfx('tap'); setWho(on ? null : f.id); }}><span className="folk-pic"><Pic n={PIC[f.know]} size={24} /></span><span><b>{f.name}<small>{f.role}</small></b><small>{KNOWS[f.know]}</small></span><em>{canDeep(g, f.id) ? <small className="deep">打ち明け話</small> : <small className={done ? '' : 'can'}>{done ? 'きょうは聞いた' : '話せる'}</small>}<i className="close-by" aria-label={`なじみ ${c}/${CLOSE}`}>{Array.from({ length: CLOSE }, (_, i) => <i key={i} className={i < c ? 'on' : ''} />)}</i></em></button>{on && <Chat g={g} f={f} said={said[f.id]} tell={(q, r) => tell(f.id, q, r)} show={show} />}</div>; })}
+    <h3>術士</h3><MageRow g={g} on={who === 'mage'} flip={() => { sfx('tap'); setWho(who === 'mage' ? null : 'mage'); }} busy={busy} show={show} /></>;
 }
 function Chat({ g, f, said, tell, show }: { g: Game; f: Folk; said?: Said; tell: (q: string, r: Reply) => void; show: (id: string) => void }) {
   const [s, setS] = useState(''); const done = askedToday(g, f.id); const cost = Math.round(treatCost(g) * discount(g)); const ware = treatWare(g); const put = (q: string, w: Wish) => tell(q, ask(g, f.id, w, rankNow(g)));
-  const write = () => { const q = s.trim(); if (!q) return; setS(''); const w = readWish(q); if (w) put(q, w); else tell(q, { lines: [`${f.name}は首をかしげた。`, '「場所のことか、よその街のことか、それともわたしのことか。もう少しくわしく言ってくれるかい」'], spent: false }); };
+  const write = () => { const q = s.trim(); if (!q) return; setS(''); if (aboutTower(q)) { const m = mageOf(g); tell(q, { lines: [`「塔のことなら、${m.role}の${m.name}だね。${m.room}にいるよ」`], spent: false }); return; } const w = readWish(q); if (w) put(q, w); else tell(q, { lines: [`${f.name}は首をかしげた。`, '「場所のことか、よその街のことか、それともわたしのことか。もう少しくわしく言ってくれるかい」'], spent: false }); };
   const give = (w?: string) => { if (!treat(g, f.id, cost, w)) { sfx('cancel'); toast('お金が足りません'); return; } refresh(g); tell(w ? `${WARE[w]!.name}を渡した` : '1杯ごちそうした', { lines: [w ? '「こいつは、うれしいね。ほしかったんだ」' : '「気前がいいね。なら、もう1つだけ話そう」'], spent: false }); };
   return <div className="chat">{said ? <div className="reply" aria-live="polite" key={said.q + said.lines.join()}><p className="you">{said.q}</p>{said.lines.map((x, i) => <p key={i}>{x}</p>)}{said.land && <div className="newland"><small>地図が広がった</small><b>{said.land}</b>{REGIONS.filter((r) => r.name === said.land).map((r) => <p key={r.id}>{r.say}</p>)}</div>}{said.quest && <div className="newland"><small>サブクエスト</small><b>{said.quest}</b></div>}{said.tip && <div className="newland"><small>下調べ　<Worth n={said.tip} /></small><p>{TIPS[said.tip]}</p></div>}{said.got && <button className="btn main" onClick={() => { sfx('page'); show(said.got!.id); }}><b>「{said.got.name}」を地図で見る</b></button>}</div> : <p className="hi">「{f.hi}」</p>}
     {canDeep(g, f.id) && <button className="btn" onClick={() => { const r = confide(g, f.id); tell('ゆっくり話を聞いた', r); if (r.up) { refresh(g); toast(`${townName(f.at)}の流通レベルが${r.up}になった${r.up >= SHOP_TOP ? `。「${TOWN[f.at]!.prideName}」を贈られた` : ''}`); } }}>打ち明け話を聞く</button>}

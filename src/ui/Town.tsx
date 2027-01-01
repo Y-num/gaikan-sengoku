@@ -23,11 +23,12 @@ import { Market, Board, MapTab, TownShop, aimAt } from './World';
 import { Voices } from './Voices';
 import { Tavern } from './Tavern';
 import { Lab, desk } from './Lab';
+import { towerAt } from '../saga/tower';
 import { askedToday, canDeep, folkOf, hasRoad } from '../saga/folk';
 
 type Tab = 'go' | 'inn' | 'shop' | 'forge' | 'lab';
-/** 街のメニュー。同じ系統のものは1つの場所にまとめ、中で切り替える */
-const TABS: [Tab, string, string][] = [['go', '旅立つ', 'road'], ['inn', '酒場', 'talk'], ['shop', '店', 'chest'], ['forge', '鍛冶', 'heavy'], ['lab', '魔術師塔', 'orb']];
+/** 街のメニュー。同じ系統のものは1つの場所にまとめ、中で切り替える。塔の立つ街だけ、塔が加わる */
+const TABS: [Tab, string, string][] = [['go', '旅立つ', 'road'], ['inn', '酒場', 'talk'], ['shop', '店', 'chest'], ['forge', '鍛冶', 'heavy']];
 const WAYS = ['地図', '百層の迷宮'] as const; const ROOMS = ['酒場の客', '街の人', '掲示板'] as const;
 const Seg = ({ list, at, set: to, dot = [] }: { list: readonly string[]; at: number; set: (i: number) => void; dot?: boolean[] }) => <div className="seg">{list.map((x, i) => <button key={x} className={at === i ? 'on' : ''} onClick={() => { sfx('tap'); to(i); }}>{x}{dot[i] && <i className="news-dot" />}</button>)}</div>;
 /** 店の棚 */
@@ -37,16 +38,16 @@ const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); 
 /** 街。左に街のメニュー、上にメインメニューへの入口 */
 export function Town({ onMenu }: { onMenu: (page?: 'quest') => void }) {
   const [tab, setTab] = useState<Tab>(() => { const t = desk.back; desk.back = false; return t ? 'lab' : 'go'; }); const [way, setWay] = useState(() => (came.floor && ui.game!.deep > 0 ? 1 : 0)); const [room, setRoom] = useState(0); const onMap = (id: string) => { aimAt(id); setWay(0); setTab('go'); }; const [goods, setGoods] = useState<(typeof GOODS)[number]>('道具');
-  const { game, busy } = useUI(); const g = game!; const box = useRef<HTMLDivElement>(null); const place = townPlace(g); const h = heroOf(g); const main = mainTale(g); const crowd = g.party.join(); const chat = folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g))));
+  const { game, busy } = useUI(); const g = game!; const box = useRef<HTMLDivElement>(null); const place = townPlace(g); const h = heroOf(g); const main = mainTale(g); const crowd = g.party.join(); const spire = towerAt(g); const tabs = spire ? [...TABS, ['lab', spire.name, 'orb'] as (typeof TABS)[number]] : TABS; if (tab === 'lab' && !spire) setTab('go'); const chat = folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g))));
   useEffect(() => { const v = new Diorama({ up: 0.38, spread: 2.0 }); v.inset(0.16, 0.06); const list = crowd.split(','); v.show(place.id, list.map((id, i) => ({ id, x: [0, -1.05, 1.05, -1.95, 1.95][i]!, z: [0.95, 0.5, 0.5, -0.1, -0.1][i]!, turn: [0.1, 0.35, -0.3, 0.5, -0.45][i]!, size: i ? 0.76 : 0.86 })), { site: true }); stage.show(box.current!, v); return () => stage.hide(v); }, [place.id, crowd]);
   return (
     <div className="screen town">
       <div className="view town-view" ref={box}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}の街</h2></div><span className="gold"><small>お金</small>{g.gold}</span><MenuButton g={g} onClick={() => onMenu()} /></header></div>
       <div className="town-main">
-      <nav className="rail" aria-label="街のメニュー">{TABS.map(([k, n, pic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}><Pic n={pic} size={24} /><span>{n}</span>{k === 'inn' && chat && <i className="news-dot" />}</button>)}</nav>
+      <nav className="rail" aria-label="街のメニュー">{tabs.map(([k, n, pic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}><Pic n={pic} size={24} /><span>{n}</span>{k === 'inn' && chat && <i className="news-dot" />}</button>)}</nav>
       <div className="town-body" key={tab}>
         {tab === 'go' && <><Seg list={WAYS} at={way} set={setWay} />{way === 0 ? <><MapTab key={g.at} g={g} busy={busy} />{main && main.place !== g.at && <button className="row call" onClick={() => onMenu('quest')}><span><small>メインクエスト　{townName(main.place)}</small><b>{main.title}</b></span><em>見る</em></button>}</> : <Depths g={g} busy={busy} />}</>}
-        {tab === 'inn' && <><Seg list={ROOMS} at={room} set={setRoom} dot={[false, chat]} />{room === 0 && <Tavern key={g.at} g={g} busy={busy} show={onMap} />}{room === 1 && <Voices key={g.at} g={g} show={onMap} />}{room === 2 && <Board g={g} busy={busy} open={() => onMenu('quest')} />}</>}
+        {tab === 'inn' && <><Seg list={ROOMS} at={room} set={setRoom} dot={[false, chat]} />{room === 0 && <Tavern key={g.at} g={g} busy={busy} show={onMap} />}{room === 1 && <Voices key={g.at} g={g} busy={busy} show={onMap} />}{room === 2 && <Board g={g} busy={busy} open={() => onMenu('quest')} />}</>}
         {tab === 'shop' && <><TownShop g={g} /><div className="seg">{GOODS.map((x) => <button key={x} className={goods === x ? 'on' : ''} onClick={() => { sfx('tap'); setGoods(x); }}>{x}</button>)}</div>{goods === '特産品' && <Market g={g} />}
           {discount(g) < 1 && <p className="hint">いま{Math.round((1 - discount(g)) * 100)}%引き</p>}
           {goods === '道具' && ITEM_IDS.map((id) => <button key={id} className="row" onClick={() => deal(buy(g, id), `${ITEMS[id].name}を買った`)}><span><b>{ITEMS[id].name}</b><small>{ITEMS[id].desc}　持っている数 {g.bag[id]}</small></span><em className={g.gold < price(g, id) ? 'no' : ''}>{price(g, id)}</em></button>)}
@@ -56,7 +57,7 @@ export function Town({ onMenu }: { onMenu: (page?: 'quest') => void }) {
           {g.stock.map((w) => <GearRow key={w.id} w={w} onClick={() => deal(!!buyGear(g, w), `${weaponName(w)}を買った。仲間の画面で身につけられます`)} right={<span className={g.gold < gearPrice(g, w) ? 'no' : ''}>{gearPrice(g, w)}</span>} />)}</>}
         </>}
         {tab === 'forge' && <Smithy key={g.at} g={g} busy={busy} />}
-        {tab === 'lab' && <Lab key={g.at} g={g} busy={busy} />}
+        {tab === 'lab' && spire && <Lab key={g.at} g={g} busy={busy} />}
       </div>
       </div>
     </div>

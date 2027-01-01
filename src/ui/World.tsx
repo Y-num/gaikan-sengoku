@@ -14,6 +14,9 @@ import { RELIC, earn } from '../saga/meta';
 import { honors, jot, tally } from '../play/fame';
 import { bump, keep, talk, toast, useUI } from '../play/store';
 import { sfx } from '../audio/sfx';
+import { TOWERS } from '../saga/spire';
+import { ELEM } from '../saga/kinds';
+import { Pic } from './glyph';
 import { Bar } from './bits';
 import { Chart } from './Chart';
 import { Mods } from './Gear';
@@ -46,8 +49,8 @@ function FarLand({ g, k, row }: { g: Game; k: number; row: (x: Site) => React.Re
   return <><div className="town-card"><header><b>{farName(g, k)}</b><em>果ての地　{k}つ目</em></header>{held > 0 && <p>隊の最大HPと与える傷　+{held}%</p>}</div><h3>冒険地　<small>{done2}/{FAR_SITES}</small></h3>{farSites(g, k).map(row)}</>;
 }
 function Around({ g, at, main, row, all, setAll, look, setLook, busy }: { g: Game; at: string; main: Tale | undefined; row: (x: Site) => React.ReactNode; all: boolean; setAll: (x: boolean) => void; look: string | null; setLook: (x: string | null) => void; busy: boolean }) {
-  const q = TOWN[at]!; const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const secrets = secretsOf(g, at); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
-  return <><div className="town-card"><header><b>{townName(at)}</b><Level n={lvOf(g, at)} />{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。</p></div>
+  const q = TOWN[at]!; const spire = TOWERS.find((x) => x.at === at); const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const secrets = secretsOf(g, at); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
+  return <><div className="town-card"><header><b>{townName(at)}</b><Level n={lvOf(g, at)} />{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。</p>{spire && <p className="spire-line" style={{ '--c': spire.color } as React.CSSProperties}><Pic n="orb" size={18} /><b>{spire.name}</b>{spire.els.map((e) => ELEM[e].name).join('・')}の魔素</p>}</div>
     {main?.place === at && <Trek t={main} main busy={busy} />}
     {secrets.length > 0 && <><h3>酒場で聞いた場所　<small>{secrets.length}か所</small></h3>{secrets.map(row)}</>}
     <h3>冒険地</h3>{baseSites(g, at).map(row)}

@@ -1,6 +1,7 @@
 /** キャラメイク。育ち・気質・武器・スキルから、仲間ひとりを組み立てる */
 import type { Arms, Game, Kind, Look, Made, Stat } from './types';
-import { ALL_KINDS, ARMS, KINDS } from './kinds';
+import { ALL_KINDS, ARMS, ELEMS, KINDS } from './kinds';
+import { towerOf } from './spire';
 import { PERSON, enroll, type Person } from './people';
 import { FOES } from './foes';
 import { KIN } from './parley';
@@ -53,7 +54,7 @@ export function personOf(m: Made): Person {
   const slots = (['str', 'skl', 'spd', 'mnd', 'mag', 'vit'] as Stat[]); const put = (k: Kind) => { const want = slots.indexOf(KINDS[k].stat) + 1; const free = [want, 4, 1, 6, 2, 3, 5].find((i) => !board[i]); if (free) board[free] = { kind: k, lv: 1 }; };
   board[0] = { kind: m.look.arms, lv: 1 }; m.skills.slice(0, SKILLS).forEach(put);
   if (was) return { id: m.id, name: m.name, epithet: m.epithet || f!.name, bio: `${was.bio}。`, hp: was.hp, lp: was.lp, base, apt, arms: claw ? (f!.sort === 'beast' ? ['claws'] : []) : [START[m.look.arms]], board, aliases: [m.name], say: claw ? (f!.sort === 'beast' ? MUTE : HUSH) : n.say, ...(claw ? { claw } : {}) };
-  return { id: m.id, name: m.name, epithet: m.epithet || originOf(m.origin).name, bio: `${n.name}な${originOf(m.origin).name}。${originOf(m.origin).desc}。`, hp: o.hp, lp: o.lp, base, apt, arms: [START[m.look.arms]], board, aliases: [m.name], say: n.say, ...(m.origin === 'mage' ? { seat: 1 } : {}) };
+  return { id: m.id, name: m.name, epithet: m.epithet || originOf(m.origin).name, bio: `${n.name}な${originOf(m.origin).name}。${originOf(m.origin).desc}。`, hp: o.hp, lp: o.lp, base, apt, arms: [START[m.look.arms]], board, aliases: [m.name], say: n.say, ...(m.origin === 'mage' ? { seat: { id: towerOf(ELEMS.find((e) => m.skills.includes(e)) ?? 'fire').id, rank: 1 } } : {}) };
 }
 export const register = (g: Pick<Game, 'made'>) => enroll(g.made, personOf);
 export function randomMade(): Made { const o = pick(ORIGINS); return { id: 'my:0', name: pick(NAMES), epithet: '', origin: o.id, nature: pick(NATURES).id, skills: [...o.skills], look: { wear: pick(WEARS)[0], mask: pick(MASKS)[0], hair: pick(HAIRS)[0], arms: o.arms, c1: Math.floor(rnd() * TINTS.length), c2: Math.floor(rnd() * DYES.length), c3: Math.floor(rnd() * PAINTS.length) } }; }
