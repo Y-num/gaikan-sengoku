@@ -38,7 +38,7 @@ describe('品への付与', () => {
   });
   it('防具の魔法は攻撃を受けたとき、飾りの魔法はターンの終わりに放たれる', () => {
     const g = rich(); wear(g, 0).runes = [{ k: BOLT, lv: 5 }]; wear(g, 1).runes = [{ k: HEAL, lv: 5 }]; const b = fightOf(g); const f = b.fighters.find((x) => x.ref === g.hero)!; f.mod = {}; let hit = 0; let heal = 0;
-    for (let i = 0; i < 300; i++) { for (const x of side(b, 'ally')) { x.max = 9e6; x.hp = 4e6; x.lp = x.maxLp; x.ail = {}; } const foe = side(b, 'foe')[0]!; foe.ail = {}; const ev = foeAct(g, b, foe.uid, [f.uid]); if (names(ev).includes(ARTS[artId(BOLT, 3)]!.name)) hit++; const was = side(b, 'ally').map((x) => x.hp); const end = endRound(g, b, side(b, 'ally').map((x) => x.uid)); if (names(end).includes(ARTS[artId(HEAL, 3)]!.name)) { heal++; expect(side(b, 'ally').every((x, j) => x.hp > was[j]!)).toBe(true); } }
+    for (let i = 0; i < 300; i++) { for (const x of side(b, 'ally')) { x.max = 9e6; x.hp = 4e6; x.lp = x.maxLp; x.ail = {}; } const foe = side(b, 'foe')[0]!; foe.ail = {}; foe.next = [{ i: 0 }]; const ev = foeAct(g, b, foe.uid, [f.uid]); if (names(ev).includes(ARTS[artId(BOLT, 3)]!.name)) hit++; for (const x of side(b, 'ally')) x.ail = {}; const was = side(b, 'ally').map((x) => x.hp); const end = endRound(g, b, side(b, 'ally').map((x) => x.uid)); if (names(end).includes(ARTS[artId(HEAL, 3)]!.name)) { heal++; expect(side(b, 'ally').every((x, j) => x.hp > was[j]!)).toBe(true); } }
     expect(hit / 300).toBeGreaterThan(0.3); expect(heal / 300).toBeGreaterThan(0.36); expect(heal / 300).toBeLessThan(0.56);
   });
   it('240種類のどれを付けても、3つの場所で戦いが壊れない', () => {

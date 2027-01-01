@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { GROUPS, HONORS, HONOR_ALL, haveOf, type Honor, LORE_AT, LORE_UP, RELIC, RELIC_IDS, STELES, carveStele, honorsDone, loreOf, relicMods, shelfOf, steleCost, tellerOf, toggleRelic } from '../saga/meta';
 import { KATA, gainOf } from '../saga/kata';
+import { REACTS, reactGain } from '../saga/tactics';
 import { FOES } from '../saga/foes';
 import { empower, jot } from '../play/fame';
 import { bump, keep, toast, useUI } from '../play/store';
@@ -36,5 +37,6 @@ function Relics() {
 function Atlas() {
   const { meta: m } = useUI(); const foes = Object.keys(FOES); const seen = foes.filter((f) => m.foes[f]);
   return <><h3>コンボ　{m.kata.length}/{KATA.length}</h3><dl className="defs">{KATA.map((k) => <div key={k.id} className={m.kata.includes(k.id) ? '' : 'dim'}><dt>{k.name}</dt><dd>{k.how}<br /><b>{gainOf(k)}</b></dd></div>)}</dl>
+    <h3>反応　{REACTS.length}</h3><dl className="defs">{REACTS.map((r) => <div key={r.id}><dt>{r.name}</dt><dd>{r.how}<br /><b>{reactGain(r)}</b></dd></div>)}</dl>
     <h3>敵　{seen.length}/{foes.length}</h3><ul className="atlas">{foes.map((f) => { const n = m.foes[f] ?? 0; const lv = loreOf(n); return <li key={f} className={n ? '' : 'dim'}>{n ? <Face id={f} size={40} /> : <span className="blank" />}<span><b>{n ? FOES[f]!.name : '？？？'}</b><small>{n ? `${n}体　${lv ? `傷+${LORE_UP[lv - 1]}%` : `あと${LORE_AT[0]! - n}体`}` : ''}</small></span></li>; })}</ul></>;
 }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Ail, Battle, BattleEvent, Fighter } from '../saga/types';
 import { AIL } from '../saga/fight';
+import { FORM } from '../saga/tactics';
 import { ARTS } from '../saga/arts';
 import { FOES } from '../saga/foes';
 import { PLACES } from '../saga/places';
@@ -21,15 +22,16 @@ const FX: Record<string, string[]> = {
 };
 const tone = (fx: string) => FX[fx] ?? FX.slash!;
 const TILT = 0.62; const SIZE = 0.8;
-const seat = (side: Fighter['side'], i: number, n: number) => side === 'ally' ? new THREE.Vector3((i - (n - 1) / 2) * 1.16, 0, 1.78 + (i % 2) * 0.6) : new THREE.Vector3((i - (n - 1) / 2) * (n > 3 ? 1.25 : 1.6), 0, -1.5 - (i % 2) * 0.6);
+const seat = (side: Fighter['side'], i: number, n: number, form = 'line') => side === 'ally' ? new THREE.Vector3(FORM[form]!.seat(i, n)[0], 0, 1.78 + FORM[form]!.seat(i, n)[1]) : new THREE.Vector3((i - (n - 1) / 2) * (n > 3 ? 1.25 : 1.6), 0, -1.5 - (i % 2) * 0.6);
 const facing = (s: Fighter['side']) => (s === 'ally' ? Math.PI - 0.4 : 0.22);
 
-interface Piece { f: Fighter; key: string; root: THREE.Group; man: THREE.Group; mats: THREE.MeshStandardMaterial[]; size: number; home: THREE.Vector3; goal: THREE.Vector3; pos: THREE.Vector3; hp: number; lp: number; shown: number; flash: number; jolt: number; lunge: number; hop: number; out: number; gone: boolean; ail: Set<Ail>; el: HTMLButtonElement; bar: HTMLElement; num: HTMLElement; life: HTMLElement; marks: HTMLElement }
+interface Piece { f: Fighter; key: string; root: THREE.Group; man: THREE.Group; mats: THREE.MeshStandardMaterial[]; size: number; home: THREE.Vector3; goal: THREE.Vector3; pos: THREE.Vector3; hp: number; lp: number; shown: number; flash: number; jolt: number; lunge: number; hop: number; out: number; gone: boolean; ail: Set<Ail>; el: HTMLButtonElement; bar: HTMLElement; num: HTMLElement; life: HTMLElement; marks: HTMLElement; guard: HTMLElement | null }
 interface Shot { mesh: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; t: number; life: number; arc: number; delay: number; trail: string[] | null }
 interface Ring { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number; life: number; r: number; slash: boolean }
 const el = (cls: string, text = '') => { const e = document.createElement('div'); e.className = cls; e.textContent = text; return e; };
 
 export class BattleView implements View {
+  private grand = new Set(Object.values(ARTS).filter((a) => a.heat).map((a) => a.name));
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80); speed = 1; onPick: (uid: string) => void = () => {};
   private pieces = new Map<string, Piece>(); private puffs = new Puffs(300); private shots: Shot[] = []; private rings: Ring[] = []; private sheet = mapSheet(); private sets: THREE.Group[] = []; private disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private aimRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private sun: THREE.DirectionalLight; private wash = 0; private alive = true; private active: string | null = null; private focus: string | null = null; private quake = 0; private dist = 16; private zoom = 1; private zoomTo = 1; private look = new THREE.Vector3(); private lookTo = new THREE.Vector3(); private w = 1; private h = 1; private ready = false; private inTop = 60; private inBottom = 40; private hemi = new THREE.HemisphereLight('#c3d0e2', '#3b3026', 0.45);
@@ -47,13 +49,13 @@ export class BattleView implements View {
     const def = f.side === 'foe' ? FOES[f.ref]! : null; const key = def ? def.fig : f.ref; const size = SIZE * (def ? Math.min(1.5, def.size) : 1); const man = figure(key, '#5a5470', { plinth: f.side === 'ally' ? '#c9a45c' : f.boss ? '#c8402f' : '#7d879c' }); man.scale.setScalar(size); const mats: THREE.MeshStandardMaterial[] = [];
     man.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) { const c = (m.material as THREE.MeshStandardMaterial).clone(); c.emissive.set('#ffffff'); c.emissiveIntensity = 0; m.material = c; mats.push(c); } });
     const root = new THREE.Group(); root.add(man); root.rotation.y = facing(f.side); this.scene.add(root); const pos = home.clone(); pos.z += f.side === 'ally' ? 2.5 : -2.5;
-    const e = document.createElement('button'); e.type = 'button'; e.className = `unit ${f.side} ${f.boss ? 'boss' : ''}`; const name = el('unit-name', f.name); const bar = el('unit-bar'); const fill = document.createElement('i'); bar.append(fill); const row = el('unit-row'); const num = el('unit-num'); const life = el('unit-lp'); row.append(num, life); const marks = el('unit-marks'); e.append(marks, name, bar, row); e.onclick = () => this.onPick(f.uid); this.ui.append(e);
-    const p: Piece = { f, key, root, man, mats, size, home, goal: home.clone(), pos, hp: f.hp, lp: f.lp, shown: f.hp, flash: 0, jolt: 0, lunge: 0, hop: 0, out: 0, gone: f.out, ail: new Set(Object.keys(f.ail) as Ail[]), el: e, bar: fill, num, life, marks }; this.pieces.set(f.uid, p); this.paint(p);
+    const e = document.createElement('button'); e.type = 'button'; e.className = `unit ${f.side} ${f.boss ? 'boss' : ''}`; const name = el('unit-name', f.name); const bar = el('unit-bar'); const fill = document.createElement('i'); bar.append(fill); const guard = f.side === 'foe' ? el('unit-poise') : null; if (guard) { const gi = document.createElement('i'); gi.style.width = `${((f.poise ?? 1) / (f.firm ?? 1)) * 100}%`; guard.append(gi); } const row = el('unit-row'); const num = el('unit-num'); const life = el('unit-lp'); row.append(num, life); const marks = el('unit-marks'); e.append(marks, name, bar, ...(guard ? [guard] : []), row); e.onclick = () => this.onPick(f.uid); this.ui.append(e);
+    const p: Piece = { f, key, root, man, mats, size, home, goal: home.clone(), pos, hp: f.hp, lp: f.lp, shown: f.hp, flash: 0, jolt: 0, lunge: 0, hop: 0, out: 0, gone: f.out, ail: new Set(Object.keys(f.ail) as Ail[]), el: e, bar: fill, num, life, marks, guard }; this.pieces.set(f.uid, p); this.paint(p);
   }
   private paint(p: Piece) { p.marks.replaceChildren(...[...p.ail].slice(0, 4).map((a) => { const i = el(`mk ${AIL[a].good ? 'good' : 'bad'}`, AIL[a].mark); i.title = AIL[a].name; return i; })); p.life.textContent = `LP${p.lp}`; p.life.classList.toggle('low', p.lp <= 2); p.el.setAttribute('aria-label', `${p.f.name} HP${Math.round(p.hp)} LP${p.lp}`); }
 
   sync(b: Battle) {
-    if (!this.ready) this.build(b); for (const s of ['ally', 'foe'] as const) { const list = b.fighters.filter((f) => f.side === s); list.forEach((f, i) => { if (f.out && !this.pieces.has(f.uid)) return; const home = seat(s, i, list.length); const p = this.pieces.get(f.uid); if (!p) this.add(f, home); else { p.f = f; p.hp = f.hp; p.lp = f.lp; p.gone = f.out; p.ail = new Set(Object.keys(f.ail) as Ail[]); this.paint(p); } }); } if (this.w > 1) this.resize(this.w, this.h);
+    if (!this.ready) this.build(b); for (const s of ['ally', 'foe'] as const) { const list = b.fighters.filter((f) => f.side === s); list.forEach((f, i) => { if (f.out && !this.pieces.has(f.uid)) return; const home = seat(s, i, list.length, b.form); const p = this.pieces.get(f.uid); if (!p) this.add(f, home); else { p.home.copy(home); p.goal.copy(home); p.f = f; if (p.guard) { (p.guard.firstChild as HTMLElement).style.width = `${((f.poise ?? 1) / (f.firm ?? 1)) * 100}%`; p.guard.classList.toggle('fell', !!f.ail.down); } p.hp = f.hp; p.lp = f.lp; p.gone = f.out; p.ail = new Set(Object.keys(f.ail) as Ail[]); this.paint(p); } }); } if (this.w > 1) this.resize(this.w, this.h);
   }
   inset(top: number, bottom: number) { if (top === this.inTop && bottom === this.inBottom) return; this.inTop = top; this.inBottom = bottom; if (this.w > 1) this.resize(this.w, this.h); }
   mark(active: string | null, focus: string | null) { this.active = active; this.focus = focus; for (const p of this.pieces.values()) { p.el.classList.toggle('now', p.f.uid === active); p.el.classList.toggle('aim', p.f.uid === focus); } }
@@ -77,7 +79,7 @@ export class BattleView implements View {
         case 'chain': { linked = e.broken ? 0 : e.n; const n = el(''); const b = document.createElement('b'); b.textContent = e.broken ? '連携がくずれた' : `${e.n}連携`; n.append(b); this.float(`chain-call ${e.broken ? 'bad' : ''}`, n, 1000); this.wash = e.broken ? 0 : 1; sfx(e.broken ? 'fail' : 'chain'); say(e.broken ? '割り込まれて、つないだ技のLVが半分になった' : `${e.n}つの技がつながった`); await this.wait(620); break; }
         case 'learn': if (!p) break; this.cut(p, ARTS[e.art]!.name, 'spark', 1500); this.burst(p, 'fire', 30, 1.1); this.ring(p.pos, '#ffe08a', 1.6); sfx('spark'); say(`${p.f.name}が「${ARTS[e.art]!.name}」をひらめいた！`); await this.wait(1150); break;
         case 'act': {
-          if (!p) break; fx = e.fx; const to = e.targets.map((t) => this.pieces.get(t)).filter((x): x is Piece => !!x); say(`${p.f.name}の「${e.name}」${e.lv ? ` LV${e.lv}` : ''}`); const big = e.lv >= 4 || (p.f.boss && !linked); if (big) { this.zoomTo = 1.18; this.lookTo.set(p.pos.x * 0.5, 0, p.pos.z * 0.4); this.cut(p, e.name, `lv${e.lv}`, 900); await this.wait(640); } else this.pop(p, e.lv ? `${e.name} LV${e.lv}` : e.name, 'skill', 0.35);
+          if (!p) break; fx = e.fx; const to = e.targets.map((t) => this.pieces.get(t)).filter((x): x is Piece => !!x); say(`${p.f.name}の「${e.name}」${e.lv ? ` LV${e.lv}` : ''}`); const ult = this.grand.has(e.name); const big = ult || e.lv >= 4 || (p.f.boss && !linked); if (ult) { this.wash = 1; this.quake = 0.5; this.burst(p, fx, 34, 1.3); this.ring(p.pos, '#ffe08a', 2.2); sfx('spark'); } if (big) { this.zoomTo = 1.18; this.lookTo.set(p.pos.x * 0.5, 0, p.pos.z * 0.4); this.cut(p, e.name, `lv${e.lv}`, 900); await this.wait(640); } else this.pop(p, e.lv ? `${e.name} LV${e.lv}` : e.name, 'skill', 0.35);
           const t = to[0]; if (e.style === 'melee' && t && t !== p) { const d = t.home.clone().sub(p.home).normalize().multiplyScalar(0.95); p.goal.copy(t.home).sub(d); p.hop = 1; await this.wait(linked ? 190 : 260); p.lunge = 1; await this.wait(50); }
           else { p.lunge = 0.7; if (e.style === 'shot') { sfx('shoot'); to.forEach((d) => { for (let k = 0; k < 2; k++) this.throwAt(p, d, fx === 'arrow' ? 'arrow' : 'orb', fx === 'arrow' ? '#e8dcc0' : tone(fx)[1]!, k * 0.05); }); } else if (e.style === 'spell') { sfx('magic'); this.ring(p.pos, tone(fx)[0]!, 1); to.forEach((d) => { if (d !== p) this.throwAt(p, d, 'orb', tone(fx)[1]!); }); } else { sfx('buff'); this.ring(p.pos, '#ffe08a', 1.1); } await this.wait(270); } break;
         }
@@ -92,6 +94,10 @@ export class BattleView implements View {
         case 'break': if (!p) break; this.pop(p, `${e.name}が折れた`, 'st bad', 0.5); say(`${e.name}が折れた。街の鍛冶でなおせる`); sfx('fail'); await this.wait(520); break;
         case 'crack': if (!p) break; this.pop(p, '大技をくずした', 'skill', 0.6); this.ring(p.pos, '#9fd4ff', 1.7); this.burst(p, 'smash', 26, 1.2); this.quake = 1; sfx('shatter'); say(`${p.f.name}の溜めがくずれ、守りが下がった`); await this.wait(620); break;
         case 'kata': { const n = el(''); const b = document.createElement('b'); b.textContent = e.names.join('・'); n.append(b); this.float('chain-call kata', n, 1200); sfx('spark'); say(`型「${e.names.join('」「')}」が決まった`); await this.wait(720); break; }
+        case 'react': if (!p) break; { const n = el(''); const t = document.createElement('b'); t.textContent = e.name; n.append(t); this.float('chain-call react', n, 900); this.ring(p.pos, '#8fe0ff', 1.9); this.burst(p, fx, 22, 1.4); this.quake = Math.max(this.quake, 0.6); sfx('spark'); say(`反応「${e.name}」が起きた`); await this.wait(420); } break;
+        case 'poise': if (p?.guard) { (p.guard.firstChild as HTMLElement).style.width = `${e.v * 100}%`; } break;
+        case 'down': if (!p) break; p.guard?.classList.add('fell'); { const n = el(''); const t = document.createElement('b'); t.textContent = '体勢をくずした'; n.append(t); this.float('chain-call down', n, 950); } p.jolt = 1.8; this.ring(p.pos, '#ffd36a', 2); this.burst(p, 'smash', 30, 1.3); this.quake = 1.1; sfx('shatter'); say(`${p.f.name}の体勢がくずれた`); await this.wait(560); break;
+        case 'note': if (!p) break; this.pop(p, e.text, 'skill', 0.45); if (e.fx) { this.burst(p, e.fx, 14, 0.9); this.ring(p.pos, tone(e.fx)[0]!, 1.1); } sfx(e.fx === 'smash' ? 'hit' : 'buff'); say(e.tell); await this.wait(620); break;
         case 'miss': if (!p) break; this.pop(p, 'はずれ', 'st'); await this.wait(200); break;
         case 'say': if (!p) break; this.cut(p, e.text, 'say', 1400); await this.wait(1000); break;
       }

@@ -9,7 +9,7 @@ import { ARTS } from '../src/saga/arts';
 import { ELITES } from '../src/saga/elites';
 import { FOES } from '../src/saga/foes';
 import { HEROES } from '../src/saga/tales';
-import { KATA, foresee, kataOf } from '../src/saga/kata';
+import { KATA, foresee, kataOf, type Step } from '../src/saga/kata';
 import { MOD } from '../src/saga/gear';
 import { HONORS, RELIC, STELES, backfill, blank, carveStele, count, earn, keepRelic, perksOf, readMeta, relicMods, settleHonors, toggleRelic } from '../src/saga/meta';
 import { sheetOf } from '../src/saga/grow';
@@ -34,8 +34,8 @@ describe('敵のねらい', () => {
 });
 
 describe('型', () => {
-  it('12の型は、どれも決められる', () => {
-    const s = (who: string, kind: string, lv = 3) => ({ who, kind: kind as never, lv }); const ex: Record<string, ReturnType<typeof s>[]> = { trio: [s('a', 'sword'), s('b', 'spear'), s('c', 'bow')], one: [s('a', 'sword'), s('b', 'sword'), s('a', 'sword')], spellblade: [s('a', 'sword'), s('b', 'fire'), s('a', 'sword')], born: [s('a', 'wood'), s('b', 'fire')], weak: [s('a', 'sword'), s('b', 'bow'), s('a', 'fire')], echo: [s('a', 'sword'), s('b', 'bow'), s('a', 'sword'), s('b', 'bow')], crowd: [s('a', 'sword'), s('b', 'bow'), s('c', 'fist'), s('d', 'heavy')], five: Array.from({ length: 5 }, (_, i) => s('abcab'[i]!, 'sword')), rise: [s('a', 'sword', 1), s('b', 'bow', 2), s('a', 'bow', 4)], fall: [s('a', 'sword', 5), s('b', 'bow', 3), s('a', 'bow', 1)], even: [s('a', 'sword'), s('b', 'bow'), s('a', 'fist')], glory: [s('a', 'sword', 4), s('b', 'bow', 5), s('a', 'fist', 4)] };
+  it('型は、どれも決められる', () => {
+    const s = (who: string, kind: string, lv = 3): Step => ({ who, kind: kind as never, lv }); const ex: Record<string, ReturnType<typeof s>[]> = { trio: [s('a', 'sword'), s('b', 'spear'), s('c', 'bow')], one: [s('a', 'sword'), s('b', 'sword'), s('a', 'sword')], spellblade: [s('a', 'sword'), s('b', 'fire'), s('a', 'sword')], born: [s('a', 'wood'), s('b', 'fire')], weak: [s('a', 'sword'), s('b', 'bow'), s('a', 'fire')], echo: [s('a', 'sword'), s('b', 'bow'), s('a', 'sword'), s('b', 'bow')], crowd: [s('a', 'sword'), s('b', 'bow'), s('c', 'fist'), s('d', 'heavy')], five: Array.from({ length: 5 }, (_, i) => s('abcab'[i]!, 'sword')), rise: [s('a', 'sword', 1), s('b', 'bow', 2), s('a', 'bow', 4)], fall: [s('a', 'sword', 5), s('b', 'bow', 3), s('a', 'bow', 1)], even: [s('a', 'sword'), s('b', 'bow'), s('a', 'fist')], glory: [s('a', 'sword', 4), s('b', 'bow', 5), s('a', 'fist', 4)], finale: [s('a', 'sword'), s('b', 'bow'), { ...s('a', 'fire'), ult: true }], ground: [s('a', 'sword'), { ...s('b', 'heavy'), prop: true }, s('a', 'fire')], prism: [s('a', 'water'), s('b', 'fire'), s('a', 'metal')], hammer: [s('a', 'bow'), s('b', 'sword'), s('a', 'heavy')], volley: [s('a', 'bow'), s('b', 'fire'), s('a', 'water')], ring: [s('a', 'sword'), s('b', 'bow'), s('a', 'sword')] };
     for (const k of KATA) { expect(kataOf(ex[k.id]!, new Set(['fire'])).map((x) => x.id), k.name).toContain(k.id); if (!k.eye) expect(foresee(ex[k.id]!, new Set(['fire'])).map((x) => x.id)).toContain(k.id); } expect(kataOf([s('a', 'sword')], new Set())).toEqual([]);
   });
 });

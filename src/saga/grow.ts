@@ -64,7 +64,7 @@ export function artsFor(g: Game, m: Member): { art: string; weapon: number | nul
   for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (!w || w.dur <= 0) continue; const k = WEAPON[w.def]!.kind; for (const a of artsOf(k)) if ((a.tier === 0 || m.arts.includes(a.id)) && !out.some((o) => o.art === a.id)) out.push({ art: a.id, weapon: w.id }); }
   for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (w && w.dur > 0) for (const r of w.runes ?? []) { const art = artId(r.k, Math.min(3, Math.ceil(r.lv / 2))); if (r.lv >= 3 && !out.some((o) => o.art === art)) out.push({ art, weapon: w.id }); } }
   if (!out.some((o) => ARTS[o.art]!.kind === 'fist')) for (const a of artsOf('fist')) if (a.tier === 0 || m.arts.includes(a.id)) out.push({ art: a.id, weapon: null });
-  for (const k of ALL_KINDS) if (isElem(k) && sk[k]) for (const a of artsOf(k)) if (a.tier === 0 || sk[k]! >= 3) out.push({ art: a.id, weapon: null });
+  for (const k of ALL_KINDS) if (isElem(k) && sk[k]) for (const a of artsOf(k)) if (sk[k]! >= (a.tier >= 4 ? 5 : a.tier > 0 ? 3 : 1)) out.push({ art: a.id, weapon: null });
   for (const key of m.spells) { const r = RECIPE[key]!; const lv = g.lab.made[key]; if (lv && (sk[r.el] ?? 0) >= FORM[r.form].need && !out.some((o) => o.art === artId(key, lv))) out.push({ art: artId(key, lv), weapon: null }); }
   return out;
 }

@@ -164,6 +164,7 @@ export interface Trip {
   meet: number | null;
   /** 戦いで先に動く側 */
   edge: 'ally' | 'foe' | null; log: string[];
+  /** 前の戦いから持ちこした闘志 */ heat?: number;
   boons: Boon[];
   /** 乗騎での歩み。2歩で1ターン */
   stride: number;
@@ -252,23 +253,27 @@ export type Eye = 0 | 1 | 2 | 3 | 4 | 5;
 export type Grade = 'great' | 'good' | 'miss' | 'bomb';
 
 /* ───── 戦い ───── */
-export type Ail = 'stun' | 'poison' | 'soft' | 'weak' | 'guard' | 'might';
+export type Ail = 'stun' | 'poison' | 'soft' | 'weak' | 'guard' | 'might' | 'burn' | 'wet' | 'bleed' | 'mark' | 'down' | 'brace' | 'focus' | 'bait' | 'high';
 export interface Fighter {
   uid: string; ref: string; name: string; side: 'ally' | 'foe'; hp: number; max: number; lp: number; maxLp: number; stats: Record<Stat, number>; atk: number; def: number; rank: number;
   ail: Partial<Record<Ail, number>>; out: boolean; boss: boolean;
   /** 味方の装備・パネル・タレントの効果 */
   mod?: Record<string, number>; /** 踏みとどまりを使った */ grit?: boolean;
   /** 戦いのはじめのLP */ lp0: number;
-  /** 敵が次に出す手。big は溜めている大技、broken はくずされたもの */ next?: { i: number; big?: boolean; broken?: boolean }[];
+  /** 敵が次に出す手。big は溜めている大技、broken はくずされたもの */ next?: { i: number; big?: boolean; broken?: boolean; /** 特別な手 */ sp?: string }[];
+  /** 体勢。0でくずれる */ poise?: number; firm?: number; /** 姿を変えたあとの弱点 */ weak?: Elem; /** かばっている相手 */ cover?: string; /** もう盗まれた */ robbed?: boolean;
   /** 1ターンの手数 / エリート / 毒の牙 / 本気になった */ moves?: number; elite?: string; venom?: boolean; wild?: boolean;
 }
-export interface Plan { who: string; art: string; weapon: number | null; target: string }
+export interface Plan { who: string; art: string; weapon: number | null; target: string; /** 合体技の相手 */ mate?: string }
 export interface Link { plan: Plan; lv: number }
 export interface Battle {
   id: string; place: string; fighters: Fighter[]; round: number; elems: Record<Elem, number>;
   /** このターンに敵が動く回数と、何番目の行動のあとに割り込むか。0始まり */
   cuts: { uid: string; gap: number }[];
-  result: null | 'win' | 'lose'; boss: boolean; token: number; best: number;
+  result: null | 'win' | 'lose' | 'flee'; boss: boolean; token: number; best: number;
+  /** 闘志(0〜100) / 陣形 / 縦隊の先頭 / しかけた罠の強さ / 使える地形 / 使った一手 / この戦いの目標 */
+  heat: number; form: string; lead?: string; traps: number[]; props: string[]; tried: string[]; aim: string;
+  tal: { react: number; down: number; ult: number; duo: number; prop: number; weak: number; held: number; stole: number; whim: number; ails: Ail[]; who: string[] };
   /** 決めた型、くずした大技の数、5つつないだ数 */ kata: string[]; cracks: number; fives: number;
 }
 export type BattleEvent =
@@ -277,6 +282,10 @@ export type BattleEvent =
   | { t: 'heal'; uid: string; hp: number; n: number }
   | { t: 'ail'; uid: string; ail: Ail; on: boolean }
   | { t: 'miss'; uid: string }
+  | { t: 'react'; uid: string; name: string }
+  | { t: 'poise'; uid: string; v: number }
+  | { t: 'down'; uid: string }
+  | { t: 'note'; uid: string; text: string; tell: string; fx?: string }
   | { t: 'out'; uid: string }
   | { t: 'learn'; uid: string; art: string }
   | { t: 'break'; uid: string; name: string }

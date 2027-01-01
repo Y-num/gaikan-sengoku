@@ -2,6 +2,7 @@
 import type { Battle } from '../saga/types';
 import { FOES } from '../saga/foes';
 import { starsOf } from '../saga/fight';
+import { AIM } from '../saga/tactics';
 import { bless, winners } from '../saga/game';
 import { backfill, count, META_KEY, peak, perksOf, saveMeta, settleHonors, type Meta } from '../saga/meta';
 import { lvOf } from '../saga/towns';
@@ -24,7 +25,7 @@ export function honors(quiet = false) { const g = ui.game; if (g) { peak(ui.meta
 export function wonBattle(b: Battle, arts: number): string[] {
   const m = ui.meta; const s = starsOf(b); const foes = b.fighters.filter((f) => f.side === 'foe'); const fresh = [...new Set(b.kata)].filter((k) => !m.kata.includes(k)); m.kata.push(...fresh);
   count(m, 'wins'); if (arts > 0) count(m, 'arts', arts); if (b.cracks) count(m, 'crack', b.cracks); if (b.fives) count(m, 'five', b.fives); if (s.safe && s.chain && s.swift) count(m, 'fine'); const boss = foes.filter((f) => f.boss).length; if (boss) count(m, 'boss', boss); const elite = foes.filter((f) => f.elite).length; if (elite) count(m, 'elite', elite);
-  if (foes.length >= 4) count(m, 'mob'); if (b.round <= 1) count(m, 'swift'); for (const f of foes) if (FOES[f.ref]) m.foes[f.ref] = (m.foes[f.ref] ?? 0) + 1; saveMeta(m);
+  if (foes.length >= 4) count(m, 'mob'); if (b.round <= 1) count(m, 'swift'); for (const f of foes) if (FOES[f.ref]) m.foes[f.ref] = (m.foes[f.ref] ?? 0) + 1; for (const k of ['react', 'down', 'ult', 'duo', 'prop', 'stole', 'whim'] as const) if (b.tal[k]) count(m, `w:${k}`, b.tal[k]); if (AIM[b.aim]?.test(b)) count(m, 'w:aim'); saveMeta(m);
   pursue('wins'); if (boss) pursue('boss', boss); if (elite) pursue('elite', elite); if (b.cracks) pursue('crack', b.cracks); for (const f of foes) pursue(`slay:${f.ref}`); return fresh;
 }
 /** 石碑・レリック・図鑑の力を、いまの隊に写し直す */

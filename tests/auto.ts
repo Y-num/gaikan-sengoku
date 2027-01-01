@@ -13,10 +13,11 @@ import { giftWorth, keepGift, openDraft, ripe, takeCard } from '../src/saga/gift
 import { bestPupil, readBook } from '../src/saga/learn';
 import { WEAR, isWear } from '../src/saga/gear';
 import { pick, rnd } from '../src/saga/rng';
+import * as P from '../src/saga/ploy';
+import { isMove } from '../src/saga/tactics';
 import { EYES, battleEyes, gradeOf } from '../src/saga/reel';
 import * as T from '../src/saga/trip';
 import * as F from '../src/saga/fight';
-import { ARTS } from '../src/saga/arts';
 import { bestFit, dressUp, fitOf, sheetOf, spare, spareWear } from '../src/saga/grow';
 import { steps, neighbors } from '../src/saga/board';
 import { cast, randomAim } from '../src/saga/spells';
@@ -33,10 +34,10 @@ export const stat = { rounds: 0, battles: 0, lose: 0, br: 0, bb: 0, bl: 0 };
 export function battle(g: Game): boolean {
   const t = g.trip!; const k = T.meeting(t)!; const b: Battle = F.startBattle(g, k); if (k.boss) stat.bb++; else stat.battles++;
   for (let r = 0; r < 40 && !b.result; r++) {
-    if (k.boss) stat.br++; else stat.rounds++; const plan = F.suggest(g, b); const acted = [...new Set(plan.map((p) => p.who))]; F.dealCuts(b, plan.length, t.edge); let held: Link[] = [];
+    if (k.boss) stat.br++; else stat.rounds++; const plan = P.advise(g, b); b.form = P.bestForm(b, plan); b.lead = plan[0]?.who; const acted = [...new Set(plan.map((p) => p.who))]; F.dealCuts(b, plan.length, t.edge); let held: Link[] = [];
     for (let i = 0; i < plan.length && !b.result; i++) {
-      const p = plan[i]!; const f = F.find(b, p.who); if (f.out || f.ail.stun) { if (held.length) { F.unleash(g, b, held); held = []; } } else {
-        const lv = stop(battleEyes(sheetOf(g.members[f.ref]!).skills[ARTS[p.art]!.kind] ?? 0, p.art)); held.push({ plan: p, lv }); const nx = plan[i + 1]; if (!(F.canLink(p, nx) && F.danger(b, i, plan.length) < 45)) { F.unleash(g, b, held); held = []; } }
+      const p = plan[i]!; const f = F.find(b, p.who); if (f.out || f.ail.stun) { if (held.length) { F.unleash(g, b, held); held = []; } } else if (isMove(p.art)) { if (held.length) { F.unleash(g, b, held); held = []; } if (!b.result) P.deed(g, b, p); } else {
+        const lv = stop(battleEyes(P.aimOf(g, b, p), p.art)); held.push({ plan: p, lv }); const nx = plan[i + 1]; if (!(F.canLink(p, nx) && F.danger(b, i, plan.length) < 45)) { F.unleash(g, b, held); held = []; } }
       for (const c of b.cuts.filter((x) => x.gap === i)) { if (b.result) break; const h = held.length; if (h) { F.unleash(g, b, held, true); held = []; } F.foeAct(g, b, c.uid, acted, h); }
     }
     if (held.length && !b.result) F.unleash(g, b, held); if (!b.result) F.endRound(g, b, acted);
