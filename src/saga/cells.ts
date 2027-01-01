@@ -37,16 +37,16 @@ export const BOON: Record<BoonId, BoonDef> = {
 /* ───── 野の獣 ───── */
 export interface Beast { id: string; name: string; fig: string; land: Terrain[]; diff: number; turns: number; words: RegExp; perk: string; over: BlockType[]; cry: string }
 export const BEASTS: Beast[] = [
-  { id: 'horse', name: '野馬', fig: 'mon:horse', land: ['plain', 'gorge', 'port'], diff: 1, turns: 16, words: /馬|うま|ウマ|駒/, perk: '長く走れる', over: [], cry: 'たてがみをゆらし、前足で地面をかいた' },
+  { id: 'horse', name: '野馬', fig: 'mon:horse', land: ['plain', 'gorge', 'port', 'desert'], diff: 1, turns: 16, words: /馬|うま|ウマ|駒/, perk: '長く走れる', over: [], cry: 'たてがみをゆらし、前足で地面をかいた' },
   { id: 'deer', name: '大鹿', fig: 'mon:deer', land: ['forest', 'plain', 'snow'], diff: 1, turns: 12, words: /鹿|しか|シカ|トナカイ/, perk: '崖をかけ登れる', over: ['cliff'], cry: '枝のような角を、ゆっくりとこちらへ向けた' },
   { id: 'boar', name: '牙猪', fig: 'mon:boar', land: ['forest', 'gorge', 'mine', 'plain'], diff: 2, turns: 10, words: /猪|いのしし|イノシシ|豚|ぶた|ブタ/, perk: 'いばらを突き破れる', over: ['thorn'], cry: '鼻息があらい。止まり方は知らないらしい' },
   { id: 'wolf', name: '灰狼', fig: 'mon:wolf', land: ['snow', 'forest', 'plain'], diff: 2, turns: 12, words: /狼|おおかみ|オオカミ|犬|いぬ|イヌ/, perk: 'いばらをすり抜ける', over: ['thorn'], cry: '低くうなり、においをかいでいる' },
   { id: 'bear', name: '大熊', fig: 'mon:bear', land: ['forest', 'snow', 'cathedral'], diff: 3, turns: 10, words: /熊|くま|クマ/, perk: '崖もいばらも力ずく', over: ['cliff', 'thorn'], cry: 'のそりと立ち上がり、空がかげった' },
   { id: 'turtle', name: '島亀', fig: 'mon:turtle', land: ['swamp', 'port'], diff: 1, turns: 16, words: /亀|かめ|カメ/, perk: '川を渡れる', over: ['water'], cry: '首をのばし、まばたきを1つした' },
   { id: 'crab', name: '沼蟹', fig: 'mon:crab', land: ['swamp', 'port'], diff: 2, turns: 10, words: /蟹|かに|カニ/, perk: '川を渡れる。横向きに', over: ['water'], cry: 'あわを吹きながら、横に一歩ずれた' },
-  { id: 'lizard', name: '岩とかげ', fig: 'mon:lizard', land: ['mine', 'gorge', 'abyss', 'castle', 'cathedral'], diff: 2, turns: 14, words: /とかげ|トカゲ|蜥蜴|ワニ|わに/, perk: '壁をはい登れる', over: ['cliff'], cry: '長い舌で、自分の目玉をなめた' },
-  { id: 'eagle', name: '大鷲', fig: 'mon:eagle', land: ['gorge', 'snow', 'cathedral'], diff: 3, turns: 8, words: /鷲|わし|ワシ|鷹|鳥|とり|トリ|カラス|鴉/, perk: '障害も床の危険も飛び越える', over: ['cliff', 'thorn', 'water'], cry: '翼を広げると、風がまき起こった' },
-  { id: 'bones', name: '骨の馬', fig: 'mon:bonehorse', land: ['castle', 'abyss', 'mine'], diff: 2, turns: 14, words: /骨の馬|骸骨馬/, perk: '眠らず、疲れない', over: [], cry: 'からからと、骨の鳴る音でいなないた' },
+  { id: 'lizard', name: '岩とかげ', fig: 'mon:lizard', land: ['mine', 'gorge', 'abyss', 'castle', 'cathedral', 'desert'], diff: 2, turns: 14, words: /とかげ|トカゲ|蜥蜴|ワニ|わに/, perk: '壁をはい登れる', over: ['cliff'], cry: '長い舌で、自分の目玉をなめた' },
+  { id: 'eagle', name: '大鷲', fig: 'mon:eagle', land: ['gorge', 'snow', 'cathedral', 'desert'], diff: 3, turns: 8, words: /鷲|わし|ワシ|鷹|鳥|とり|トリ|カラス|鴉/, perk: '障害も床の危険も飛び越える', over: ['cliff', 'thorn', 'water'], cry: '翼を広げると、風がまき起こった' },
+  { id: 'bones', name: '骨の馬', fig: 'mon:bonehorse', land: ['castle', 'abyss', 'mine', 'desert'], diff: 2, turns: 14, words: /骨の馬|骸骨馬/, perk: '眠らず、疲れない', over: [], cry: 'からからと、骨の鳴る音でいなないた' },
   { id: 'moth', name: '大蛾', fig: 'mon:moth', land: ['abyss', 'port', 'swamp'], diff: 3, turns: 8, words: /蛾|蝶|ちょう|虫|むし/, perk: '障害も床の危険も飛び越える', over: ['cliff', 'thorn', 'water'], cry: '粉をまきながら、灯のまわりを回っている' },
   { id: 'drake', name: '子竜', fig: 'mon:drake', land: ['abyss', 'snow'], diff: 4, turns: 10, words: /竜|龍|ドラゴン|りゅう/, perk: '障害も床の危険も飛び越える', over: ['cliff', 'thorn', 'water'], cry: 'あくびのついでに、小さな火をはいた' },
 ];

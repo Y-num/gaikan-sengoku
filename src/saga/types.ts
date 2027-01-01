@@ -118,6 +118,8 @@ export interface Tale {
   trial?: number; fierce?: boolean; echo?: boolean;
   /** 街のまわりの冒険地と、その段 / 灯と宝箱がはじめから見えている */
   site?: string; lv?: number; bright?: boolean;
+  /** 札に書く土地の名。盤の景色と、いる土地がちがうとき */
+  land?: string;
 }
 export type Twist = 'wood' | 'storm' | 'flood' | 'dark' | 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | 'ice' | 'trap' | 'warp' | 'calm';
 
@@ -198,6 +200,8 @@ export interface Game {
   at: string; day: number;
   /** 街ごとの信用 / 持っている特産品と、その元手 / 売り買いで動いた相場 */
   towns: Record<string, number>; goods: Record<string, number>; costs: Record<string, { n: number; sum: number }>; market: Record<string, number>;
+  /** 見つかる場所と果ての地の並びを決める種。冒険ごとに世界がちがう */
+  seed: string;
   /** 冒険地ごとの、果たした段・回数・星・めくった割合 */
   sites: Record<string, { lv: number; n: number; stars: number; seen: number }>;
   /** 引き受けたクエスト / 街の掲示板 / 街の続きものの進み / 報告した数 */

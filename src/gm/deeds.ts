@@ -48,7 +48,7 @@ const LESSON = /師匠を|師を(探|さが|求)|教え|教わ|習(う|い|っ|�
 /** 小物なら縁起物、着る物なら防具になる */
 const SMALL = /帽子|頭巾|覆面|仮面|手袋|靴|くつ|ブーツ|足袋|えり巻き|マフラー/;
 export const suitOf = (s: string) => (/鎧|よろい|防具|かたびら/.test(s) ? 'chain' : /毛皮/.test(s) ? 'wolfcoat' : /忍|黒|夜/.test(s) ? 'nightgarb' : /ローブ|長衣|術/.test(s) ? 'robe' : 'vest');
-const wet: Terrain[] = ['swamp', 'port']; const woods: Terrain[] = ['forest', 'plain', 'swamp', 'snow']; const stone: Terrain[] = ['mine', 'gorge', 'castle', 'cathedral', 'abyss'];
+const wet: Terrain[] = ['swamp', 'port']; const woods: Terrain[] = ['forest', 'plain', 'swamp', 'snow']; const stone: Terrain[] = ['mine', 'gorge', 'castle', 'cathedral', 'abyss', 'desert'];
 const STRAY = /犬|いぬ|イヌ|象|ゾウ|虎|トラ|獅子|ライオン|猫|ねこ|ネコ|うさぎ|ウサギ|兎|鯨|クジラ|イルカ|牛|ウシ|羊|ヒツジ|らくだ|ラクダ|猿|サル|狐|キツネ|狸|タヌキ|蛇|ヘビ|獣|動物|けもの|怪鳥|麒麟|ペガサス|一角|ペット|小鳥/;
 
 /** 名ざしで買う素材 */

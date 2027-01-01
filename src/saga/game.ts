@@ -19,8 +19,8 @@ import { KNOW_MAX, addBook, harvest, readBooks, readKinds } from './learn';
 import { CORE, ORB_MAX, RANK_TOP, SLOTS, earn } from './rank';
 import { JOBS } from './squad';
 import { makeTrip } from './board';
-import { clamp, pick, shuffle } from './rng';
-import { SITE, SITE_TOP, brand, brandCost, clearSite, forgeLift, lvOf, openTowns, passDay, smithOff, townOff } from './towns';
+import { clamp, irand, pick, shuffle } from './rng';
+import { SITE_TOP, brand, brandCost, clearSite, forgeLift, lvOf, openTowns, passDay, siteOf, smithOff, townOff, type Spread } from './towns';
 import { TOWN, WARE } from './wares';
 import { QUEST_MAX, SAGAS, pinUp } from './quests';
 import { BONDS } from './bonds';
@@ -28,8 +28,9 @@ import { MEDAL, awardMedals, type Medal } from './medals';
 
 export const VERSION = 1; export { PARTY };
 export function newGame(heroId: string): Game { const g = fresh(heroId); register(g); return g; }
+const newSeed = () => irand(1296, 46655).toString(36);
 function fresh(heroId: string): Game {
-  const h = HERO[heroId]!; const g: Game = { v: VERSION, hero: heroId, party: [], members: {}, gold: 200, weapons: [], seq: 0, bag: { salve: 2, elixir: 1, whet: 1, smoke: 1, log: 2, rope: 1, iron: 1, food: 2, cloth: 1, orb: 0 }, chapter: 0, done: [], subs: [], trip: null, reward: null, camp: null, ended: false, told: {}, stock: [], record: { tales: 0, wins: 0, chain: 0, arts: 0 }, made: [], deep: 0, feats: [], after: false, wears: [], books: [], shelf: [], at: h.start, day: 1, towns: {}, goods: {}, costs: {}, market: {}, sites: {}, quests: [], posts: {}, sagas: {}, served: 0, medals: {}, bonds: [] };
+  const h = HERO[heroId]!; const g: Game = { v: VERSION, hero: heroId, party: [], members: {}, gold: 200, weapons: [], seq: 0, bag: { salve: 2, elixir: 1, whet: 1, smoke: 1, log: 2, rope: 1, iron: 1, food: 2, cloth: 1, orb: 0 }, chapter: 0, done: [], subs: [], trip: null, reward: null, camp: null, ended: false, told: {}, stock: [], record: { tales: 0, wins: 0, chain: 0, arts: 0 }, made: [], deep: 0, feats: [], after: false, wears: [], books: [], shelf: [], at: h.start, day: 1, towns: {}, goods: {}, costs: {}, market: {}, seed: newSeed(), sites: {}, quests: [], posts: {}, sagas: {}, served: 0, medals: {}, bonds: [] };
   for (const id of h.party) join(g, id); restock(g); pinUp(g, rankNow(g), townsOpen(g)); return g;
 }
 export function join(g: Game, id: string): boolean { if (g.members[id] || !PERSON[id]) return false; g.members[id] = newMember(g, id, g.chapter); if (g.party.length < PARTY) g.party.push(id); return true; }
@@ -58,9 +59,8 @@ export const townPlace = (g: Game) => PLACES[g.at]!;
 /** 街をうつる。店の品と仕入れは、街の段に合わせて並ぶ */
 export function moveTo(g: Game, id: string): boolean { if (!TOWN[id] || id === g.at || !townsOpen(g).includes(id)) return false; g.at = id; return true; }
 
-const LEVEL: Record<string, number> = { fort: 1, ferry: 1, forest: 2, port: 3, mine: 3, gate: 3, cathedral: 4, castle: 5 };
 export function restock(g: Game) {
-  const r = rankNow(g); const goods = goodsRank(g); const ok = Object.keys(LEVEL).filter((p) => LEVEL[p]! <= r && LEVEL[p]! >= r - 2); const places = shuffle(ok.length ? ok : ['fort']);
+  const r = rankNow(g); const goods = goodsRank(g); const ok = townsOpen(g).filter((p) => TOWN[p]!.level <= r && TOWN[p]!.level >= r - 2); const places = shuffle(ok.length ? ok : ['fort']);
   g.subs = shuffle(SUBS).slice(0, 2).map((s, i) => { const place = places[i % places.length]!; const name = PLACES[place]!.name; const rank = clamp(r - (i === 0 ? 1 : 0), 1, 5); const size = 5 + Math.floor(rank / 2); const pool = PLACES[place]!.foes; const lead = pick(pool);
     return { id: `s${g.record.tales}-${i}`, title: pick(s.titles), place, rank, size, turns: Math.round((size * 6.4 + 10) * s.turns), brief: s.brief(name), open: [[null, s.open]], events: shuffle(HAPPENINGS).slice(0, 1), goal: { kind: s.goal, text: s.text, need: 2, ...(s.goal === 'boss' ? { foes: [lead, pick(pool), lead].slice(0, rank < 2 ? 2 : 3) } : {}) }, close: [[null, s.close]], main: false, gold: 70 + rank * 40 }; });
   const lv = lvOf(g); g.shelf = shuffle(ALL_KINDS).slice(0, lv >= 4 ? 4 : 3);
@@ -72,8 +72,8 @@ export const goodsRank = (g: Game) => Math.max(rankNow(g), Math.min(8, 1 + Math.
 export const goodsHard = (g: Game) => Math.max(rankNow(g), 1 + g.deep / 11);
 
 export function restore(g: Game) { for (const m of Object.values(g.members)) { m.boost = []; refit(g, m); const s = sheetOf(m); m.hp = s.max; m.lp = s.maxLp; } }
-export function depart(g: Game, tale: Tale) { restore(g); g.party.unshift(...g.party.splice(g.party.indexOf(g.hero), 1)); for (const m of Object.values(g.members)) m.used = {}; delete g.dive; g.camp = JSON.stringify({ ...g, camp: null }); if (TOWN[tale.place]) g.at = tale.place; g.trip = makeTrip(tale, bestMod(g, 'luck')); }
-export interface Fin { tale: Tale; joined: string[]; last: boolean; prize: string | null; /** 物語の星 */ stars: number; /** 百層で得た名声 */ fame: number; /** 冒険地のお礼 */ site?: { ware: string; n: number; fresh: boolean; up: number | null }; /** 果たした追加の目標 */ medals: { all: Medal[]; fresh: Medal[] } }
+export function depart(g: Game, tale: Tale) { restore(g); g.party.unshift(...g.party.splice(g.party.indexOf(g.hero), 1)); for (const m of Object.values(g.members)) m.used = {}; delete g.dive; g.camp = JSON.stringify({ ...g, camp: null }); const to = tale.site ? siteOf(tale.site)?.at : tale.place; if (to && TOWN[to]) g.at = to; g.trip = makeTrip(tale, bestMod(g, 'luck')); }
+export interface Fin { tale: Tale; joined: string[]; last: boolean; prize: string | null; /** 物語の星 */ stars: number; /** 百層で得た名声 */ fame: number; /** 冒険地のお礼 */ site?: { ware: string; n: number; fresh: boolean; up: number | null; spread: Spread }; /** 果たした追加の目標 */ medals: { all: Medal[]; fresh: Medal[] } }
 /** 物語の星。果たす、期限を3割残す、だれも倒れない */
 export const taleStars = (g: Game) => { const t = g.trip!; return { done: true, early: t.turn <= t.tale.turns * 0.7, whole: g.party.every((id) => g.members[id]!.lp > 0) }; };
 export const starCount = (s: { early: boolean; whole: boolean }) => 1 + Number(s.early) + Number(s.whole);
@@ -170,7 +170,7 @@ const readQuest = (q: unknown): Quest | null => (obj(q) && [q.id, q.form, q.at, 
 function readWorld(g: Game, x: Any) {
   g.at = typeof x.at === 'string' && TOWN[x.at] ? x.at : mainTale(g)?.place ?? heroOf(g).start; if (!TOWN[g.at]) g.at = heroOf(g).start; g.day = Math.max(1, Math.floor(num(x.day, 1))); g.towns = few(x.towns, (k) => !!TOWN[k], 9999); g.goods = Object.fromEntries(Object.entries(few(x.goods, (k) => !!WARE[k], 99)).map(([k, n]) => [k, Math.floor(n)]).filter(([, n]) => (n as number) > 0)) as Record<string, number>; g.market = few(x.market, (k) => { const [a, b] = k.split(':'); return !!TOWN[a!] && !!WARE[b!]; }, 1, -0.6);
   g.costs = Object.fromEntries(Object.keys(g.goods).map((k) => { const c = obj(x.costs) ? x.costs[k] : null; return [k, { n: Math.max(1, obj(c) ? num(c.n, 1) : g.goods[k]!), sum: Math.max(0, obj(c) ? num(c.sum, 0) : 0) }]; }));
-  g.sites = obj(x.sites) ? Object.fromEntries(Object.entries(x.sites).flatMap(([k, s]) => (SITE[k] && obj(s) ? [[k, { lv: clamp(Math.floor(num(s.lv, 0)), 0, SITE_TOP), n: Math.max(0, Math.floor(num(s.n, 0))), stars: clamp(Math.floor(num(s.stars, 0)), 0, 3), seen: clamp(num(s.seen, 0), 0, 1) }]] : []))) : {};
+  g.seed = typeof x.seed === 'string' && /^[a-z0-9]{1,6}$/.test(x.seed) ? x.seed : g.seed; g.sites = obj(x.sites) ? Object.fromEntries(Object.entries(x.sites).flatMap(([k, s]) => (siteOf(k) && obj(s) ? [[k, { lv: clamp(Math.floor(num(s.lv, 0)), 0, SITE_TOP), n: Math.max(0, Math.floor(num(s.n, 0))), stars: clamp(Math.floor(num(s.stars, 0)), 0, 3), seen: clamp(num(s.seen, 0), 0, 1) }]] : []))) : {};
   const list = (v: unknown) => (Array.isArray(v) ? v : []).map(readQuest).filter((q): q is Quest => !!q); g.quests = list(x.quests).slice(0, QUEST_MAX); g.sagas = few(x.sagas, (k) => !!TOWN[k], 3); g.served = Math.max(0, Math.floor(num(x.served, 0))); g.bonds = (Array.isArray(x.bonds) ? x.bonds : []).filter((b, i, a): b is string => BONDS.some((y) => y.id === b) && a.indexOf(b) === i); g.medals = obj(x.medals) ? Object.fromEntries(Object.entries(x.medals).flatMap(([k, l]) => (Array.isArray(l) ? [[k, l.filter((m): m is string => typeof m === 'string' && !!MEDAL[m]).slice(0, 3)]] : []))) : {};
   if (obj(x.posts)) g.posts = Object.fromEntries(Object.entries(x.posts).flatMap(([k, l]) => (TOWN[k] ? [[k, list(l)]] : []))); else pinUp(g, rankNow(g), townsOpen(g));
 }

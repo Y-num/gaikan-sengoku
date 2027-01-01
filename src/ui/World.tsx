@@ -2,16 +2,17 @@
 import { useState } from 'react';
 import type { Game, Quest, Tale } from '../saga/types';
 import { MOD, modText } from '../saga/gear';
-import { brandPrice, echoOf, gearOf, heroOf, mainTale, moveTo, refresh, stamp, townsOpen } from '../saga/game';
+import { brandPrice, echoOf, gearOf, heroOf, mainTale, moveTo, rankNow, refresh, stamp, townsOpen } from '../saga/game';
 import { BRAND_WARES, PERKS, SITE_TOP, brandMods, buyRate, buyWare, carried, carryTop, invest, investCost, lvOf, nextTrust, onSale, rateOf, sellRate, sellWare, siteLv, siteTale, sitesOf, townName, trustOf } from '../saga/towns';
-import { SHOP_TOP, TOWN, TOWNS, TRUST_AT, WARE, WARES, wareTier } from '../saga/wares';
+import { FAR_GIFT, FAR_SITES, FAR_STEP, FAR_TOWN, cleared, farDone, farHeld, farName, farOpen, farSites, nextLand, wildLeft, wildsOf, type Site } from '../saga/sites';
+import { SHOP_TOP, TOWN, TRUST_AT, WARE, WARES, wareTier } from '../saga/wares';
 import { QUEST_MAX, dropQuest, giftText, haveOf, ready, report, sagaNow, siteOfQuest, takeQuest, takeSaga, SAGAS } from '../saga/quests';
 import { RELIC, earn } from '../saga/meta';
 import { honors, jot, tally } from '../play/fame';
 import { bump, keep, talk, toast, useUI } from '../play/store';
 import { sfx } from '../audio/sfx';
 import { Bar, Tip } from './bits';
-import { Pic } from './glyph';
+import { Chart } from './Chart';
 import { Mods } from './Gear';
 import { Stars } from './Hall';
 import { Trek } from './Trek';
@@ -22,37 +23,33 @@ export const Level = ({ n }: { n: number }) => <span className="shop-lv" aria-la
 const risen = (g: Game, at: string, up: number | null) => { if (!up) return ''; refresh(g); return `\n${townName(at)}の店が${up}段になった${up >= SHOP_TOP ? `。「${TOWN[at]!.prideName}」を贈られた` : ''}`; };
 
 /* ───── 地図 ───── */
-/** 等高線の描かれた地図。街を押すと、その街の冒険地が出る */
-function Chart({ g, at, onPick }: { g: Game; at: string; onPick: (id: string) => void }) {
-  const open = townsOpen(g); const main = mainTale(g); const roads = TOWNS.flatMap((t) => t.roads.filter((r) => r > t.id || !TOWN[r]!.roads.includes(t.id)).map((r) => [t, TOWN[r]!] as const));
-  return <svg className="chart" viewBox="0 0 350 246" role="group" aria-label="地図">
-    <defs><radialGradient id="land" cx="46%" cy="52%" r="66%"><stop offset="0" stopColor="#4a4636" /><stop offset=".62" stopColor="#322f2a" /><stop offset="1" stopColor="#171a24" /></radialGradient><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="7" /><feColorMatrix values="0 0 0 0 .72  0 0 0 0 .62  0 0 0 0 .42  0 0 0 .55 -.17" /><feComposite in2="SourceGraphic" operator="in" /></filter></defs>
-    <rect width="350" height="246" fill="#121826" /><path className="coast" d="M22 92C14 64 40 34 78 24c34-9 58 6 92-6 40-14 92-10 124 18 30 26 44 62 32 98-10 32-42 40-66 62-26 24-64 40-104 34-36-5-62 2-92-18C36 194 30 138 22 92Z" /><path className="grain" d="M22 92C14 64 40 34 78 24c34-9 58 6 92-6 40-14 92-10 124 18 30 26 44 62 32 98-10 32-42 40-66 62-26 24-64 40-104 34-36-5-62 2-92-18C36 194 30 138 22 92Z" />
-    {[[246, 150, 44], [246, 150, 30], [246, 150, 17], [150, 122, 42], [150, 122, 28], [300, 74, 34], [300, 74, 21], [84, 176, 30], [204, 44, 26]].map(([x, y, r], i) => <path key={i} className="contour" d={`M${x! - r!} ${y}c${r! * 0.1} ${-r! * 0.8} ${r! * 0.9} ${-r! * 1.0} ${r! * 1.3} ${-r! * 0.5}s${r! * 0.7} ${r! * 0.9} ${r! * 0.1} ${r! * 1.1}s${-r! * 1.5} ${r! * 0.3} ${-r! * 1.4} ${-r! * 0.6}Z`} />)}
-    <path className="river" d="M170 22c-4 26-24 40-22 66s-30 34-44 46-40 8-66 30" />
-    {roads.map(([a, b]) => { const on = open.includes(a.id) && open.includes(b.id); const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.1; const my = (a.y + b.y) / 2 - (b.x - a.x) * 0.1; return <path key={a.id + b.id} className={`road ${on ? 'on' : ''}`} d={`M${a.x} ${a.y}Q${mx} ${my} ${b.x} ${b.y}`} />; })}
-    {TOWNS.map((t) => { const on = open.includes(t.id); const here = g.at === t.id; const q = g.quests.some((x) => x.at === t.id); const left = t.x < 60; const right = t.x > 286; return <g key={t.id} className={`spot ${on ? '' : 'shut'} ${here ? 'here' : ''} ${at === t.id ? 'on' : ''}`} transform={`translate(${t.x} ${t.y})`} role="button" tabIndex={0} aria-label={`${townName(t.id)}${on ? '' : '（まだ行けない）'}${here ? '（いまいる街）' : ''}`} aria-pressed={at === t.id} onClick={() => onPick(t.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onPick(t.id); }}>
-      <circle r="24" className="hit" />{at === t.id && <circle r="15" className="ringed" />}<path className="hex" d="M0-10 8.7-5V5L0 10-8.7 5V-5Z" />{on ? <g transform="scale(.62)"><Inner n={MARK[t.id]!} /></g> : <text className="lock" y="4">？</text>}{main?.place === t.id && <path className="flag" d="M6-9V-24L18-20 6-16" />}{q && <circle cx="-9" cy="-9" r="4" className="qdot" />}
-      <text className="name" y="23" textAnchor={left ? 'start' : right ? 'end' : 'middle'} x={left ? -24 : right ? 24 : 0}>{on ? townName(t.id) : '？？？'}</text></g>; })}</svg>;
-}
-const MARK: Record<string, string> = { fort: 'sword', ferry: 'swim', forest: 'wood', port: 'charm', mine: 'build', gate: 'key', cathedral: 'fire', castle: 'moon' };
-const Inner = ({ n }: { n: string }) => <foreignObject x="-11" y="-11" width="22" height="22"><Pic n={n} size={22} /></foreignObject>;
-
+/** 最後に見ていた果ての地。旅から帰っても、同じ所から続ける */
+let camp = '';
+const SHOW = 5;
 export function MapTab({ g, busy }: { g: Game; busy: boolean }) {
-  const [at, setAt] = useState(g.at); const [look, setLook] = useState<string | null>(null); const open = townsOpen(g); const on = open.includes(at); const q = TOWN[at]!; const main = mainTale(g); const ware = WARE[q.ware]!;
-  const pick = (id: string) => { sfx('tap'); setAt(id); setLook(null); };
-  return <><Tip id="map2">街を押すと、その街のまわりの冒険地が出ます。冒険地は何度でも行けて、果たすたびに1段上がります。赤い旗が、物語の続きです。</Tip>
-    <Chart g={g} at={at} onPick={pick} />
-    {!on ? <div className="town-card"><b>まだ行けない街</b><p>物語を進めると、道がひらけます。</p></div> : <>
-      <div className="town-card"><header><b>{townName(at)}</b><Level n={lvOf(g, at)} />{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。</p></div>
-      {main?.place === at && <Trek t={main} main busy={busy} />}
-      <h3>冒険地　<small>何度でも行ける</small></h3>
-      {sitesOf(at).map((x) => { const top = siteLv(g, x.id); const had = g.sites[x.id]; const open2 = look === x.id; return <div key={x.id}><button className="row site" aria-expanded={open2} onClick={() => { sfx('tap'); setLook(open2 ? null : x.id); }}><span><b>{x.name}</b><small>{x.what}{had ? `　踏破${Math.round(had.seen * 100)}%　${had.n}回` : '　まだ行っていない'}</small></span><em>{had ? <Stars n={had.stars} /> : null}<small>{(had?.lv ?? 0) >= SITE_TOP ? '最高の段' : `${top}段`}</small></em></button>{open2 && <SiteCard g={g} id={x.id} top={top} busy={busy} />}</div>; })}
-      {g.chapter > 0 && heroOf(g).tales.slice(0, g.chapter).some((t) => t.place === at) && <><h3>語り直し　<small>終えた物語に、もう一度</small></h3>{heroOf(g).tales.slice(0, g.chapter).map((t, i) => (t.place === at ? <Echo key={t.id} g={g} t={t} i={i} on={look === t.id} flip={() => { sfx('tap'); setLook(look === t.id ? null : t.id); }} busy={busy} /> : null))}</>}</>}</>;
+  const [at, setAt] = useState(() => (camp && g.at === FAR_TOWN && Number(camp.slice(4)) <= farOpen(g) ? camp : g.at)); const [look, setLook] = useState<string | null>(null); const [all, setAll] = useState(false); const open = townsOpen(g); const far = at.startsWith('far:') ? Number(at.slice(4)) : 0; const main = mainTale(g); const n = cleared(g); const next = nextLand(g);
+  const go = (id: string) => { camp = id.startsWith('far:') ? id : ''; setAt(id); }; const pick = (id: string) => { sfx('tap'); go(id); setLook(null); setAll(false); }; const site = (x: Site) => { sfx('tap'); go(x.far ? `far:${x.far}` : x.at); setAll(true); setLook(x.id); };
+  const row = (x: Site) => { const top = siteLv(g, x.id); const had = g.sites[x.id]; const on = look === x.id; return <div key={x.id}><button className="row site" aria-expanded={on} onClick={() => { sfx('tap'); setLook(on ? null : x.id); }}><span><b>{x.name}</b><small>{x.what}{had ? `　踏破${Math.round(had.seen * 100)}%　${had.n}回` : '　まだ行っていない'}</small></span><em>{had ? <Stars n={had.stars} /> : null}<small>{(had?.lv ?? 0) >= SITE_TOP ? '最高の段' : `${top}段`}</small></em></button>{on && <SiteCard id={x.id} top={top} busy={busy} />}</div>; };
+  return <><Tip id="map3">地図は指で動かせます。街か印を押すと、行き先が出ます。冒険地を果たすほど新しい場所が見つかり、土地そのものも広がります。赤い旗が、物語の続きです。</Tip>
+    <Chart g={g} at={at} look={look} onPick={pick} onSite={site}><p>果たした冒険地 <b>{n}</b>か所</p><p>あと<b>{next.left}</b>か所で「{next.name}」がひらける</p></Chart>
+    {far ? <FarLand g={g} k={far} row={row} /> : open.includes(at) ? <Around key={at} g={g} at={at} main={main} row={row} all={all} setAll={setAll} look={look} setLook={setLook} busy={busy} /> : <div className="town-card"><b>まだ行けない街</b><p>物語を進めると、道がひらけます。</p></div>}</>;
+}
+/** 果ての地。6か所をすべて果たすと、隊がずっと少し強くなる */
+function FarLand({ g, k, row }: { g: Game; k: number; row: (x: Site) => React.ReactNode }) {
+  const done2 = farDone(g, k); const held = Math.min(FAR_GIFT, farHeld(g));
+  return <><div className="town-card"><header><b>{farName(g, k)}</b><em>果ての地　{k}つ目</em></header><p>{done2 >= FAR_SITES ? 'すみずみまで果たした土地。' : done2 >= FAR_STEP ? `あと${FAR_SITES - done2}か所で、すみずみまで果たせます。隊の最大HPと与える傷が、ずっと1%ずつ上がります。` : `あと${FAR_STEP - done2}か所果たすと、次の果ての地がひらけます。`}{held > 0 && `いまの上乗せは${held}%。`}</p></div><h3>冒険地　<small>{done2}/{FAR_SITES}</small></h3>{farSites(g, k).map(row)}</>;
+}
+function Around({ g, at, main, row, all, setAll, look, setLook, busy }: { g: Game; at: string; main: Tale | undefined; row: (x: Site) => React.ReactNode; all: boolean; setAll: (x: boolean) => void; look: string | null; setLook: (x: string | null) => void; busy: boolean }) {
+  const q = TOWN[at]!; const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const left = wildLeft(g, at); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
+  return <><div className="town-card"><header><b>{townName(at)}</b><Level n={lvOf(g, at)} />{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。{q.level > rankNow(g) + 1 && 'まわりの冒険地は、いまの隊にはまだ手ごわい。'}</p></div>
+    {main?.place === at && <Trek t={main} main busy={busy} />}
+    <h3>冒険地　<small>何度でも行ける</small></h3>{sitesOf(at).map(row)}
+    <h3>見つけた場所　<small>{wilds.length}か所</small></h3><p className="hint">このまわりの冒険地で、新しい段をあと{left}つ果たすと、次の場所が見つかります。</p>{(all ? wilds : wilds.slice(0, SHOW)).map(row)}{!all && wilds.length > SHOW && <button className="btn" onClick={() => { sfx('tap'); setAll(true); }}>ほかの{wilds.length - SHOW}か所も見る</button>}
+    {told.length > 0 && <><h3>語り直し　<small>終えた物語に、もう一度</small></h3>{told.map(({ t, i }) => <Echo key={t.id} g={g} t={t} i={i} on={look === t.id} flip={() => { sfx('tap'); setLook(look === t.id ? null : t.id); }} busy={busy} />)}</>}</>;
 }
 function Echo({ g, t, i, on, flip, busy }: { g: Game; t: Tale; i: number; on: boolean; flip: () => void; busy: boolean }) { const { meta } = useUI(); return <div><button className="row" aria-expanded={on} onClick={flip}><span><b>第{i + 1}話　{t.title}</b><small>レリック「{RELIC[t.id]?.name}」　目標{(g.medals[t.id] ?? []).length}/3</small></span><em><Stars n={meta.relics[t.id] ?? 0} /></em></button>{on && <Trek t={echoOf(g, i)} busy={busy} />}</div>; }
 /** 段をえらんで旅立つ */
-function SiteCard({ id, top, busy }: { g: Game; id: string; top: number; busy: boolean }) {
+function SiteCard({ id, top, busy }: { id: string; top: number; busy: boolean }) {
   const [lv, setLv] = useState(top); const [tales] = useState<Record<number, Tale>>({}); const t = (tales[lv] ??= siteTale(id, lv));
   return <>{top > 1 && <div className="lv-pick" role="group" aria-label="段をえらぶ">{Array.from({ length: top }, (_, i) => i + 1).map((n) => <button key={n} className={lv === n ? 'on' : ''} aria-pressed={lv === n} onClick={() => { sfx('tap'); setLv(n); }}>{n}</button>)}<small>段</small></div>}<Trek t={t} busy={busy} /></>;
 }

@@ -4,6 +4,7 @@ import { ALL_KINDS, CRAFTS, ELEM, ELEMS, KINDS, STAT, STATS, isArms } from './ki
 import { WEAPON, WEAPONS, type WeaponDef } from './goods';
 import { chance, clamp, pick, rnd } from './rng';
 import { prideMods, wareMods } from './wares';
+import { farMods } from './sites';
 import { bondMods } from './bonds';
 
 export const RARITY = [{ name: '並', color: '#a9adb8' }, { name: '良品', color: '#7fc28a' }, { name: '稀品', color: '#6fa9e6' }, { name: '秘宝', color: '#b98af0' }, { name: '伝説', color: '#f2a24a' }] as const;
@@ -113,8 +114,8 @@ export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35
 export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '最高の出来' : w.q >= 1.03 ? '良い出来' : w.q >= 0.95 ? 'ふつうの出来' : '粗い出来');
 
 /** 身につけている物の効果を、本人の控えに写す */
-export function refit(x: Pick<Game, 'weapons' | 'wears'> & Partial<Pick<Game, 'perks' | 'goods' | 'towns' | 'bonds'>>, m: Member) {
-  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...addedMods(w).filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); out.push(...wareMods(x.goods), ...prideMods(x.towns), ...bondMods(x.bonds)); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
+export function refit(x: Pick<Game, 'weapons' | 'wears'> & Partial<Pick<Game, 'perks' | 'goods' | 'towns' | 'bonds' | 'sites'>>, m: Member) {
+  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...addedMods(w).filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); out.push(...wareMods(x.goods), ...prideMods(x.towns), ...farMods(x.sites), ...bondMods(x.bonds)); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
 }
 /** 不調を与える効果 */
 export const AIL_MODS: [string, Ail, number][] = [['a:poison', 'poison', 3], ['a:soft', 'soft', 2], ['a:stun', 'stun', 1]];
