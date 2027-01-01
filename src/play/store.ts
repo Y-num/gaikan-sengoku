@@ -14,7 +14,7 @@ import { sfx } from '../audio/sfx';
 
 export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending' | 'dive';
 /** 冒険を果たした、または引き返したときの報せ */
-export interface Fin { title: string; sub: string; stars?: { on: boolean; text: string }[]; rows: [string, string][]; relic?: { id: string; stars: number; fresh: boolean; up: number }; honors: { name: string; text: string; fame: number }[] }
+export interface Fin { title: string; sub: string; stars?: { on: boolean; text: string }[]; rows: [string, string][]; /** 追加の目標と、果たしたか */ medals?: { text: string; on: boolean; fresh: boolean }[]; relic?: { id: string; stars: number; fresh: boolean; up: number }; honors: { name: string; text: string; fame: number }[] }
 export interface ReelAsk { key: number; mode: 'field' | 'battle'; eyes: Eye[]; title: string; who: string; kind: Kind; rate: number; next: string | null; danger: number; held: number }
 /** cell が null のものは、自由な行動から続いた出来事 */
 export interface EventUI { cell: number | null; it: Happening; result: (Note & { next?: string | null }) | null }

@@ -71,12 +71,13 @@ export const schools = (g: Game) => SCHOOLS.filter((el) => bestOf(g, el) > 0);
 export interface Aim { cell: number; use: Use; check: Check }
 /** いまねらえるマスと、その使い道。1つのマスには、いちばん合う使い道が1つ */
 export function aims(g: Game, el: Elem, only?: string[]): Aim[] {
-  const t = g.trip!; const far = reachOf(bestOf(g, el)); if (!far || t.meet !== null) return []; const me = here(t); const dim = rumor(t);
-  return t.cells.flatMap((c): Aim[] => { const d = gap(me, c); if (d > far || (c.id === me.id && c.kind !== 'lamp' && c.kind !== 'engine')) return []; const k = t.tokens.find((x) => x.at === c.id && shown(t, x)); const use = USES.find((x) => x.el === el && (!only || only.includes(x.id)) && x.ok(t, c, k, !c.seen && dim.has(c.id))); return use ? [{ cell: c.id, use, check: castCheck(g, use, d) }] : []; }).sort((a, b) => rank(a) - rank(b) || gap(me, t.cells[a.cell]!) - gap(me, t.cells[b.cell]!));
+  const t = g.trip!; const far = reachOf(bestOf(g, el)); if (!far || t.meet !== null) return []; const me = here(t); const dim = rumor(t); const memo = new Map<string, Check>(); const fit = (use: Use, d: number) => { const k = `${castDiff(t, use, d)}|${d}`; const had = memo.get(k); if (had) return { ...had, title: use.name }; const c = castCheck(g, use, d); memo.set(k, c); return c; };
+  return t.cells.flatMap((c): Aim[] => { const d = gap(me, c); if (d > far || (c.id === me.id && c.kind !== 'lamp' && c.kind !== 'engine')) return []; const k = t.tokens.find((x) => x.at === c.id && shown(t, x)); const use = USES.find((x) => x.el === el && (!only || only.includes(x.id)) && x.ok(t, c, k, !c.seen && dim.has(c.id))); return use ? [{ cell: c.id, use, check: fit(use, d) }] : []; }).sort((a, b) => rank(a) - rank(b) || gap(me, t.cells[a.cell]!) - gap(me, t.cells[b.cell]!));
 }
 const rank = (a: Aim) => USES.indexOf(a.use);
 /** 土地の属性が強いほど、やさしい。遠いほど、むずかしい */
-export function castCheck(g: Game, use: Use, d: number): Check { const t = g.trip!; const diff = clamp(use.diff + Math.floor(Math.max(0, d - 2) / 2) + Math.floor(hardness(t) / 4) - (t.elems[use.el] >= 6 ? 1 : 0), 1, 6); const far = alive(g).filter((m) => reachOf(skill(g, m.id, use.el)) >= d); return (far.length ? far : alive(g)).map((m) => check(g, use.el, diff, use.name, m.id)).sort((a, b) => b.rate - a.rate)[0]!; }
+const castDiff = (t: Trip, use: Use, d: number) => clamp(use.diff + Math.floor(Math.max(0, d - 2) / 2) + Math.floor(hardness(t) / 4) - (t.elems[use.el] >= 6 ? 1 : 0), 1, 6);
+export function castCheck(g: Game, use: Use, d: number): Check { const diff = castDiff(g.trip!, use, d); const far = alive(g).filter((m) => reachOf(skill(g, m.id, use.el)) >= d); return (far.length ? far : alive(g)).map((m) => check(g, use.el, diff, use.name, m.id)).sort((a, b) => b.rate - a.rate)[0]!; }
 /** 唱えた者の疲れ */
 export const TOLL = 5;
 export function cast(g: Game, a: Aim, grade: Grade): Note & { flips: number[]; cells: number[] } {

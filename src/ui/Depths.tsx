@@ -7,7 +7,7 @@ import { forgeTop } from '../saga/game';
 import { sfx } from '../audio/sfx';
 import { useUI } from '../play/store';
 import { TRIAL_MAX } from '../saga/dive';
-import { Trek } from './Town';
+import { Trek } from './Trek';
 
 let lastTrial = 0;
 export function Depths({ g, busy }: { g: Game; busy: boolean }) {

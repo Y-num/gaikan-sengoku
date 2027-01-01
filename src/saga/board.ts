@@ -53,7 +53,7 @@ export function makeTrip(tale: Tale, luck = 0): Trip {
   if (tale.goal.foes) put(last.id, tale.goal.foes, 'guard', true);
   const party = poolOf(tale); const n = Math.max(1, 2 + Math.floor(tale.size / 3) + (tw?.foes ?? 0));
   shuffle(cells.filter((c) => !c.block && c.kind !== 'goal' && c.kind !== 'event' && c.kind !== 'nest' && c.kind !== 'shop' && (from.get(c.id) ?? 0) >= 3)).slice(0, n).forEach((c, i) => put(c.id, group(party, tale.rank), i === 0 ? 'hunt' : chance(0.3) ? 'guard' : 'roam'));
-  const trip: Trip = { tale: { ...tale }, turn: 0, cells, at: 0, tokens, elems: { ...place.elems }, got: 0, seq: seq.n, wins: 0, meet: null, edge: null, log: [], boons: [], stride: 0, xp: 0, lv: 0, draft: null, split: null, works: [], did: {}, ...(need0 ? { door: { need: Math.min(need0, set.length), lit: 0 } } : {}) }; arrive(trip, 0); return trip;
+  const trip: Trip = { tale: { ...tale }, turn: 0, cells, at: 0, tokens, elems: { ...place.elems }, got: 0, seq: seq.n, wins: 0, meet: null, edge: null, log: [], boons: [], stride: 0, xp: 0, lv: 0, draft: null, split: null, works: [], did: {}, ...(need0 ? { door: { need: Math.min(need0, set.length), lit: 0 } } : {}) }; if (tale.bright) for (const c of cells) if (c.kind === 'lamp' || c.kind === 'engine' || c.kind === 'chest') c.seen = true; arrive(trip, 0); return trip;
 }
 const poolOf = (tale: Tale) => { const f = PLACES[tale.place]!.foes; const o = f.filter((x) => FOES[x]!.rank <= tale.rank + 1 && FOES[x]!.rank >= tale.rank - 2); return o.length ? o : f; };
 /** 奥の扉をひらくのに要る灯の数。集める冒険では、宝箱さがしが代わりになる */

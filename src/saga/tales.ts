@@ -153,7 +153,7 @@ export const HEROES: Hero[] = [
 ];
 export const HERO: Record<string, Hero> = Object.fromEntries(HEROES.map((h) => [h.id, h]));
 
-/* ───── 寄り道 ───── */
+/* ───── 街の依頼 ───── */
 export interface SubSeed { id: string; titles: string[]; brief: (p: string) => string; open: string; close: string; goal: 'boss' | 'reach' | 'gather'; text: string; turns: number }
 export const SUBS: SubSeed[] = [
   { id: 'hunt', titles: ['賞金首', '夜ごとの物音', '畑を荒らすもの'], brief: (p) => `${p}に居ついた魔物の群れをたおす。`, open: '酒場の壁に、新しい張り紙が出ていた。インクがまだ乾いていない。', close: '賞金を受け取ると、酒場の主人が一杯おごってくれた。', goal: 'boss', text: '奥にいる群れをたおす', turns: 1 },

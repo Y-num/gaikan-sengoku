@@ -25,7 +25,7 @@ export function Maker({ id, onClose }: { id?: string; onClose: () => void }) {
   const flip = (k: Kind) => { sfx('tap'); if (m.skills.includes(k)) setM({ ...m, skills: m.skills.filter((x) => x !== k) }); else if (m.skills.length >= SKILLS) toast(`得意は${SKILLS}つまでです。先に1つ外してください`); else setM({ ...m, skills: [...m.skills, k] }); };
   const done = () => {
     if (edit) { restyle(g, edit.id, m.look); sfx('confirm'); keep(); bump(); toast(`${m.name}の見た目を変えた`); onClose(); return; }
-    const why = enlist(g, m); if (why) { sfx('cancel'); toast(why); return; } const made = g.made[g.made.length - 1]!; sfx('victory'); keep(); bump(); onClose(); void talk([[made.id, PERSON[made.id]!.say.join]], g.party.includes(made.id) ? '仲間が加わった' : '仲間が町で待っている');
+    const why = enlist(g, m); if (why) { sfx('cancel'); toast(why); return; } const made = g.made[g.made.length - 1]!; sfx('victory'); keep(); bump(); onClose(); void talk([[made.id, PERSON[made.id]!.say.join]], g.party.includes(made.id) ? '仲間が加わった' : '仲間が街で待っている');
   };
   return (
     <div className="screen maker">

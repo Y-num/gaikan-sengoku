@@ -3,6 +3,8 @@ import type { Ail, Elem, Game, Kind, Member, Mod, Stat, Weapon } from './types';
 import { ALL_KINDS, CRAFTS, ELEM, ELEMS, KINDS, STAT, STATS, isArms } from './kinds';
 import { WEAPON, WEAPONS, type WeaponDef } from './goods';
 import { chance, clamp, pick, rnd } from './rng';
+import { prideMods, wareMods } from './wares';
+import { bondMods } from './bonds';
 
 export const RARITY = [{ name: '並', color: '#a9adb8' }, { name: '良品', color: '#7fc28a' }, { name: '稀品', color: '#6fa9e6' }, { name: '秘宝', color: '#b98af0' }, { name: '伝説', color: '#f2a24a' }] as const;
 export const RAR_MAX = RARITY.length - 1;
@@ -100,17 +102,19 @@ export function own(x: Pick<Game, 'weapons' | 'wears' | 'seq'>, w: Weapon): Weap
 export const topOf = (w: Weapon) => w.top;
 export const weaponPower = (w: Weapon | undefined) => (w && WEAPON[w.def] ? Math.round(WEAPON[w.def]!.power * w.q * (1 + w.plus * 0.12)) : 6);
 /** 効き目のすべて。防具と飾りは、はじめから持つ効果も鍛えると伸びる */
-export const modsOf = (w: Weapon): Mod[] => { const b = WEAR[w.def]; return b ? [...b.base.map((m) => (isSkill(m) || m.id === 'aim' || m.n < 0 ? m : { id: m.id, n: Math.max(1, Math.round(m.n * w.q * (1 + w.plus * 0.12))) })), ...w.mods] : w.mods; };
+/** 武器と防具に付いた効果。街の刻印もふくむ */
+export const addedMods = (w: Weapon): Mod[] => (w.brand ? [...w.mods, w.brand.mod] : w.mods);
+export const modsOf = (w: Weapon): Mod[] => { const b = WEAR[w.def]; return b ? [...b.base.map((m) => (isSkill(m) || m.id === 'aim' || m.n < 0 ? m : { id: m.id, n: Math.max(1, Math.round(m.n * w.q * (1 + w.plus * 0.12))) })), ...addedMods(w)] : addedMods(w); };
 export const weaponName = (w: Weapon) => { const m = w.mods.find((x) => x.n > 0); const n = defOf(w).name; return (w.nick ? `${n}「${w.nick}」` : (m ? MOD[m.id]!.pre : '') + n) + (w.plus ? `+${w.plus}` : ''); };
 /** 振るったときだけ効くもの */
-export const localMods = (w: Weapon | undefined) => (w && !isWear(w) ? w.mods.filter((m) => MOD[m.id]!.local) : []);
+export const localMods = (w: Weapon | undefined) => (w && !isWear(w) ? addedMods(w).filter((m) => MOD[m.id]!.local) : []);
 export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35, 1.9, 2.7, 4][w.rar]! * (w.hex ? 0.75 : 1));
 /** 出来の言葉 */
 export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '最高の出来' : w.q >= 1.03 ? '良い出来' : w.q >= 0.95 ? 'ふつうの出来' : '粗い出来');
 
 /** 身につけている物の効果を、本人の控えに写す */
-export function refit(x: Pick<Game, 'weapons' | 'wears'> & { perks?: Mod[] }, m: Member) {
-  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...w.mods.filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
+export function refit(x: Pick<Game, 'weapons' | 'wears'> & Partial<Pick<Game, 'perks' | 'goods' | 'towns' | 'bonds'>>, m: Member) {
+  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...addedMods(w).filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); out.push(...wareMods(x.goods), ...prideMods(x.towns), ...bondMods(x.bonds)); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
 }
 /** 不調を与える効果 */
 export const AIL_MODS: [string, Ail, number][] = [['a:poison', 'poison', 3], ['a:soft', 'soft', 2], ['a:stun', 'stun', 1]];

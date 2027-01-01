@@ -1,0 +1,106 @@
+/** クエスト。街の掲示板に日がわりで並ぶものと、街ごとに3話つづくもの。進みは、遊びの中で数えた出来事から自動で増える */
+import type { Elem, Game, ItemId, Line, Quest } from './types';
+import { FOES } from './foes';
+import { PLACES } from './places';
+import { ELEM } from './kinds';
+import { ITEMS } from './goods';
+import { craft, own } from './gear';
+import { SITE, dropWare, giveWare, lvOf, sitesOf, siteLv, trust } from './towns';
+import { TOWN, WARE, WARES } from './wares';
+import { chance, clamp, irand, pick } from './rng';
+
+export const QUEST_MAX = 6;
+/** 進みを数える種類。stat は、遊びのあちこちで数える出来事の名と同じ */
+interface Form { id: string; from: number; w: number; make: (g: Game, at: string, r: number) => { stat: string; need: number; title: string; text: string; who: string; pay?: number; ware?: string } | null }
+const EL: Elem[] = ['fire', 'metal', 'water', 'wood', 'earth']; const few = (n: number, r: number) => Math.round(n * (1 + r * 0.22));
+const FORMS: Form[] = [
+  { id: 'hunt', from: 1, w: 9, make: (_g, at, r) => { const id = pick(PLACES[at]!.foes.filter((f) => FOES[f])); const n = few(irand(3, 5), r); return { stat: `slay:${id}`, need: n, title: `${FOES[id]!.name}を追いはらう`, text: `${FOES[id]!.name}を${n}体たおす`, who: pick(['荷車の御者', '街の門番', '畑の主']), pay: 1.1 }; } },
+  { id: 'wins', from: 1, w: 5, make: (_g, _a, r) => { const n = few(6, r); return { stat: 'wins', need: n, title: '街道の見まわり', text: `戦いに${n}回勝つ`, who: '街の衛兵長' }; } },
+  { id: 'elite', from: 2, w: 5, make: (_g, _a, r) => { const n = 1 + Math.floor(r / 3); return { stat: 'elite', need: n, title: '手配書', text: `エリートの敵を${n}体たおす`, who: '賞金首の受付', pay: 1.3 }; } },
+  { id: 'boss', from: 1, w: 4, make: () => ({ stat: 'boss', need: 1, title: '大物しとめ', text: '名のある敵を1体たおす', who: '酒場の常連', pay: 1.1 }) },
+  { id: 'crack', from: 2, w: 3, make: () => ({ stat: 'crack', need: 2, title: '構えをくずせ', text: '敵の大技を2回くずす', who: '老いた剣術師範' }) },
+  { id: 'chest', from: 1, w: 6, make: (_g, _a, r) => { const n = few(4, r); return { stat: 'chest', need: n, title: '古い品さがし', text: `宝箱を${n}個開ける`, who: '骨董屋' }; } },
+  { id: 'lamp', from: 1, w: 6, make: (_g, _a, r) => { const n = few(3, r); return { stat: 'lamp', need: n, title: '灯守りの手伝い', text: `消えた灯か装置を${n}つともす`, who: '年とった灯守り' }; } },
+  { id: 'cast', from: 1, w: 5, make: (g) => { const own2 = EL.filter((e) => g.party.some((id) => g.members[id]!.know[e] || g.members[id]!.board.some((p) => p?.kind === e))); if (!own2.length) return null; const e = pick(own2); return { stat: `cast:${e}`, need: 3, title: `${ELEM[e].name}の魔法の記録`, text: `盤の上で、${ELEM[e].name}の魔法を3回決める`, who: '巡回の魔法学者' }; } },
+  { id: 'cross', from: 1, w: 4, make: () => ({ stat: 'cross', need: 2, title: '道しるべづくり', text: '川や崖などの難所を2回越える', who: '地図描き' }) },
+  { id: 'great', from: 1, w: 3, make: () => ({ stat: 'great', need: 3, title: '腕前を見せてくれ', text: '冒険で大成功を3回出す', who: 'ギルドの書記' }) },
+  { id: 'feat', from: 1, w: 3, make: () => ({ stat: 'feat', need: 2, title: 'だれもしないこと', text: '自由な行いを2回成功させる', who: '退屈な貴族の子', pay: 1.1 }) },
+  { id: 'site', from: 1, w: 9, make: (g, at) => { const x = pick(sitesOf(at)); return { stat: `site:${x.id}`, need: 1, title: `${x.name}の調べ`, text: `冒険地「${x.name}」を果たす（${siteLv(g, x.id)}段でなくてもよい）`, who: pick(['街の長', '調べもの好きの司祭', '測量士']), pay: 1.25 }; } },
+  { id: 'map', from: 1, w: 5, make: () => ({ stat: 'survey', need: 1, title: '白い地図をうめる', text: '1つの冒険で、盤の8割をめくって果たす', who: '地図描き', pay: 1.2 }) },
+  { id: 'floor', from: 1, w: 5, make: (_g, _a, r) => { const n = 1 + Math.floor(r / 2); return { stat: 'floors', need: n, title: '百層のたより', text: `百層の迷宮で、層を${n}つ踏破する`, who: '迷宮の番人', pay: 1.15 }; } },
+  { id: 'ware', from: 1, w: 9, make: (_g, at, r) => { const q = TOWN[at]!; const x = WARE[chance(0.65) ? pick(q.wants) : pick(WARES.filter((y) => y.town !== at)).id]!; const n = 2 + Math.floor(r / 3); return { stat: 'ware', need: n, ware: x.id, title: `${x.name}がほしい`, text: `${x.name}を${n}つ届ける（${PLACES[x.town]!.name}の名産）`, who: pick(['市場の女主人', '旅籠の料理番', '仕立て屋']), pay: 0.5 + (x.price * n) / 90 }; } },
+  { id: 'sway', from: 2, w: 3, make: () => ({ stat: 'sway', need: 1, title: '話せばわかる', text: '敵を1組、仲間に引き入れる', who: '物しずかな修道士', pay: 1.2 }) },
+  { id: 'star', from: 1, w: 4, make: () => ({ stat: 'perfect', need: 1, title: '見事な仕事', text: '物語か冒険地を、星3つで果たす', who: 'ギルドの長', pay: 1.2 }) },
+];
+const MARK: ItemId[] = ['salve', 'elixir', 'whet', 'iron', 'rope', 'food', 'cloth', 'log'];
+/** 掲示板に並べるクエストを1つ */
+export function newQuest(g: Game, at: string, rank: number, not: string[]): Quest | null {
+  const r = clamp(Math.max(TOWN[at]!.level, rank), 1, 6); const o = FORMS.filter((f) => f.from <= r && !not.includes(f.id)); let n = irand(0, o.reduce((s, f) => s + f.w, 0) - 1); const f = o.find((x) => (n -= x.w) < 0) ?? o[0]; const x = f?.make(g, at, r); if (!f || !x) return null;
+  const pay = Math.round(((55 + r * 32) * (x.pay ?? 1) * (0.9 + irand(0, 20) / 100)) / 5) * 5; const item = chance(0.45) ? { item: pick(MARK), n: irand(1, 2) } : chance(0.3) ? { ware: TOWN[at]!.ware, n: 1 } : {}; g.seq += 1; return { id: `q${g.seq}`, form: f.id, at, stat: x.stat, need: x.need, have: 0, title: x.title, text: x.text, who: x.who, gold: pay, trust: 8 + r * 2, fame: 1 + Math.floor(r / 2), ...(x.ware ? { ware: x.ware } : {}), ...('item' in item ? { gift: [item.item!, item.n!] } : 'ware' in item ? { gift: [item.ware!, item.n!] } : {}) };
+}
+export const boardSize = (g: Game, at: string) => 3 + (lvOf(g, at) >= 2 ? 1 : 0) + (lvOf(g, at) >= 4 ? 1 : 0);
+/** 掲示板を入れかえる */
+export function pinUp(g: Game, rank: number, towns: string[]) { g.posts = {}; for (const at of towns) { const list: Quest[] = []; for (let i = 0; i < 20 && list.length < boardSize(g, at); i++) { const q = newQuest(g, at, rank, [...list, ...g.quests.filter((x) => x.at === at)].map((x) => x.form)); if (q) list.push(q); } g.posts[at] = list; } }
+export function takeQuest(g: Game, id: string): boolean { if (g.quests.length >= QUEST_MAX) return false; for (const list of Object.values(g.posts)) { const i = list.findIndex((q) => q.id === id); if (i >= 0) { g.quests.push(...list.splice(i, 1)); return true; } } return false; }
+export const dropQuest = (g: Game, id: string) => { g.quests = g.quests.filter((q) => q.id !== id); };
+/** 出来事を数える。果たしたクエストを返す */
+export function questStep(g: Game, stat: string, n = 1): Quest[] { const out: Quest[] = []; for (const q of g.quests) { if (q.stat !== stat || q.have >= q.need) continue; q.have = Math.min(q.need, q.have + n); if (q.have >= q.need) out.push(q); } return out; }
+/** 品を届けるクエストは、手もとの数で決まる */
+export const haveOf = (g: Game, q: Quest) => (q.ware ? Math.min(q.need, g.goods[q.ware] ?? 0) : q.have);
+export const ready = (g: Game, q: Quest) => haveOf(g, q) >= q.need;
+/** 報告する。お礼をもらい、街の信用が上がる。品を届けるものは、頼まれた街でだけ渡せる */
+export function report(g: Game, id: string): { q: Quest; up: number | null; prize?: string } | null {
+  const q = g.quests.find((x) => x.id === id); if (!q || !ready(g, q) || (q.ware && q.at !== g.at)) return null; if (q.ware) dropWare(g, q.ware, q.need); g.gold += q.gold; if (q.gift) { const [k, n] = q.gift; if (WARE[k]) giveWare(g, k, n); else if (Object.hasOwn(ITEMS, k)) g.bag[k as ItemId] += n; } dropQuest(g, id); g.served += 1; let prize: string | undefined;
+  if (q.saga !== undefined) { g.sagas[q.at] = q.saga + 1; const s = SAGAS[q.at]![q.saga]!; if (s.prize) { const w = own(g, { ...craft(s.prize, 2 + TOWN[q.at]!.level * 1.6, { rar: 3 }), plus: 1 }); prize = w.def; } } return { q, up: trust(g, q.at, q.trust), ...(prize ? { prize } : {}) };
+}
+export const giftText = (q: Quest) => (q.gift ? `${WARE[q.gift[0]]?.name ?? ITEMS[q.gift[0] as ItemId]?.name}×${q.gift[1]}` : '');
+
+/* ───── 街ごとの続きもの ───── */
+export interface Saga { title: string; who: string; open: Line[]; stat: string; need: number; text: string; ware?: string; close: Line[]; /** 結びで手に入る品 */ prize?: string }
+const q = (title: string, who: string, stat: string, need: number, text: string, open: string[], close: string[], more: { ware?: string; prize?: string } = {}): Saga => ({ title, who, stat, need, text, open: open.map((x) => [null, x] as Line), close: close.map((x) => [null, x] as Line), ...more });
+export const SAGAS: Record<string, Saga[]> = {
+  fort: [
+    q('鳴らない角笛', '隊長の未亡人', 'site:fort:1', 1, '冒険地「崩れた見張り塔」を果たす', ['砦の隅で、古い角笛をみがく人がいる。', '「夫は塔で見張りをしていました。最後の晩、角笛は鳴らなかった。なぜ鳴らなかったのか、それだけが知りたいのです」'], ['塔の床に、角笛の吹き口だけが落ちていた。歯の跡がついている。', '「……吹こうとしたのね。吹き口が、先に割れていた」その人は、はじめて笑った。']),
+    q('狼の足あと', '隊長の未亡人', 'slay:wolf', 6, 'グレイウルフを6体たおす', ['「吹き口を割ったのは、狼の牙です。まだ、あの丘にいるはず」', '頼みごとは短かった。声は震えていない。'], ['群れの1頭の首に、革ひもが巻かれていた。ひもの先に、小さな銀の輪。', '「私の指輪です。夫が、持っていった」']),
+    q('砦に鳴る音', '隊長の未亡人', 'lamp', 4, '消えた灯か装置を4つともす', ['「灯がともれば、だれかが帰ってくる道になる。あの人の代わりに、ともしてください」'], ['夜、砦から見えるところに、灯が並んだ。', '直した角笛が鳴った。長く、まっすぐな音だった。だれも攻めてこない夜に鳴る角笛を、街の者ははじめて聞いた。'], { prize: 'wolfcoat' }),
+  ],
+  ferry: [
+    q('帰らない船', '船大工の弟子', 'cross', 2, '川や崖などの難所を2回越える', ['「師匠の船が、霧から戻らない。浅瀬の道を覚えた人に、いっしょに探してほしい」'], ['流れ着いた舵には、師匠の焼き印があった。折れた所は、刃物で切られている。', '「だれかが、わざと……」']),
+    q('霧の中の鐘', '船大工の弟子', 'site:ferry:2', 1, '冒険地「古い灯台」を果たす', ['「霧の夜、灯台のほうから鐘が聞こえるんです。灯台に、鐘なんてないのに」'], ['灯台の上の部屋に、船の鐘と、寝床と、師匠がいた。', '「灯を守っておる。だれかがやらんと、船が沈む」舵を切ったのは、自分だという。帰らないために。']),
+    q('灯台守りの弁当', '船大工の弟子', 'ware', 3, '灰狼の羊毛を3つ届ける', ['「師匠は帰らないそうです。なら、せめて寒くないように。羊の毛を、3つ」'], ['灯台の窓に、ひと晩じゅう灯がともった。', '弟子は、船に新しい舵をつけた。灯台へ、毎日1度、弁当を運ぶための船だ。'], { ware: 'wool', prize: 'lifestone' }),
+  ],
+  forest: [
+    q('名のない子', '獣の民の長老', 'chest', 4, '宝箱を4個開ける', ['「森では、名は拾うものだ。あの子はまだ、名を拾っておらぬ。外の品を見せてやってくれ」'], ['子どもは、古い箱の留め金をいちばん気に入った。', '「かちり、って言う。これ、ぼくの音」']),
+    q('森を焼いた者', '獣の民の長老', 'cast', 4, '盤の上で、魔法を4回決める', ['「あの子の親は、森を焼いた魔法使いだ。魔法は、焼くだけのものではないと、見せてやりたい」'], ['子どもは、凍った川の上を3回往復した。風にさらわれた帽子を、2回追いかけた。', '「ぼくも、できる？」長老は長いあいだ、だまっていた。']),
+    q('拾った名', '獣の民の長老', 'site:forest:2', 1, '冒険地「石の輪」を果たす', ['「名は、石の輪で告げる。道をひらいてくれ。あの子が、自分の足で歩けるように」'], ['輪の中で、子どもは大きな声で言った。「カチリ！」', '長老は笑いすぎて、杖を落とした。森でいちばん短い名が、森でいちばん長く語られることになる。'], { prize: 'catclaw' }),
+  ],
+  port: [
+    q('帳面の空白', '両替商の娘', 'site:port:0', 1, '冒険地「夜市の裏通り」を果たす', ['「父の帳面に、毎月1行だけ白い所があるの。金額だけあって、相手の名がない」'], ['裏通りの帳面には、同じ日に同じ額の入りがあった。受け取り人は「子どもたち」。', '「……父さん、だれに払ってたの？」']),
+    q('海の見える孤児院', '両替商の娘', 'ware', 3, '月の蜜を3つ届ける', ['「見つけたわ。丘の上の孤児院。父は、沈んだ船の乗り手の子を、ずっと養ってた。手ぶらじゃ行けないでしょ。甘いものを」'], ['子どもたちは、蜜を分ける順番で大げんかをした。', '院長がこっそり言う。「沈んだ船に、保険をかけたのはあの方です。沈むと知っていて」'], { ware: 'honey' }),
+    q('白い行に書く名', '両替商の娘', 'site:port:2', 1, '冒険地「幽霊船」を果たす', ['「船底に、乗り手の名簿があるはず。白い行に、ちゃんと名前を書きたいの」'], ['名簿には31人の名があった。娘は、ひと晩かけて書き写した。', '翌月から、両替屋の看板が変わった。「三十一人商会」。利子は、街でいちばん安い。'], { prize: 'hourglass' }),
+  ],
+  mine: [
+    q('歌う坑道', '耳の遠い坑夫', 'site:mine:0', 1, '冒険地「第三坑道」を果たす', ['「三番坑が歌うんだ。わしの耳でも聞こえる。だれも信じんがね」'], ['巻き上げ機が動くと、坑道の奥で低い音が鳴った。骨が、風でふるえている。', '「ほらな。あれは子守歌だ。わしの母さんが歌ってた」']),
+    q('骨の言いぶん', '耳の遠い坑夫', 'slay:bones', 6, '骨の兵を6体たおす', ['「骨が起きるのは、掘り方が乱暴だからだ。静かにさせてやってくれ。そのあとで、掘り方を変えさせる」'], ['静かになった坑道で、坑夫は壁に手をあてた。', '「うん。礼を言ってる」本当かどうかは、だれにもわからない。']),
+    q('最後の一掘り', '耳の遠い坑夫', 'site:mine:2', 1, '冒険地「底なしの縦穴」を果たす', ['「歌は、いちばん下から来る。この足じゃ、もう下りられん。代わりに聞いてきてくれ」'], ['底には、巨大な心臓の形の空洞があった。風が通るたび、ゆっくり鳴る。', '話を聞いた坑夫は、つるはしを置いた。「そうか。寝てるだけか」それから街では、夜に掘らない決まりになった。'], { prize: 'witchring' }),
+  ],
+  gate: [
+    q('通さない門番', '若い門番', 'great', 3, '冒険で大成功を3回出す', ['「通行証のない母子を、3日前に追い返した。規則どおりだ。……規則どおりなのに、眠れない」', '「あんたたちの腕なら、谷の向こうまで見に行けるか」'], ['母子は、谷の井戸のそばで生きていた。子どもの熱が高い。', '門番は、うなずいて、規則の本を閉じた。']),
+    q('谷の薬', '若い門番', 'site:gate:0', 1, '冒険地「乾いた谷」を果たす', ['「井戸まで行って、水を汲める道をつくってほしい。門は、その間、おれが見てない」'], ['道ができて、水が通り、熱は下がった。', '門番は「見ていなかった」と3回、上役に答えた。']),
+    q('門をひらく日', '若い門番', 'site:gate:1', 1, '冒険地「審問の跡地」を果たす', ['「規則を書いた連中の、元の机が跡地にある。最初の1枚が見たい」'], ['最初の規則は、1行だけだった。「旅人を、守ること」。', '関所の門に、いまはその1行だけが彫ってある。門番は、よく眠れるらしい。'], { prize: 'brokencrown' }),
+  ],
+  cathedral: [
+    q('消えた聖火', '見習いの修道士', 'lamp', 5, '消えた灯か装置を5つともす', ['「声を小さく。……聖火が、昨日、一度だけ消えました。火をつけ直したのは、ぼくです。火打ち石で」'], ['見習いは、ともした灯の数を指で数えた。', '「どれも、同じ火に見えます。ぼくの火だけ、ちがうと思っていたのに」']),
+    q('聖女のうそ', '見習いの修道士', 'site:cathedral:0', 1, '冒険地「地下聖堂」を果たす', ['「昔にも、消えたことがあるはずなんです。記録は、地下に」'], ['記録には、消えた日が41回あった。つけ直した者の名も、41人ぶん。', '最後の行には、いまの聖女の名前があった。']),
+    q('四十二人目', '見習いの修道士', 'ware', 2, '夜の硝子を2つ届ける', ['「火をかこう覆いを作ります。次に消えないように。でも、もし消えたら、だれでもつけ直せるように」'], ['新しい覆いには、小さな扉と、火打ち石の置き場がある。', '記録の42行目に、見習いは自分の名を書いた。となりで聖女が、インクを持っていた。'], { ware: 'glass', prize: 'saint' }),
+  ],
+  castle: [
+    q('起きない伯爵', '古い執事', 'site:castle:1', 1, '冒険地「棺の回廊」を果たす', ['「ご主人様が、200年起きてまいりません。棺をまちがえたのかもしれません。数が、多うございまして」'], ['棺は、空だった。中に手紙が1通。「先に出かける。鍵はいつもの所に」', '「……200年、お待ちしておりましたが」']),
+    q('いつもの所', '古い執事', 'site:castle:2', 1, '冒険地「鏡の広間」を果たす', ['「いつもの所、と申しますと、鏡の裏でございます。問題は、どの鏡か、でして」'], ['鍵といっしょに、旅の荷物の目録が出てきた。伯爵は、昼の世界を見に行ったらしい。', '「お昼に。まあ。日傘もお持ちにならずに」']),
+    q('日傘', '古い執事', 'ware', 3, '夜市の香辛料を3つ届ける', ['「迎えにまいります。わたくしも、外は200年ぶりでございます。お弁当を作りますので、よい香りのものを」'], ['朝、城の門に、黒い日傘が2本立っていた。1本は、とても古い。', '棺の上の書き置き。「夜には戻ります。お留守の間、灯はそのままに」'], { ware: 'spice', prize: 'nighteye' }),
+  ],
+};
+/** いま受けられる続きもの */
+export const sagaNow = (g: Game, at: string): Saga | undefined => { const i = g.sagas[at] ?? 0; return g.quests.some((x) => x.at === at && x.saga !== undefined) ? undefined : SAGAS[at]?.[i]; };
+export function takeSaga(g: Game, at: string): Quest | null { const s = sagaNow(g, at); const i = g.sagas[at] ?? 0; if (!s || g.quests.length >= QUEST_MAX) return null; const r = TOWN[at]!.level; g.seq += 1; const x: Quest = { id: `q${g.seq}`, form: 'saga', at, saga: i, stat: s.stat, need: s.need, have: 0, title: s.title, text: s.text, who: s.who, gold: 90 + r * 45 + i * 50, trust: 16 + i * 8, fame: 3 + i * 2, ...(s.ware ? { ware: s.ware } : {}) }; g.quests.push(x); return x; }
+export const siteOfQuest = (x: Quest) => (x.stat.startsWith('site:') ? SITE[x.stat.slice(5)] : undefined);

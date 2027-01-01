@@ -27,6 +27,8 @@ export function mulberry32(seed: number) {
   };
 }
 
+/** 同じ言葉からは、いつも同じものを選ぶ */
+export const hashPick = <T,>(arr: readonly T[], s: string): T => { let h = hashStr(s); h = Math.imul(h ^ (h >>> 15), 2246822507); return arr[((h ^ (h >>> 13)) >>> 0) % arr.length]!; };
 export function hashStr(s: string) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }

@@ -24,7 +24,7 @@ export const PLACES: Record<string, Place> = {
   z8: { id: 'z8', name: '棺の城下', terrain: 'castle', desc: '棺が家のように並び、窓に灯がある。', elems: e(2, 3, 7, 2, 0), foes: ['bones', 'bonebow', 'reaper', 'coffinguard', 'golem'], blocks: ['ward', 'gate', 'cliff'] },
   z9: { id: 'z9', name: '奈落の底', terrain: 'abyss', desc: '底のはずなのに、下から見られている。', elems: e(4, 4, 4, 4, 4), foes: ['reaper', 'coffinguard', 'drake', 'lizard', 'shade'], blocks: ['ward', 'cliff', 'thorn'] },
 };
-/** 物語と寄り道で使う土地 */
+/** 物語・依頼・冒険地で使う土地 */
 export const LANDS = Object.keys(PLACES).filter((k) => !k.startsWith('z'));
 /** 属性の強さから術の倍率 */
 export const elemRate = (v: number) => 0.7 + v * 0.13;

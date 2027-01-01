@@ -1,4 +1,4 @@
-/** 題字・町・主人公えらびの場面。盤と同じ六角のマスの上に、建物と人が立つ */
+/** 題字・街・主人公えらびの場面。盤と同じ六角のマスの上に、建物と人が立つ */
 import * as THREE from 'three';
 import { Builder, toGroup } from './kit';
 import { figure } from './figures';

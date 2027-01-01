@@ -19,6 +19,8 @@ export interface Weapon {
   q: number;
   /** 残り回数の上限 */
   top: number; mods: Mod[];
+  /** 街の刻印。1つだけ押せて、押し直せる */
+  brand?: { at: string; mod: Mod };
   /** 伝説の品の名 */
   nick?: string;
   /** 呪われている */
@@ -114,6 +116,8 @@ export interface Tale {
   floor?: number; power?: number; twist?: Twist;
   /** 試練の段 / エリートが多い層 / 終えた物語の語り直し */
   trial?: number; fierce?: boolean; echo?: boolean;
+  /** 街のまわりの冒険地と、その段 / 灯と宝箱がはじめから見えている */
+  site?: string; lv?: number; bright?: boolean;
 }
 export type Twist = 'wood' | 'storm' | 'flood' | 'dark' | 'fog' | 'swarm' | 'hoard' | 'beasts' | 'market' | 'fire' | 'ice' | 'trap' | 'warp' | 'calm';
 
@@ -126,7 +130,7 @@ export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: '
 export type WayId = string;
 /** 別働隊の用事 */
 /** 次の層への扉 */
-export type DoorId = 'rest' | 'gift' | 'hoard' | 'fierce' | 'smith' | 'short' | 'supply' | 'dark' | 'calm';
+export type DoorId = 'lamp' | 'wager' | 'peddler' | 'pact' | 'shelf' | 'rest' | 'gift' | 'hoard' | 'fierce' | 'smith' | 'short' | 'supply' | 'dark' | 'calm';
 /** 冒険を果たしたお礼 */
 export type Thanks = { t: 'gear'; w: Weapon } | { t: 'book'; k: Kind } | { t: 'goods'; gold: number; salve: number; whet: number; orb?: number };
 export type JobId = 'scout' | 'gather' | 'fetch' | 'lure' | 'lay' | 'pincer' | 'decoy';
@@ -187,7 +191,19 @@ export interface Draft { cards: { who: string | null; gift: Gift }[]; again: num
 export interface Look { wear: string; mask: string; hair: string; arms: Arms; c1: number; c2: number; c3: number }
 export interface Made { id: string; name: string; epithet: string; look: Look; origin: string; nature: string; skills: Kind[]; /** もとは敵だった者。敵の id */ foe?: string }
 
+/** 引き受けたクエスト。stat は、数える出来事の名。ware があれば、その特産品を届ける */
+export interface Quest { id: string; form: string; at: string; stat: string; need: number; have: number; title: string; text: string; who: string; gold: number; trust: number; fame: number; ware?: string; /** お礼の品と数 */ gift?: [string, number]; /** 街の続きものの、何話目か */ saga?: number }
 export interface Game {
+  /** いまいる街 / 冒険から帰るたびに進む日 */
+  at: string; day: number;
+  /** 街ごとの信用 / 持っている特産品と、その元手 / 売り買いで動いた相場 */
+  towns: Record<string, number>; goods: Record<string, number>; costs: Record<string, { n: number; sum: number }>; market: Record<string, number>;
+  /** 冒険地ごとの、果たした段・回数・星・めくった割合 */
+  sites: Record<string, { lv: number; n: number; stars: number; seen: number }>;
+  /** 引き受けたクエスト / 街の掲示板 / 街の続きものの進み / 報告した数 */
+  quests: Quest[]; posts: Record<string, Quest[]>; sagas: Record<string, number>; served: number;
+  /** 果たした追加の目標 / 聞いた仲間の会話 */
+  medals: Record<string, string[]>; bonds: string[];
   v: number; hero: string; party: string[]; members: Record<string, Member>; gold: number; weapons: Weapon[]; seq: number; bag: Record<ItemId, number>;
   /** 主の物語をどこまで進めたか */
   chapter: number; done: string[]; subs: Tale[]; trip: Trip | null;
@@ -195,7 +211,7 @@ export interface Game {
   reward: { queue: string[]; offers: Record<string, Panel[]>; /** パネルを引き直した回数 */ re: number; /** 身に刻むタレントの候補 */ keep: { who: string; gift: Gift }[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についたスキルと、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
   camp: string | null; ended: boolean; told: Record<string, boolean>; stock: Weapon[];
-  /** まだ使っていないスキルブック / 町に並ぶスキルブック */
+  /** まだ使っていないスキルブック / 街に並ぶスキルブック */
   books: Kind[]; shelf: Kind[];
   /** 防具と飾り */
   wears: Weapon[];
@@ -206,7 +222,7 @@ export interface Game {
   /** はじめて果たした自由な行動 */
   feats: string[];
   /** 連続踏破。果たした層の数と、まだ持ち帰っていない分け前。doors があれば、次の扉を選んでいるところ */
-  dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; cut?: boolean; doors?: DoorId[] };
+  dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; cut?: boolean; doors?: DoorId[]; /** 扉をくぐった時の知らせ */ word?: string };
   /** 石碑・レリック・図鑑から受けている力。セーブではなく、名声の記録から毎回写す */
   perks?: Mod[];
   /** 結びのあとも旅を続けているか */

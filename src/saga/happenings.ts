@@ -1,4 +1,4 @@
-/** 寄り道の冒険で起きる出来事 */
+/** 街の依頼と冒険地で起きる出来事 */
 import type { Happening } from './types';
 import { MASTERS } from './masters';
 export const HAPPENINGS: Happening[] = [

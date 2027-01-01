@@ -248,7 +248,7 @@ export function effect(g: Game, e: Effect | undefined, who: string, rate = 1): O
     if (k) { if (e.foe === 'leave' && !k.boss) { drop(t, k.id); bits.push('敵は去った'); } else if (e.foe === 'anger') { t.edge = 'foe'; out.fight = true; bits.push('敵が先に動く'); } else { k.weak = true; t.edge = 'ally'; out.fight = true; bits.push('敵がひるんだ。こちらが先に動く'); } }
     else if (e.foe === 'anger') { const n = call(t, 7); bits.push(n ? '敵に気づかれた' : '物音が遠くまでひびいた'); } else if (e.foe === 'weaken') { t.tokens.filter((x) => x.boss).forEach((x) => { x.weak = true; }); bits.push('奥の敵が弱った'); } else { const d = steps(t.cells, t.at, true); const o = t.tokens.filter((x) => !x.boss).sort((x, y) => (d.get(x.at) ?? 99) - (d.get(y.at) ?? 99))[0]; if (o) { drop(t, o.id); bits.push('いちばん近くの敵が去った'); } } }
   if (e.spawn && t.meet === null) { spawn(t); bits.push('敵が現れた！'); }
-  if (e.recruit !== undefined) { const p = meetMade(g, e.recruit); t.hired = (t.hired ?? 0) + 1; if (p) { out.joined = p.id; bits.push(`${originOf(p.origin).name}の${p.name}が仲間になった${g.party.includes(p.id) ? '' : '。隊がいっぱいなので、町で待っている'}`); } else { addBoon(t, HELPER); bits.push('名簿がいっぱいなので、助っ人として3回だけ戦ってくれる'); } }
+  if (e.recruit !== undefined) { const p = meetMade(g, e.recruit); t.hired = (t.hired ?? 0) + 1; if (p) { out.joined = p.id; bits.push(`${originOf(p.origin).name}の${p.name}が仲間になった${g.party.includes(p.id) ? '' : '。隊がいっぱいなので、街で待っている'}`); } else { addBoon(t, HELPER); bits.push('名簿がいっぱいなので、助っ人として3回だけ戦ってくれる'); } }
   if (e.next) out.next = e.next; return out;
 }
 const HELPER: Boon = { id: 'beast', name: '旅の助っ人', left: 3, fig: 'mob:free:sword' };

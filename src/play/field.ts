@@ -8,6 +8,9 @@ import * as L from '../saga/parley';
 import * as N from '../saga/noise';
 import * as B from '../saga/band';
 import * as M from '../saga/spells';
+import { medalsOf, seenRate } from '../saga/medals';
+import { SITE_TOP, townName } from '../saga/towns';
+import { WARE } from '../saga/wares';
 import { GIFT, MARCH, NOT_WOO, TOSS, WOO } from '../saga/orders';
 import { grasped, saidKind, taught } from '../saga/learn';
 import { openDraft, redeal, ripe, takeCard } from '../saga/gifts';
@@ -23,11 +26,11 @@ import { SEQUELS } from '../saga/happenings';
 import { sfx } from '../audio/sfx';
 import { act, askBrace, askReel, bump, keep, markWon, open, say, screenOf, set, sleep, talk, toast, ui, views, type Fin } from './store';
 import { beginBattle } from './battle';
-import { empower, honors, jot, tally } from './fame';
+import { empower, honors, jot, pursue, tally } from './fame';
 import { count, earn, keepRelic, peak } from '../saga/meta';
 import { conquer, starCount, surface, taleStars, winners } from '../saga/game';
 import { descend } from '../saga/dive';
-import { isLord } from '../saga/depths';
+import { isLord, slabAt } from '../saga/depths';
 import type { DoorId } from '../saga/types';
 
 const G = () => ui.game!; const trip = () => ui.game!.trip!;
@@ -150,7 +153,7 @@ export const castAt = (id: number) => act(async () => {
 const lit = (was: number, lamp: boolean) => { if (lamp) tally('lamp'); if (was && !T.shutDoor(trip())) { sfx('gong'); tally('door'); toast('奥の扉がひらいた。光の差すほうへ進もう'); const e = trip().cells.find((c) => c.kind === 'goal')!; views.board?.burst(['#ffe08a', '#fff6d0', '#c9a45c'], e.id); } };
 export const doLight = () => spend(async () => { const t = trip(); const was = T.shutDoor(t); const r = T.kindle(G(), t.at); say({ text: r.text, tone: 'good' }); sfx('fire'); views.board?.burst(M.SPELL_COLOR.fire); refresh(); await views.board?.flip(r.flips.length); lit(was, true); });
 export const doFix = () => spend(async () => { const g = G(); const was = T.shutDoor(trip()); const c = T.engineCheck(g); const r = T.fixEngine(g, await roll(c), c); say(r); refresh(); await views.board?.flip(r.flips.length); if (r.tone === 'good') { views.board?.burst(M.SPELL_COLOR.metal); lit(was, true); } });
-export const doPry = () => spend(async () => { const g = G(); const was = T.shutDoor(trip()); const c = T.doorCheck(g); say(T.pryDoor(g, await roll(c), c)); lit(was, false); return 2; });
+export const doPry = () => spend(async () => { const g = G(); const was = T.shutDoor(trip()); const c = T.doorCheck(g); say(T.pryDoor(g, await roll(c), c)); if (was && !T.shutDoor(trip())) tally('pry'); lit(was, false); return 2; });
 export const callBack = () => spend(async () => { say(Q.recall(G())); sfx('page'); });
 export const doDisarm = (id: number) => spend(async () => { const g = G(); const trap = trip().cells[id]!.trap!; const c = T.disarmCheck(g, trap); say(T.disarm(g, trap, await roll(c), c.who)); });
 /** 手の届く所にある、見つけた罠 */
@@ -164,7 +167,7 @@ export const openParley = (said = '') => { const g = G(); const k = T.meeting(tr
 export const closeParley = () => { sfx('cancel'); set({ parley: null }); };
 export const persuade = (foe: string, p: L.Pitch, offer: boolean) => act(async () => {
   const g = G(); const t = trip(); const k = T.meeting(t); if (!k || L.deaf(g, k, foe)) return; set({ parley: null, note: null }); const r = L.plead(g, k, foe, offer, await roll(p.check), p.check); say(r); T.log(t, r.text.split('\n')[0]!); refresh();
-  if (r.tone === 'good') { tally('sway'); views.board?.burst(['#ffe08a', '#96d192', '#fff6d0']); sfx('victory'); if (r.joined) { await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が町で待っている'); } keep(); if (r.gone) { await pass(); await look(); } else bump(); return; }
+  if (r.tone === 'good') { tally('sway'); views.board?.burst(['#ffe08a', '#96d192', '#fff6d0']); sfx('victory'); if (r.joined) { await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が街で待っている'); } keep(); if (r.gone) { await pass(); await look(); } else bump(); return; }
   await sleep(1500); beginBattle();
 });
 /** スキルや素材を使った手で、出会った敵に挑む */
@@ -178,8 +181,8 @@ export const passEvent = () => act(async () => { const e = ui.event; if (e && e.
 /** 結果を読み終えたら、続きがあれば続ける */
 export const closeEvent = () => act(async () => { const next = ui.event?.result?.next; const it = next && trip().meet === null ? SEQUELS[next] : undefined; if (it) { sfx('page'); set({ event: { cell: null, it, result: null } }); return; } set({ event: null }); refresh(); await pass(); await look(); });
 async function settle(c: Choice, ck: T.Check, gentle: boolean) {
-  const g = G(); const t = trip(); const foe = t.meet; const r = T.choose(g, c, await roll(ck), ck, gentle); const e = ui.event; if (e && e.cell !== null) t.cells[e.cell]!.done = true; T.log(t, r.text.split('\n')[0]!); refresh();
-  const hail = async () => { if (!r.joined) return; sfx('victory'); await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が町で待っている'); };
+  const g = G(); const t = trip(); const foe = t.meet; const r = T.choose(g, c, await roll(ck), ck, gentle); const e = ui.event; if (e && e.cell !== null) t.cells[e.cell]!.done = true; T.log(t, r.text.split('\n')[0]!); if (r.tone === 'good' && c.deed) tally('feat'); refresh();
+  const hail = async () => { if (!r.joined) return; sfx('victory'); await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が街で待っている'); };
   if (e) { set({ event: { ...e, result: r } }); keep(); await views.board?.flip(r.flips.length); await hail(); return; }
   if (t.works?.some((w) => w.at === t.at && w.n === 0) && c.good?.work && r.tone === 'good') sfx('gong');
   if (r.tone === 'good' && foe === null) views.board?.burst(['#fff6d0', '#e8cd8f', '#96d192']);
@@ -226,17 +229,19 @@ export const unpropose = () => set({ propose: null });
 export const tryIt = () => act(async () => { const p = ui.propose; if (!p) return; set({ propose: null }); await settle(p.choice, p.check, true); });
 
 /* ───── 終わり方 ───── */
+/** 冒険地は、果たした段の最大を記録し、クエストにも知らせる */
+const tally2 = (k: string, lv: number) => { jot((m) => peak(m, k, lv)); pursue(k); };
 async function win() {
   const g = G(); const t = trip(); const tale = t.tale; const hero = heroOf(g); sfx('victory'); views.board?.burst(['#ffe08a', '#c9a45c', '#ffffff']); await talk(tale.close, tale.title); reveal();
   // 百層では、帰るか下りるかを選ぶ踊り場へ
-  if (tale.floor) { const prize = conquer(g); const n = tale.floor; const lv = tale.trial ?? 0; jot((m) => { count(m, 'tales'); count(m, 'floors'); peak(m, 'deep', n); peak(m, 'dive', g.dive!.n); if (isLord(n)) { peak(m, 'trial', lv); if (lv >= m.trial && m.trial < 10) { m.trial = lv + 1; toast(`試練${lv + 1}段がひらいた`); } } }); if (prize) { sfx('capture'); await talk([[null, `主の宝の中に、名のある武器があった。「${prize}」を手に入れた。`]], tale.title); } keep(); honors(); set({ screen: 'dive', note: null }); return; }
-  const s = taleStars(g); const told = !!(tale.main || tale.echo); const r = finish(g); if (r.last) markWon(hero.id); let fame = told ? 1 : 1 + Math.floor(tale.rank / 2); let relic: Fin['relic']; jot((m) => { count(m, 'tales'); count(m, 'skills', g.reward?.mastery?.got.length ?? 0); peak(m, 'ends', winners().length); earn(m, fame); const k = told ? keepRelic(m, tale.id, starCount(s)) : null; if (k) { fame += k.fame; relic = { id: tale.id, stars: m.relics[tale.id]!, fresh: k.fresh, up: k.up }; } });
-  const got = honors(true); empower(); keep(); set({ screen: 'growth', note: null, joined: r.joined, fin: { title: '冒険を果たした', sub: tale.title, stars: told ? [{ on: s.done, text: '目的を果たす' }, { on: s.early, text: '期限を3割残す' }, { on: s.whole, text: 'だれも倒れない' }] : undefined, rows: [['お礼', `${tale.gold}`], ['名声', `+${fame}`]], relic, honors: got } });
+  if (tale.floor) { const prize = conquer(g); const n = tale.floor; const lv = tale.trial ?? 0; jot((m) => { count(m, 'tales'); count(m, 'floors'); peak(m, 'deep', n); peak(m, 'dive', g.dive!.n); count(m, `zone:${Math.floor((n - 1) / 10)}`); if (slabAt(n)) peak(m, 'slab', n / 5); if (isLord(n)) { peak(m, 'trial', lv); if (lv >= m.trial && m.trial < 10) { m.trial = lv + 1; toast(`試練${lv + 1}段がひらいた`); } } }); pursue('floors'); if (prize) { sfx('capture'); await talk([[null, `主の宝の中に、名のある武器があった。「${prize}」を手に入れた。`]], tale.title); } keep(); honors(); set({ screen: 'dive', note: null }); return; }
+  const s = taleStars(g); const told = !!(tale.main || tale.echo); const wide = seenRate(t) >= 0.8; const all = medalsOf(tale); const r = finish(g); const three = (told || tale.site) && starCount(s) === 3; if (tale.site) tally2(`site:${tale.site}`, tale.lv!); if (wide) tally('survey'); if (three) pursue('perfect'); tally('medal', r.medals.fresh.length); if (r.last) markWon(hero.id); let fame = told ? 1 : 1 + Math.floor(tale.rank / 2); let relic: Fin['relic']; jot((m) => { count(m, 'tales'); count(m, 'skills', g.reward?.mastery?.got.length ?? 0); peak(m, 'ends', winners().length); earn(m, fame); const k = told ? keepRelic(m, tale.id, starCount(s)) : null; if (k) { fame += k.fame; relic = { id: tale.id, stars: m.relics[tale.id]!, fresh: k.fresh, up: k.up }; } });
+  const got = honors(true); empower(); keep(); set({ screen: 'growth', note: null, joined: r.joined, fin: { title: '冒険を果たした', sub: tale.title + (r.site?.fresh && tale.lv! < SITE_TOP ? `　次は${tale.lv! + 1}段に挑める` : ''), stars: told || tale.site ? [{ on: s.done, text: '目的を果たす' }, { on: s.early, text: '期限を3割残す' }, { on: s.whole, text: 'だれも倒れない' }] : undefined, rows: [['お礼', `${tale.gold}`], ['名声', `+${fame}`], ...(r.site ? [[WARE[r.site.ware]!.name, `×${r.site.n}`] as [string, string]] : []), ...(r.site?.up ? [[`${townName(g.at)}の店`, `${r.site.up}段になった`] as [string, string]] : [])], medals: all.map((m) => ({ text: m.text, on: r.medals.all.includes(m), fresh: r.medals.fresh.includes(m) })), relic, honors: got } });
 }
 /* ───── 連続踏破 ───── */
-export const descendBy = (door: DoorId) => act(() => { const g = G(); T.found.length = taught.length = grasped.length = 0; for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; if (!descend(g, door)) return; keep(); sfx('gong'); set({ screen: 'field', note: null }); });
+export const descendBy = (door: DoorId) => act(() => { const g = G(); T.found.length = taught.length = grasped.length = 0; for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; if (!descend(g, door)) return; tally(`go:${door}`); if (g.dive?.word) { toast(g.dive.word); delete g.dive.word; } keep(); sfx('gong'); set({ screen: 'field', note: null }); });
 export const goUp = () => act(() => { const g = G(); const c = g.dive!; const at = c.floor; const r = surface(g); jot((m) => { earn(m, r.fame); count(m, 'skills', g.reward?.mastery?.got.length ?? 0); }); const got = honors(true); keep(); sfx('victory'); set({ screen: 'growth', note: null, fin: { title: '地上へ帰った', sub: `第${at}層まで、つづけて${r.n}層`, rows: [['お金', `+${r.gold}`], ['名声', `+${r.fame}`]], honors: got } }); });
-/** 成長をすべて選び終えたら、町か結びへ */
+/** 成長をすべて選び終えたら、街か結びへ */
 export const afterGrowth = () => act(async () => { const j = ui.joined; const g = G(); set({ joined: [], screen: screenOf(g) }); if (j.length) await talk(j.map((id) => [id, PERSON[id]!.say.join] as const), '仲間が加わった'); });
 export const goHome = () => { const g = G(); const r = retreat(g); if (r) jot((m) => earn(m, r.fame)); keep(); open(g); if (r) set({ fin: { title: '引き返した', sub: '分け前の一部だけを持ち帰った', rows: [['お金', `+${r.gold}`], ['名声', `+${r.fame}`]], honors: honors(true) } }); };
 export const restart = () => { const g = rewind(G()); keep(); open(g); keep(); };

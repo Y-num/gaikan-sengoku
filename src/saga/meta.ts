@@ -5,24 +5,14 @@ import { HEROES } from './tales';
 import { KATA } from './kata';
 import { PERSON } from './people';
 import { clamp } from './rng';
+import { HONORS, haveOf, type Honor } from './honors';
+export { GROUPS, HONORS, haveOf, type Honor } from './honors';
 
 export interface Meta { v: 1; fame: number; total: number; stats: Record<string, number>; got: Record<string, number>; stele: Record<string, number>; foes: Record<string, number>; kata: string[]; relics: Record<string, number>; carry: string[]; trial: number }
 export const blank = (): Meta => ({ v: 1, fame: 0, total: 0, stats: {}, got: {}, stele: {}, foes: {}, kata: [], relics: {}, carry: [], trial: 0 });
 
 /* ───── 実績 ───── */
-export interface Honor { id: string; name: string; group: '戦い' | '旅' | '百層' | '物語'; stat: string; text: (n: number) => string; steps: number[]; fame: number[] }
-const h = (group: Honor['group'], id: string, name: string, text: Honor['text'], steps: number[], fame: number[], stat = id): Honor => ({ id, name, group, stat, text, steps, fame });
-export const HONORS: Honor[] = [
-  h('戦い', 'wins', '歴戦', (n) => `戦いに${n}回勝つ`, [10, 50, 200, 600], [3, 6, 12, 25]), h('戦い', 'boss', 'ボスハンター', (n) => `名のある敵を${n}体たおす`, [3, 12, 40], [4, 10, 20]), h('戦い', 'elite', 'エリート狩り', (n) => `エリートの敵を${n}体たおす`, [1, 10, 40, 120], [3, 8, 15, 25]),
-  h('戦い', 'crack', '大技くずし', (n) => `敵の大技を${n}回くずす`, [1, 15, 60], [3, 8, 16]), h('戦い', 'five', 'ファイブチェイン', (n) => `5つつないだ技を${n}回放つ`, [1, 20, 80], [3, 8, 16]), h('戦い', 'fine', '見事な勝ち', (n) => `星3つで${n}回勝つ`, [3, 25, 100], [4, 10, 20]),
-  h('戦い', 'kata', 'コンボ研究家', (n) => `コンボを${n}種類見つける`, [3, 7, KATA.length], [5, 12, 25]), h('戦い', 'arts', 'ひらめき', (n) => `技を${n}回ひらめく`, [3, 15, 40], [4, 8, 16]), h('戦い', 'known', '敵を知る', (n) => `${n}種類の敵をたおす`, [8, 18, 30], [4, 10, 20]),
-  h('旅', 'great', '大成功', (n) => `冒険で大成功を${n}回出す`, [5, 40, 150], [3, 7, 14]), h('旅', 'cross', '道なき道', (n) => `難所を${n}回越える`, [3, 20, 80], [3, 7, 14]), h('旅', 'part', '手分け上手', (n) => `隊を${n}回分ける`, [1, 15, 50], [3, 7, 14]), h('旅', 'chest', '宝さがし', (n) => `宝箱を${n}個開ける`, [10, 60, 200], [3, 7, 14]),
-  h('旅', 'sway', '人気者', (n) => `敵を${n}回、仲間に引き入れる`, [1, 8, 25], [4, 10, 20]), h('旅', 'rally', '挟みうち', (n) => `別の隊が${n}回、戦いに駆けつける`, [1, 10, 30], [3, 7, 14]), h('旅', 'toss', 'そら耳', (n) => `物音で敵の気を${n}回そらす`, [1, 15, 50], [3, 7, 14]),
-  h('旅', 'guard', 'とっさの機転', (n) => `働いた罠を${n}回切り抜ける`, [3, 20, 70], [3, 7, 14]), h('旅', 'feats', '何でもやる', (n) => `自由な行いを${n}種類果たす`, [5, 20, 50], [4, 12, 25]), h('旅', 'skills', '手に職', (n) => `スキルを${n}回身につける`, [3, 20, 60], [3, 8, 16]), h('旅', 'legend', '伝説の鑑定', (n) => `伝説の品を${n}つ手に入れる`, [1, 5, 20], [5, 12, 24]), h('旅', 'crew', '大所帯', (n) => `仲間を${n}人にする`, [5, 8, 12], [4, 8, 14]),
-  h('百層', 'deep', '深みへ', (n) => `第${n}層を踏破する`, [5, 10, 25, 50, 75, 100], [4, 8, 14, 22, 30, 60]), h('百層', 'dive', '帰らずの隊', (n) => `一度に${n}層つづけて下りる`, [2, 4, 7, 10], [4, 10, 20, 40]), h('百層', 'floors', '穴に住む', (n) => `層をのべ${n}回踏破する`, [10, 50, 150], [4, 10, 20]), h('百層', 'trial', '試練', (n) => `試練${n}段の主をたおす`, [1, 3, 6, 10], [8, 16, 30, 60]),
-  h('物語', 'tales', '旅人', (n) => `冒険を${n}回果たす`, [5, 25, 80], [3, 8, 16]), h('物語', 'relics', 'レリックあつめ', (n) => `レリックを${n}つ集める`, [1, 5, 10, 15], [4, 10, 16, 30]), h('物語', 'stars', '語りつがれる旅', (n) => `物語の星を${n}集める`, [10, 25, 45], [6, 15, 40]), h('物語', 'ends', '三つの結び', (n) => `${n}人の物語を結ぶ`, [1, 2, 3], [10, 20, 40]),
-];
-const steps = (m: Meta, x: Honor) => x.steps.filter((n) => (m.stats[x.stat] ?? 0) >= n).length;
+const steps = (m: Meta, x: Honor) => { const v = haveOf(m, x); return x.steps.filter((n) => v >= n).length; };
 export const honorsDone = (m: Meta) => HONORS.reduce((s, x) => s + (m.got[x.id] ?? 0), 0); export const HONOR_ALL = HONORS.reduce((s, x) => s + x.steps.length, 0);
 export function earn(m: Meta, n: number) { m.fame += n; m.total += n; }
 /** 新しく届いた実績を認めて、名声を渡す */
@@ -74,6 +64,6 @@ export function backfill(m: Meta, g: Game, won: string[]) { peak(m, 'deep', g.de
 /* ───── しまう ───── */
 export const META_KEY = 'gaikan.saga.meta';
 const nums = (x: unknown, ok: (k: string) => boolean, top = 1e7): Record<string, number> => (typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(([k, n]) => ok(k) && Number.isFinite(n) && (n as number) > 0).map(([k, n]) => [k, Math.min(top, Math.floor(n as number))])) : {});
-export function readMeta(x: unknown): Meta { const b = blank(); if (typeof x !== 'object' || x === null) return b; const o = x as Partial<Meta>; const n = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.floor(v as number)) : 0); const m: Meta = { ...b, fame: n(o.fame), total: n(o.total), stats: nums(o.stats, (k) => k.length < 20), got: nums(o.got, (k) => HONORS.some((q) => q.id === k), 9), stele: nums(o.stele, (k) => STELES.some((q) => q.id === k), 9), foes: nums(o.foes, (k) => Object.hasOwn(FOES, k)), kata: (Array.isArray(o.kata) ? o.kata : []).filter((k, i, a) => KATA.some((q) => q.id === k) && a.indexOf(k) === i), relics: nums(o.relics, (k) => Object.hasOwn(RELIC, k), 3), trial: clamp(n(o.trial), 0, 10) }; for (const s of STELES) if (m.stele[s.id]) m.stele[s.id] = Math.min(m.stele[s.id]!, s.cost.length); m.carry = (Array.isArray(o.carry) ? o.carry : []).filter((id, i, a) => !!m.relics[id] && a.indexOf(id) === i).slice(0, shelfOf(m)); return m; }
+export function readMeta(x: unknown): Meta { const b = blank(); if (typeof x !== 'object' || x === null) return b; const o = x as Partial<Meta>; const n = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.floor(v as number)) : 0); const m: Meta = { ...b, fame: n(o.fame), total: n(o.total), stats: nums(o.stats, (k) => k.length < 24), got: nums(o.got, (k) => HONORS.some((q) => q.id === k), 9), stele: nums(o.stele, (k) => STELES.some((q) => q.id === k), 9), foes: nums(o.foes, (k) => Object.hasOwn(FOES, k)), kata: (Array.isArray(o.kata) ? o.kata : []).filter((k, i, a) => KATA.some((q) => q.id === k) && a.indexOf(k) === i), relics: nums(o.relics, (k) => Object.hasOwn(RELIC, k), 3), trial: clamp(n(o.trial), 0, 10) }; for (const s of STELES) if (m.stele[s.id]) m.stele[s.id] = Math.min(m.stele[s.id]!, s.cost.length); m.carry = (Array.isArray(o.carry) ? o.carry : []).filter((id, i, a) => !!m.relics[id] && a.indexOf(id) === i).slice(0, shelfOf(m)); return m; }
 export function loadMeta(): Meta { try { return readMeta(JSON.parse(localStorage.getItem(META_KEY) ?? 'null')); } catch { return blank(); } }
 export function saveMeta(m: Meta) { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* 保存できない環境でも遊べる */ } }

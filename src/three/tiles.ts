@@ -1,4 +1,4 @@
-/** 六角のマス。表は土地の模型、裏は漆に真鍮の線。盤・戦場・町で同じものを使う */
+/** 六角のマス。表は土地の模型、裏は漆に真鍮の線。盤・戦場・街で同じものを使う */
 import * as THREE from 'three';
 import { Builder, ball, blades, box, cone, facet, haze, horn, mixColor, plate, ring, rnd, rod, turned, wave, type Finish, type V3 } from './kit';
 import { LAND, SITES, boat, cask, crate, fir, fire, grass, hip, house, keep, lamp, rock, statue, tree } from './world';
