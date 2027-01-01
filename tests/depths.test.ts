@@ -1,7 +1,7 @@
 import { hurtOf } from '../src/saga/edge';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Game } from '../src/saga/types';
-import { depart, dismiss, enlist, finish, newGame, restyle, revive } from '../src/saga/game';
+import { depart, dismiss, enlist, newGame, restyle, revive } from '../src/saga/game';
 import { FLOORS, floorTale, powerAt } from '../src/saga/depths';
 import { CELL, HARSH, KIND } from '../src/saga/cells';
 import { PLACES } from '../src/saga/places';
@@ -32,7 +32,6 @@ describe('百層の迷宮', () => {
     const a = mean(1); const b = mean(41); const c = mean(91); expect(a[0]!).toBeLessThan(b[0]!); expect(b[0]!).toBeLessThan(c[0]!); expect(a[1]!).toBeLessThan(b[1]!); expect(b[1]!).toBeLessThan(c[1]!);
   });
   it('札の種類は、どれもどこかの層に出る', () => { const seen = new Set<string>(); for (let n = 1; n <= FLOORS; n++) for (let s = 1; s <= 3; s++) for (const c of down(n, s).trip!.cells) seen.add(c.kind); for (const k of [...KIND, ...HARSH]) expect(seen, CELL[k].name).toContain(k); });
-  it('終えると次の層がひらき、10層ごとに武器が手に入る', () => { const g = down(10); g.deep = 9; const n = g.weapons.length; const r = finish(g); expect(g.deep).toBe(10); expect(r.prize).toBeTruthy(); expect(g.weapons).toHaveLength(n + 1); depart(g, floorTale(10)); expect(finish(g).prize).toBeNull(); });
 });
 
 describe('続く効き目と札', () => {

@@ -5,8 +5,8 @@ import type { Check, Note } from '../saga/trip';
 import type { Recipe } from '../saga/weave';
 import type { Way } from '../saga/ways';
 import type { Guard } from '../saga/hands';
-import { bless, crown, load, newGame, revive, save, wipe } from '../saga/game';
-import { loadMeta, perksOf, readMeta, saveMeta, type Meta } from '../saga/meta';
+import { bless, crown, load, newGame, revive, save, settleOld, wipe } from '../saga/game';
+import { earn, loadMeta, perksOf, readMeta, saveMeta, type Meta } from '../saga/meta';
 import { register } from '../saga/make';
 import { weave } from '../saga/legacy';
 import { defaultLLMSettings, type LLMSettings, type ProviderId } from '../gm/providers';
@@ -15,7 +15,7 @@ import type { BattleView } from '../three/battleView';
 
 export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending' | 'dive';
 /** 冒険を果たした、または引き返したときの報せ */
-export interface Fin { title: string; sub: string; /** 進んだ仲間の物語 */ path?: { who: string; ch: number }; stars?: { on: boolean; text: string }[]; rows: [string, string][]; /** 追加の目標と、果たしたか */ medals?: { text: string; on: boolean; fresh: boolean }[]; relic?: { id: string; stars: number; fresh: boolean; up: number }; /** 新しくひらけた土地 */ lands?: { name: string; say: string }[]; honors: { name: string; text: string; fame: number }[] }
+export interface Fin { title: string; sub: string; /** 進んだ仲間の物語 */ path?: { who: string; ch: number }; stars?: { on: boolean; text: string }[]; /** 潜行で持っていた遺物 */ curios?: string[]; rows: [string, string][]; /** 追加の目標と、果たしたか */ medals?: { text: string; on: boolean; fresh: boolean }[]; relic?: { id: string; stars: number; fresh: boolean; up: number }; /** 新しくひらけた土地 */ lands?: { name: string; say: string }[]; honors: { name: string; text: string; fame: number }[] }
 export interface ReelAsk { key: number; mode: 'field' | 'battle'; eyes: Eye[]; title: string; who: string; kind: Kind; rate: number; next: string | null; danger: number; held: number }
 /** cell が null のものは、自由な行動から続いた出来事 */
 export interface EventUI { cell: number | null; it: Happening; result: (Note & { next?: string | null }) | null }
@@ -68,7 +68,7 @@ export const say = (n: Note) => set({ note: { ...n, key: ++seq } });
 export const setOpt = (p: Partial<Opt>) => { const opt = { ...ui.opt, ...p }; write(OPT, opt); set({ opt }); };
 export const setLLM = (llm: LLMSettings) => { write(LLM, llm); set({ llm }); };
 /** 仲間の物語と、自作の仲間の名簿を、周回をまたぐ記録とそろえる */
-const carry = (g: Game) => { const r = weave(ui.meta.crew, g); if (r.saved) saveMeta(ui.meta); return r.lifted; };
+const carry = (g: Game) => { /* 迷宮の隊は、名簿に写さない */ if (g.run) return false; const r = weave(ui.meta.crew, g); if (r.saved) saveMeta(ui.meta); return r.lifted; };
 export const keep = () => { if (ui.game && carry(ui.game)) bless(ui.game, perksOf(ui.meta)); if (ui.game && !save(ui.game)) toast('この端末では保存できません'); };
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 結びのあとも旅を続ける */
@@ -88,7 +88,7 @@ const drop = () => { endTalk = endReel = null; };
 /* ───── 画面の行き来 ───── */
 const clean = { talk: null, reel: null, note: null, event: null, propose: null, thinking: false, battle: null, plan: [], phase: 'plan' as const, focus: null, ticker: '', spoils: null, over: null, busy: false, joined: [], river: null, squad: null, parley: null, toss: false, snipe: false, cast: null, rite: null, brace: null, loot: [], lesson: null, fin: null };
 export const screenOf = (g: Game): Screen => (g.reward ? 'growth' : g.ended && !g.after ? 'ending' : g.trip ? 'field' : g.dive ? 'dive' : 'town');
-export function open(g: Game) { drop(); register(g); carry(g); bless(g, perksOf(ui.meta)); set({ ...clean, game: g, screen: screenOf(g) }); }
+export function open(g: Game) { drop(); register(g); const old = settleOld(g); if (old) { earn(ui.meta, old); saveMeta(ui.meta); } carry(g); bless(g, perksOf(ui.meta)); set({ ...clean, game: g, screen: screenOf(g), ...(g.run?.dead && g.trip ? { over: 'lose' as const } : {}) }); }
 export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }
 export function toTitle() { drop(); if (ui.game) keep(); set({ ...clean, game: null, saved: load(), screen: 'title' }); }
 export function erase() { drop(); wipe(); set({ ...clean, game: null, saved: null, screen: 'title' }); }

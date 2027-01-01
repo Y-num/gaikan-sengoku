@@ -18,7 +18,7 @@ export const honorsDone = (m: Meta) => HONORS.reduce((s, x) => s + (m.got[x.id] 
 export function earn(m: Meta, n: number) { m.fame += n; m.total += n; }
 /** 新しく届いた実績を認めて、名声を渡す */
 export function settleHonors(m: Meta): { name: string; text: string; fame: number }[] {
-  const out: { name: string; text: string; fame: number }[] = []; m.stats.kata = m.kata.length; m.stats.known = Object.keys(m.foes).length; m.stats.relics = Object.keys(m.relics).length; m.stats.stars = Object.values(m.relics).reduce((s, n) => s + n, 0);
+  const out: { name: string; text: string; fame: number }[] = []; m.stats.kata = m.kata.length; m.stats.known = Object.keys(m.foes).length; m.stats.curio = Object.keys(m.stats).filter((k) => k.startsWith('cu:')).length; m.stats.relics = Object.keys(m.relics).length; m.stats.stars = Object.values(m.relics).reduce((s, n) => s + n, 0);
   for (const x of HONORS) { const was = m.got[x.id] ?? 0; const now = steps(m, x); for (let i = was; i < now; i++) { const fame = x.fame[i]!; earn(m, fame); out.push({ name: `${x.name}${x.steps.length > 1 ? ` ${['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ'][i]}` : ''}`, text: x.text(x.steps[i]!), fame }); } if (now > was) m.got[x.id] = now; } return out;
 }
 export const count = (m: Meta, k: string, n = 1) => { m.stats[k] = (m.stats[k] ?? 0) + n; };
@@ -32,7 +32,7 @@ export const STELES: Stele[] = [
   { id: 'edge', name: '刃の石碑', desc: (n) => `与える傷+${n}%`, mod: 'dmg', per: 3, cost: FIVE }, { id: 'life', name: '命の石碑', desc: (n) => `最大HP+${n}%`, mod: 'hpp', per: 4, cost: FIVE }, { id: 'wall', name: '守りの石碑', desc: (n) => `受ける傷−${n}%`, mod: 'ward', per: 2, cost: FIVE },
   { id: 'star', name: '星の石碑', desc: (n) => `良い品の出やすさ+${n}%`, mod: 'luck', per: 6, cost: FIVE }, { id: 'coin', name: '富の石碑', desc: (n) => `戦いで得るお金+${n}%`, mod: 'gold', per: 12, cost: [4, 8, 14, 22, 32] }, { id: 'page', name: '学びの石碑', desc: (n) => `旅の経験+${n}%`, mod: 'learn', per: 8, cost: FIVE },
   { id: 'shelf', name: 'レリックの棚', desc: (n) => `旅に持てるレリックが${1 + n}つになる`, mod: 'p:shelf', per: 1, cost: [20, 45] }, { id: 'eye', name: '選びの石碑', desc: (n) => `タレントの引き直しが${1 + n}回になる`, mod: 'p:again', per: 1, cost: [15, 35] }, { id: 'hand', name: '四枚目の石碑', desc: () => '示されるタレントが4枚になる', mod: 'p:card', per: 1, cost: [50] },
-  { id: 'breath', name: '息つぎの石碑', desc: (n) => `続けて下りるとき、もどるHP+${n}%`, mod: 'p:breath', per: 10, cost: [8, 16, 28] }, { id: 'rope', name: '命綱の石碑', desc: (n) => `倒れても、分け前の${50 + n}%を持ち帰れる`, mod: 'p:rope', per: 10, cost: [8, 16, 28] },
+  { id: 'breath', name: '息つぎの石碑', desc: (n) => `迷宮の踊り場で、もどるHP+${n}%`, mod: 'p:breath', per: 10, cost: [8, 16, 28] }, { id: 'rope', name: '命綱の石碑', desc: (n) => `倒れても、分け前の${50 + n}%を持ち帰れる`, mod: 'p:rope', per: 10, cost: [8, 16, 28] },
 ];
 export const steleCost = (m: Meta, s: Stele): number | null => s.cost[m.stele[s.id] ?? 0] ?? null;
 export function carveStele(m: Meta, id: string): boolean { const s = STELES.find((x) => x.id === id); const n = s && steleCost(m, s); if (!s || !n || m.fame < n) return false; m.fame -= n; m.stele[id] = (m.stele[id] ?? 0) + 1; return true; }

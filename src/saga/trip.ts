@@ -1,4 +1,5 @@
 /** 冒険の行動。1つ行動するたびにターンが進み、敵のコマも動く */
+import { dusk } from './dusk';
 import { useOrb } from './rank';
 import type { Mat, Work, Boon, BoonId, Cell, CellKind, Choice, Effect, Eye, Game, Grade, ItemId, Kind, Member, Token, Trap, Trip, Weapon } from './types';
 import { ELEM, KINDS, TRAP_NAME, isArms, isElem } from './kinds';
@@ -81,7 +82,7 @@ export function tick(g: Game, n = 1): Tick {
       else if ((k.mode === 'hunt' ? far <= 4 : far <= 1) && chance(k.mode === 'hunt' ? 0.7 : 0.45)) to = free.find((x) => reach(x.id) < far); else if (chance(0.55)) { const o = free.filter((x) => !spots.some((s) => s.hid && s.at === x.id)); if (o.length) to = pick(o); }
       if (to) { k.at = to.id; if (k.at === t.at) engage(t, k); else if (k.at === t.band?.at) { swap(g); engage(t, k); } }
     }
-    if (t.noise && --t.noise.left <= 0) delete t.noise;
+    if (t.noise && --t.noise.left <= 0) delete t.noise; const dark = dusk(g); if (dark) { news.push({ at: t.at, text: dark, bad: true }); if (g.members[g.hero]!.lp <= 0) break; }
   }
   return { news, moves: t.tokens.flatMap((k) => (from.get(k.id) !== k.at ? [{ id: k.id, from: from.get(k.id)!, to: k.at }] : [])), met: !!t.meet, over: left(t) <= 0 };
 }

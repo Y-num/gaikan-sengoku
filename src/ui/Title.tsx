@@ -19,7 +19,7 @@ export function Title({ onSettings, onHelp }: { onSettings: () => void; onHelp: 
       <header className="logo"><h1>灰狼の王冠</h1><p lang="en">CROWN OF THE GREY WOLF</p></header>
       <div className="title-menu">
         {flat && <p className="note bad">この端末では3Dの絵を表示できません。ブラウザの設定でWebGL（ハードウェアの描画）を有効にしてください。</p>}
-        {saved && <button className={`btn ${over ? '' : 'main'}`} onClick={() => { sfx('confirm'); open(saved); }}><b>{over ? '結びから続ける' : 'つづきから'}</b><small>{PERSON[saved.hero]!.name}　{what}{saved.deep > 0 ? `　迷宮${saved.deep}層` : ''}</small></button>}
+        {saved && <button className={`btn ${over ? '' : 'main'}`} onClick={() => { sfx('confirm'); open(saved); }}><b>{over ? '結びから続ける' : 'つづきから'}</b><small>{PERSON[saved.hero]!.name}　{saved.run ? `迷宮に潜っている　第${saved.trip?.tale.floor ?? saved.dive?.floor ?? 1}層` : what}{!saved.run && saved.deep > 0 ? `　迷宮${saved.deep}層` : ''}</small></button>}
         <button className={`btn ${saved && !over ? '' : 'main'}`} onClick={() => { sfx('confirm'); set({ screen: 'pick' }); }}><b>はじめから</b></button>
         <div className="row">{meta.total > 0 && <button className="btn ghost" onClick={() => { sfx('page'); setHall(true); }}>記録</button>}<button className="btn ghost" onClick={onHelp}>あそびかた</button><button className="btn ghost" onClick={onSettings}>設定</button></div>
       </div>

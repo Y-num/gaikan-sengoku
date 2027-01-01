@@ -1,24 +1,32 @@
-/** 百層の迷宮。10の地帯を上から順に下りていく */
+/** 百層の迷宮の入口。入る深さと、連れていく仲間を決めて潜る */
 import { useState } from 'react';
 import type { Game } from '../saga/types';
-import { FLOORS, ZONE, bestDepth, floorTale, zoneOf, zonePlace } from '../saga/depths';
+import { FLOORS, ZONE, zoneOf, zonePlace } from '../saga/depths';
+import { CREW, gates } from '../saga/run';
+import { CURIOS } from '../saga/curios';
+import { TRIAL_MAX } from '../saga/dive';
+import { nameOf } from '../saga/people';
 import { LAND } from '../three/world';
-import { forgeTop } from '../saga/game';
 import { sfx } from '../audio/sfx';
 import { useUI } from '../play/store';
-import { TRIAL_MAX } from '../saga/dive';
-import { Trek } from './Trek';
+import { plungeIn } from '../play/field';
+import { Face } from './bits';
+import { CurioBook } from './Curio';
+import { Pips } from './Path';
+import { came } from './Trek';
 
-let lastTrial = 0;
+const last = { trial: 0, who: null as string[] | null, from: 1 };
 export function Depths({ g, busy }: { g: Game; busy: boolean }) {
-  const { meta } = useUI(); const [lv, setLv] = useState(Math.min(lastTrial, meta.trial)); const step = (k: number) => { sfx('tap'); lastTrial = Math.max(0, Math.min(meta.trial, lv + k)); setLv(lastTrial); };
-  const top = bestDepth(g.deep); const [n, setN] = useState(top); const [z, setZ] = useState(zoneOf(top)); const p = zonePlace(z); const open = z * ZONE + 1 <= top;
+  const { meta } = useUI(); const open = gates(g.deep); const [from, setFrom] = useState(open.includes(last.from) ? last.from : 1); const [lv, setLv] = useState(Math.min(last.trial, meta.trial)); const [book, setBook] = useState(false); const all = Object.keys(g.members).filter((id) => id !== g.hero);
+  const [who, setWho] = useState<string[]>(() => (last.who?.filter((id) => all.includes(id)) ?? g.party.filter((id) => id !== g.hero)).slice(0, CREW - 1)); const z = zoneOf(from); const p = zonePlace(z); const step = (k: number) => { sfx('tap'); setLv((last.trial = Math.max(0, Math.min(meta.trial, lv + k)))); };
+  const turn = (id: string) => { sfx('tap'); const n = who.includes(id) ? who.filter((x) => x !== id) : [...who, id].slice(-(CREW - 1)); last.who = n; setWho(n); }; const seen = CURIOS.filter((x) => meta.stats[`cu:${x.id}`]).length;
   return <>
-    <div className="deep-head"><span><small>たどり着いた深さ</small><b>{g.deep}</b>/ {FLOORS}層</span><small>鍛冶の上限　+{forgeTop(g)}</small></div>
-    <nav className="zones" aria-label="地帯">{Array.from({ length: 10 }, (_, i) => { const l = LAND[zonePlace(i).terrain]; const far = i * ZONE + 1 > top; return <button key={i} className={`${z === i ? 'on' : ''} ${far ? 'far' : ''}`} style={{ '--a': l.a, '--b': l.rock } as React.CSSProperties} onClick={() => { sfx('tap'); setZ(i); if (!far) setN(Math.min(top, i * ZONE + ZONE)); }} aria-label={`${i * ZONE + 1}層から${i * ZONE + ZONE}層`}>{i * ZONE + 1}<small>〜{i * ZONE + ZONE}</small></button>; })}</nav>
-    <h2 className="zone-name">{open ? p.name : 'まだ見ぬ地帯'}</h2><p className="hint">{open ? p.desc : `第${z * ZONE}層の主を倒すと、道がひらけます。`}</p>
-    <div className="floors">{Array.from({ length: ZONE }, (_, i) => { const f = z * ZONE + i + 1; const lord = i === ZONE - 1; return <button key={f} disabled={f > top} className={`${n === f ? 'on' : ''} ${f <= g.deep ? 'done' : ''} ${lord ? 'lord' : ''}`} onClick={() => { sfx('tap'); setN(f); }} aria-label={`第${f}層${lord ? '　主がいる' : ''}${f <= g.deep ? '　踏破ずみ' : ''}`}><b>{f}</b>{lord && <small>主</small>}</button>; })}</div>
-    {meta.trial > 0 && <div className="trial"><span><b>試練{lv}段</b><small>{lv ? `敵の強さ+${lv * 16}%、名声+${lv * 40}%、お金+${lv * 20}%、エリートが増える` : ''}{lv === meta.trial && meta.trial < TRIAL_MAX ? '' : ''}</small></span><button className="btn" disabled={lv <= 0} onClick={() => step(-1)} aria-label="試練を下げる">−</button><button className="btn" disabled={lv >= meta.trial} onClick={() => step(1)} aria-label="試練を上げる">+</button></div>}
-    {open && zoneOf(n) === z && <Trek t={floorTale(n, lv)} main={n === top && n > g.deep} busy={busy} />}
+    <div className="deep-head"><span className="deepest"><small>最深</small><b>{g.deep}</b><i>/{FLOORS}層</i></span><button className="btn" onClick={() => { sfx('page'); setBook(true); }}>遺物の記録<small>{seen}/{CURIOS.length}</small></button></div>
+    <nav className="zones" aria-label="潜りはじめる層">{Array.from({ length: 10 }, (_, i) => { const l = LAND[zonePlace(i).terrain]; const n = i * ZONE + 1; const far = !open.includes(n); return <button key={i} disabled={far} className={`${z === i ? 'on' : ''} ${far ? 'far' : ''}`} style={{ '--a': l.a, '--b': l.rock } as React.CSSProperties} onClick={() => { sfx('tap'); last.from = n; setFrom(n); }} aria-label={`第${n}層から潜る`}>{n}<small>層から</small></button>; })}</nav>
+    <h2 className="zone-name">{p.name}</h2><p className="hint">{p.desc}</p>
+    <h3>連れていく仲間　<small>{1 + who.length}/{CREW}人</small></h3>
+    <div className="delvers"><span className="delver on lead"><Face id={g.hero} size={54} /><b>{nameOf(g.hero)}</b><Pips n={g.members[g.hero]!.path.ch} /></span>{all.map((id) => <button key={id} className={`delver ${who.includes(id) ? 'on' : ''}`} aria-pressed={who.includes(id)} onClick={() => turn(id)}><Face id={id} size={54} /><b>{nameOf(id)}</b><Pips n={g.members[id]!.path.ch} /></button>)}</div>
+    {meta.trial > 0 && <div className="trial"><span><b>試練{lv}段</b><small>{lv ? `敵の強さ+${lv * 16}%、名声+${lv * 40}%、お金+${lv * 20}%、エリートが増える` : ''}{lv >= TRIAL_MAX ? '　いちばん上の段' : ''}</small></span><button className="btn" disabled={lv <= 0} onClick={() => step(-1)} aria-label="試練を下げる">−</button><button className="btn" disabled={lv >= meta.trial} onClick={() => step(1)} aria-label="試練を上げる">+</button></div>}
+    <button className="btn main wide" disabled={busy} onClick={() => { came.floor = true; last.who = who; void plungeIn(who, from, lv); }}><b>第{from}層から潜る</b></button>{book && <CurioBook onClose={() => setBook(false)} />}
   </>;
 }

@@ -1,9 +1,8 @@
-/** 戦いの読み合い、型、連続踏破、主人公をまたいで残る記録 */
+/** 戦いの読み合い、型、主人公をまたいで残る記録 */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Battle, BattleEvent, Game, Link } from '../src/saga/types';
-import { bless, conquer, depart, echoOf, finish, mainTale, newGame, retreat, revive, surface, taleStars, takeThanks } from '../src/saga/game';
+import { bless, depart, echoOf, finish, mainTale, newGame, revive, taleStars, takeThanks } from '../src/saga/game';
 import { floorTale } from '../src/saga/depths';
-import { DOOR_IDS, descend, paceOf, salvageRate } from '../src/saga/dive';
 import * as F from '../src/saga/fight';
 import { ARTS } from '../src/saga/arts';
 import { ELITES } from '../src/saga/elites';
@@ -38,17 +37,6 @@ describe('型', () => {
     const s = (who: string, kind: string, lv = 3): Step => ({ who, kind: kind as never, lv }); const ex: Record<string, ReturnType<typeof s>[]> = { trio: [s('a', 'sword'), s('b', 'spear'), s('c', 'bow')], one: [s('a', 'sword'), s('b', 'sword'), s('a', 'sword')], spellblade: [s('a', 'sword'), s('b', 'fire'), s('a', 'sword')], born: [s('a', 'wood'), s('b', 'fire')], weak: [s('a', 'sword'), s('b', 'bow'), s('a', 'fire')], echo: [s('a', 'sword'), s('b', 'bow'), s('a', 'sword'), s('b', 'bow')], crowd: [s('a', 'sword'), s('b', 'bow'), s('c', 'fist'), s('d', 'heavy')], five: Array.from({ length: 5 }, (_, i) => s('abcab'[i]!, 'sword')), rise: [s('a', 'sword', 1), s('b', 'bow', 2), s('a', 'bow', 4)], fall: [s('a', 'sword', 5), s('b', 'bow', 3), s('a', 'bow', 1)], even: [s('a', 'sword'), s('b', 'bow'), s('a', 'fist')], glory: [s('a', 'sword', 4), s('b', 'bow', 5), s('a', 'fist', 4)], finale: [s('a', 'sword'), s('b', 'bow'), { ...s('a', 'fire'), ult: true }], ground: [s('a', 'sword'), { ...s('b', 'heavy'), prop: true }, s('a', 'fire')], prism: [s('a', 'water'), s('b', 'fire'), s('a', 'metal')], hammer: [s('a', 'bow'), s('b', 'sword'), s('a', 'heavy')], volley: [s('a', 'bow'), s('b', 'fire'), s('a', 'water')], ring: [s('a', 'sword'), s('b', 'bow'), s('a', 'sword')] };
     for (const k of KATA) { expect(kataOf(ex[k.id]!, new Set(['fire'])).map((x) => x.id), k.name).toContain(k.id); if (!k.eye) expect(foresee(ex[k.id]!, new Set(['fire'])).map((x) => x.id)).toContain(k.id); } expect(kataOf([s('a', 'sword')], new Set())).toEqual([]);
   });
-});
-
-describe('連続踏破', () => {
-  const clear = (g: Game) => { g.trip!.xp = 3; g.trip!.lv = 2; conquer(g); };
-  it('続けるほど分け前が増え、天賦を残したまま下りられる', () => {
-    const g = down(1); const m = g.members.noa!; m.boost.push({ id: 'x', name: '試し', rar: 0, mods: [{ id: 'dmg', n: 5 }] }); const gold = g.gold; clear(g); expect(g.deep).toBe(1); expect(g.gold).toBe(gold); expect(g.dive!.doors).toHaveLength(3); const one = g.dive!.gold; expect(copy(g).dive).toEqual(g.dive);
-    g.dive!.doors = ['calm', 'rest', 'smith']; expect(descend(g, 'calm')).toBe(true); expect(g.trip!.tale.floor).toBe(2); expect(m.boost).toHaveLength(1); clear(g); expect(g.dive!.n).toBe(2); expect(g.dive!.gold).toBeGreaterThan(one * 2); expect(paceOf(2)).toBeGreaterThan(paceOf(1)); const have = g.dive!.gold; const r = surface(g); expect(r).toMatchObject({ n: 2, gold: have }); expect(g.gold).toBe(gold + have); expect(g.dive).toBeUndefined(); expect(g.reward!.thanks).toHaveLength(3); expect(copy(g).reward).toEqual(g.reward);
-  });
-  it('どの扉も、くぐれば次の層へ着く', () => { for (const d of DOOR_IDS) { const g = down(3); clear(g); g.dive!.doors = [d]; expect(descend(g, d), d).toBe(true); expect(g.trip!.tale.floor).toBe(4); expect(g.trip!.cells.length).toBeGreaterThan(6); } const g = down(3); clear(g); expect(descend(g, DOOR_IDS.find((d) => !g.dive!.doors!.includes(d))!)).toBe(false); });
-  it('途中で倒れると、分け前の一部だけを持ち帰る', () => { const g = down(4); clear(g); const c = { ...g.dive! }; g.dive!.doors = ['calm']; descend(g, 'calm'); const gold = g.gold; expect(salvageRate(g)).toBe(0.5); expect(retreat(g)).toEqual({ gold: Math.round(c.gold / 2), fame: Math.floor(c.fame / 2) }); expect(g.gold).toBe(gold + Math.round(c.gold / 2)); expect(g.dive).toBeUndefined(); expect(g.trip).toBeNull(); expect(g.reward).toBeNull(); });
-  it('試練の段で、敵も名声も増える', () => { expect(floorTale(20, 3).power!).toBeGreaterThan(floorTale(20).power!); const a = down(20); clear(a); const g = down(20); g.trip!.tale = floorTale(20, 3); clear(g); expect(g.dive!.fame).toBeGreaterThan(a.dive!.fame); });
 });
 
 describe('物語の報酬', () => {

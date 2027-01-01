@@ -61,6 +61,7 @@ export function randomMade(): Made { const o = pick(ORIGINS); return { id: 'my:0
 export const randomName = (not: string) => shuffle(NAMES).find((n) => n !== not)!;
 /** 名簿に加える。隊に空きがあれば、そのまま同行する */
 export function welcome(g: Game, x: Made): Made | null {
+  /* 迷宮では、空きがあるときだけ。会っていない名簿の者の席は、ゆずってもらう */ if (g.run) { if (g.party.length >= PARTY) return null; if (g.made.length >= MADE_MAX) g.made = g.made.filter((m) => m !== g.made.find((q) => !g.members[q.id])); }
   if (g.made.length >= MADE_MAX) return null; const id = 1 + Math.max(0, ...g.made.map((q) => Number(q.id.slice(3)))); const m = readMade({ ...x, id: `my:${id}`, uid: x.uid ?? `${g.seed}.${id}.${Math.floor(Math.random() * 46656).toString(36)}` }); if (!m) return null;
   g.made.push(m); register(g); g.members[m.id] = newMember(g, m.id, Math.max(g.chapter, Math.min(6, Math.floor(g.deep / 16)))); if (g.party.length < PARTY) g.party.push(m.id); return m;
 }

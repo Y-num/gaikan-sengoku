@@ -2,6 +2,7 @@
 import type { Game, Link, Plan } from '../saga/types';
 import * as F from '../saga/fight';
 import * as T from '../saga/trip';
+import { rise } from '../saga/run';
 import { rout } from '../saga/band';
 import { ARTS } from '../saga/arts';
 import { ITEMS } from '../saga/goods';
@@ -59,9 +60,9 @@ export const go = () => act(async () => {
   if (b.result === 'flee') { const t = g.trip!; if (b.back && breakOff(g, b)) { const k = t.tokens.find((x) => x.id === b.token)!; t.turn += 1; before = null; tally('fallback'); keep(); set({ battle: null, plan: [], screen: 'field' }); toast(`退いた。${hurtText(k)}`); return; } T.drop(t, b.token); t.edge = null; before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); toast('戦いから離れた'); return; }
   if (b.result === 'win') { const s = F.spoils(g, b); const st = F.starsOf(b); const fresh = wonBattle(b, g.record.arts - arts0); if (s.gear?.rar === 4) tally('legend'); sfx('victory'); set({ spoils: { ...s, item: s.item ? ITEMS[s.item].name : null, best: b.best, stars: [{ on: st.safe, text: 'だれもLPを減らさない' }, { on: st.chain, text: '3つ以上つなぐ' }, { on: st.swift, text: `${F.goalTurns(b)}ターン以内` }], kata: fresh.map((k) => KATA_OF[k]!.name), aim: { on: s.met, text: AIM[b.aim]!.text } } }); return; }
   // 主人公のいない隊が敗れても、物語は終わらない。もう一方の隊へ逃げもどる
-  if (b.result === 'lose') { const n = rout(g); if (n) { sfx('defeat'); await sleep(900); before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); say(n); toast(n.text); return; } sfx('defeat'); set({ over: 'lose' }); return; }
+  if (b.result === 'lose') { const n = rout(g); if (n) { sfx('defeat'); await sleep(900); before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); say(n); toast(n.text); return; } if (rise(g)) { sfx('defeat'); await sleep(900); sfx('victory'); before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); toast('不死鳥の羽が燃えつき、全員が入口で立ち上がった'); return; } if (g.run) { g.run.dead = true; before = null; keep(); } sfx('defeat'); set({ over: 'lose' }); return; }
   const f = ui.focus && !F.find(b, ui.focus).out ? ui.focus : first(b); set({ phase: 'plan', plan: [], at: 0, focus: f });
 });
 export const leave = () => act(async () => { const g = G(); const t = g.trip!; const b = B(); T.drop(t, b.token); t.wins += 1; t.edge = null; before = null; keep(); set({ spoils: null, battle: null, plan: [], screen: 'field' }); honors(); });
-export function retry() { const g = before ? revive(JSON.parse(before)) : null; if (!g) return; if (g.dive) g.dive.cut = true; open(g); keep(); }
+export function retry() { const g = before ? revive(JSON.parse(before)) : null; if (!g) return; open(g); keep(); }
 export const canRetry = () => before !== null;

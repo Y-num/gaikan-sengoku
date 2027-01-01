@@ -4,6 +4,7 @@ import { CRAFTS, ELEMS, KINDS } from './kinds';
 import { RAR_MAX, addUp, modWorth } from './gear';
 import { sheetOf } from './grow';
 import { hardOf } from './cells';
+import { hasCurio } from './curios';
 import { clamp, pick, rnd } from './rng';
 
 interface GiftDef { id: string; name: string; rar: number; mods: string; /** 隊の全員にかかる */ all?: true; /** 出やすい相手 */ fit?: (m: Member, k: Partial<Record<Kind, number>>) => boolean }
@@ -46,7 +47,7 @@ export function openDraft(x: Game) { const t = x.trip!; t.xp -= needXp(t); t.lv 
 export function redeal(x: Game): boolean { const d = x.trip!.draft; if (!d || d.again <= 0) return false; d.again -= 1; d.cards = deal(x); return true; }
 /** 得たタレントを身につける。最大HPが伸びた分は、いまのHPにも足す */
 export function bestow(m: Member, list: 'boost' | 'gifts', gift: Gift) { const was = sheetOf(m).max; m[list].push(gift); const now = sheetOf(m).max; m.hp = clamp(m.hp + Math.max(0, now - was), 0, now); }
-export function takeCard(x: Game, i: number) { const t = x.trip!; const c = t.draft?.cards[i]; if (!c) return; for (const id of c.who ? [c.who] : x.party) { const m = x.members[id]!; bestow(m, 'boost', { ...c.gift, mods: c.gift.mods.map((q) => ({ ...q })) }); } t.draft = null; }
+export function takeCard(x: Game, i: number) { const t = x.trip!; const c = t.draft?.cards[i]; if (!c) return; const to = c.who ? [c.who] : [...x.party]; if (c.who && hasCurio(x, 'brush')) { const o = names(x).filter((m) => m.id !== c.who); if (o.length) to.push(pick(o).id); } for (const id of to) { const m = x.members[id]!; bestow(m, 'boost', { ...c.gift, mods: c.gift.mods.map((q) => ({ ...q })) }); } if (hasCurio(x, 'chalice')) for (const m of names(x)) { const top = sheetOf(m).max; m.hp = Math.min(top, Math.round(m.hp + top * 0.2)); } t.draft = null; }
 /** 冒険のあとに1つだけ刻む。いっぱいなら、いちばん古いものと入れかわる */
 export function keepGift(x: Game, i: number | null) { const r = x.reward; if (!r) return; const c = i === null ? undefined : r.keep[i]; if (c) { const m = x.members[c.who]; if (m) { if (m.gifts.length >= GIFT_MAX) m.gifts.shift(); bestow(m, 'gifts', c.gift); m.hp = sheetOf(m).max; } r.keep = r.keep.filter((k) => k !== c); r.keepN = (r.keepN ?? 1) - 1; } if (!c || r.keepN! <= 0) r.keep = []; if (r.keep.length) return; if (!r.queue.length) x.reward = null; }
 /** タレントの値打ち。自動プレイと、おすすめのめやす */

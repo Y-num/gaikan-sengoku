@@ -8,7 +8,7 @@ export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S']; export const RANK_TOP 
 /** 拡張の宝珠を使える回数 */
 export const ORB_MAX = 6;
 /** 次のランクに要る功績とお金 */
-const MERIT = [3, 6, 10, 15, 21, 28]; const FEE = [60, 130, 240, 400, 600, 900];
+export const MERIT_AT = [3, 6, 10, 15, 21, 28]; const MERIT = MERIT_AT; const FEE = [60, 130, 240, 400, 600, 900];
 export const meritNeed = (m: Member) => MERIT[m.rank] ?? 0; export const rankFee = (m: Member) => FEE[m.rank] ?? 0;
 /** ランクアップできるか。できないときは理由 */
 export function rankLock(g: Game, m: Member): string | null { return m.rank >= RANK_TOP ? 'いちばん上のランクです' : m.merit < meritNeed(m) ? `功績があと${meritNeed(m) - m.merit}必要です` : g.gold < rankFee(m) ? `お金が${rankFee(m)}必要です` : null; }

@@ -151,7 +151,7 @@ export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: '
 export type WayId = string;
 /** 別働隊の用事 */
 /** 次の層への扉 */
-export type DoorId = 'lamp' | 'wager' | 'peddler' | 'pact' | 'shelf' | 'rest' | 'gift' | 'hoard' | 'fierce' | 'smith' | 'short' | 'supply' | 'dark' | 'calm';
+export type DoorId = 'ally' | 'curio' | 'revive' | 'altar' | 'veil' | 'lamp' | 'wager' | 'peddler' | 'pact' | 'shelf' | 'rest' | 'gift' | 'hoard' | 'fierce' | 'smith' | 'short' | 'supply' | 'dark' | 'calm';
 /** 冒険を果たしたお礼 */
 export type Thanks = { t: 'gear'; w: Weapon } | { t: 'book'; k: Kind } | { t: 'goods'; gold: number; salve: number; whet: number; orb?: number };
 export type JobId = 'scout' | 'gather' | 'fetch' | 'lure' | 'lay' | 'pincer' | 'decoy';
@@ -256,11 +256,35 @@ export interface Game {
   /** はじめて果たした自由な行動 */
   feats: string[];
   /** 連続踏破。果たした層の数と、まだ持ち帰っていない分け前。doors があれば、次の扉を選んでいるところ */
-  dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; cut?: boolean; doors?: DoorId[]; /** 扉をくぐった時の知らせ */ word?: string };
+  dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; /** 扉をくぐった時の知らせ */ word?: string };
+  /** 百層の迷宮の潜行。これがある Game は、迷宮の中だけの隊で、物語の隊は home にしまってある */
+  run?: Run;
   /** 石碑・レリック・図鑑から受けている力。セーブではなく、名声の記録から毎回写す */
   perks?: Mod[];
   /** 結びのあとも旅を続けているか */
   after: boolean;
+}
+
+/** 次の層への道。door は扉、k は同じ層の中での道の番号 */
+export interface Way2 { door: DoorId; k: number }
+/** 潜る前の支度。遺物1つと、もう1つの品 */
+export interface Kit { curio: string; with: { t: 'gold'; n: number } | { t: 'gear'; w: Weapon } | { t: 'orb'; n: number } | { t: 'book'; k: Kind } | { t: 'salve'; n: number } | { t: 'lore'; n: number } }
+/** 迷宮で会う、隊に入りたい者。id は物語の側にいる仲間、made は行きずりの者 */
+export interface Mate { id?: string; made?: Made }
+export interface Run {
+  /** 層の中身を決める種 / 潜りはじめた層 / これまでの最も深い層 */
+  seed: number; from: number; know: number;
+  /** 持っている遺物と、使いきった遺物 */
+  curios: string[]; spent: string[];
+  /** 選ぶのを待っているもの。支度、遺物、仲間、次の道の順に出る */
+  kits?: Kit[]; picks?: string[]; mates?: Mate[]; ways?: Way2[];
+  /** 踊り場に店が出ている */ shop?: boolean;
+  /** くぐった扉が、次の踊り場で渡すもの */ owed?: 'curio' | 'ally';
+  /** この潜行で倒れた仲間 */ lost: string[];
+  /** 物語の側へ伝える出来事の数 / 主の宝。倒れても持ち帰れる */
+  log: Record<string, number>; trove: { orb: number; gear: Weapon[] };
+  /** 倒れて、終わりを待っている */ dead?: boolean;
+  /** しまってある物語の隊 */ home: string;
 }
 
 /* ───── リール ───── */

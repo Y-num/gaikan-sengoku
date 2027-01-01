@@ -61,7 +61,7 @@ export function mightOf(g: Game): number {
 /** その冒険に見合う地力。自動プレイで測って決めた */
 export const parOf = (t: Trip['tale']) => (t.floor ? 1 + Math.min(35, t.floor) * 0.108 + Math.max(0, t.floor - 35) * 0.066 : 0.98 + t.rank * 0.26);
 /** 隊が見合う地力をこえるほど、敵のHPも攻めも魔力も高まる */
-export const riseOf = (g: Game, t: Trip['tale']) => clamp((mightOf(g) / parOf(t)) ** 0.7, 1, 3.2);
+export const riseOf = (g: Game, t: Trip['tale']) => clamp((mightOf(g) / parOf(t)) ** (g.run ? 0.35 : 0.7), 1, g.run ? 1.8 : 3.2);
 export const wearSlot = (w: Weapon) => WEAR[w.def]?.slot; export const sortOf = (id: string) => FOES[id]!.sort; export const kindName = (k: Kind) => KINDS[k].name;
 
 const weaponKind = (def: string) => WEAPON[def]?.kind ?? 'fist';

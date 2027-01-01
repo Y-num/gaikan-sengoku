@@ -35,6 +35,7 @@ import { MemberSheet } from './Member';
 import { MenuButton } from './Menu';
 import { GearRow } from './Gear';
 import { XpBar } from './River';
+import { CurioRow } from './Curio';
 import { present } from '../saga/crew';
 
 interface Deed { small?: boolean; id: string; name: string; check?: T.Check; note?: string; hot?: boolean; run: () => void }
@@ -89,7 +90,7 @@ export function Field({ onMenu }: { onMenu: () => void }) {
   return (
     <div className="screen field" ref={root}><div className="tags" ref={tags} />
       <div className="hud field-hud" ref={top}><div className="hud-row"><div><small>{t.tale.title}</small><h2>{t.tale.goal.text}{need && t.tale.goal.kind === 'gather' ? `（${t.got}/${need}）` : ''}</h2></div><button className="ico" onClick={() => { sfx('tap'); views.board?.setWide(wide ? 0 : 1); setWide(!wide); }} aria-label={wide ? '近くを見る' : '全体を見る'}><Icon n={wide ? 'in' : 'map'} /></button><MenuButton g={g} onClick={onMenu} /></div>
-        <div className={`clock ${left <= 6 ? 'low' : ''}`}><span className="bar"><i style={{ width: `${(left / t.tale.turns) * 100}%` }} /></span><b>あと{left}<small>ターン</small></b></div>{t.door && <p className={`door-line ${T.shutDoor(t) ? '' : 'open'}`}><span>{Array.from({ length: t.door.need }, (_, i) => <i key={i} className={i < t.door!.lit ? 'on' : ''} />)}</span>{T.shutDoor(t) ? `奥の扉　消えた灯 あと${T.shutDoor(t)}つ` : '奥の扉はひらいた'}</p>}<XpBar g={g} /><Boons g={g} /></div>
+        <div className={`clock ${left <= 6 ? 'low' : ''}`}><span className="bar"><i style={{ width: `${(left / t.tale.turns) * 100}%` }} /></span>{g.run && left <= 0 ? <b className="dusk">闇がせまる</b> : <b>あと{left}<small>ターン</small></b>}</div>{g.run && <CurioRow ids={g.run.curios} spent={g.run.spent} />}{t.door && <p className={`door-line ${T.shutDoor(t) ? '' : 'open'}`}><span>{Array.from({ length: t.door.need }, (_, i) => <i key={i} className={i < t.door!.lit ? 'on' : ''} />)}</span>{T.shutDoor(t) ? `奥の扉　消えた灯 あと${T.shutDoor(t)}つ` : '奥の扉はひらいた'}</p>}<XpBar g={g} /><Boons g={g} /></div>
       <div className="foot" ref={foot}>
         
         {st.note && <p key={st.note.key} className={`note ${st.note.tone}`} role="status">{st.note.text}</p>}
