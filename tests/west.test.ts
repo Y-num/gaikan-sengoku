@@ -1,4 +1,3 @@
-import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ruleLocal } from '../src/gm/gm';
 import { depart, newGame } from '../src/saga/game';
@@ -15,6 +14,6 @@ describe('言葉の読み取り', () => {
   it('ロープを編むと、ロープが手に入る', () => { const g = out(); for (const w of ['ロープ', '縄']) expect(ruleLocal(g, `草をむしって${w}を編む`, null).choice.good?.rope).toBeGreaterThan(0); });
 });
 it('画面に出る文に、和風の語が残っていない', () => {
-  const files = ['src/saga', 'src/ui', 'src/play'].flatMap((d) => readdirSync(d).map((f) => `${d}/${f}`)); const bad = /骸冠|戦国|天賦|秘伝|心得|名うて|胴元|わらわ|油揚|羽織|組紐|太刀の|忍び装束|草履|鳥居の|当主の|[^魔]術師の/;
-  const hit = files.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/'[^'\n]*'|>[^<>{}\n]+</g)].map((m) => m[0]).filter((s) => bad.test(s)).filter((s) => !/\||aliases/.test(s)).map((s) => `${f}:${s}`)).filter((s) => !/'(当主|忍び|術師)'/.test(s)); expect(hit).toEqual([]);
+  const files = Object.entries(import.meta.glob<string>(['../src/saga/*', '../src/ui/*', '../src/play/*'], { query: '?raw', import: 'default', eager: true })); expect(files.length).toBeGreaterThan(40); const bad = /骸冠|戦国|天賦|秘伝|心得|名うて|胴元|わらわ|油揚|羽織|組紐|太刀の|忍び装束|草履|鳥居の|当主の|[^魔]術師の/;
+  const hit = files.flatMap(([f, text]) => [...text.matchAll(/'[^'\n]*'|>[^<>{}\n]+</g)].map((m) => m[0]).filter((s) => bad.test(s)).filter((s) => !/\||aliases/.test(s)).map((s) => `${f}:${s}`)).filter((s) => !/'(当主|忍び|術師)'/.test(s)); expect(hit).toEqual([]);
 });
