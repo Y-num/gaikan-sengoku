@@ -66,6 +66,12 @@ export function turned(pts: readonly (readonly [number, number])[], open?: { fro
 }
 /** 顔の所だけ丸く開いた頭巾・兜・髪の土台。open は開き具合（ラジアン）、tilt は開きを下へ向ける量 */
 export const hoodShell = (r: number, open = 1.02, tilt = 0.17) => new THREE.SphereGeometry(r, 34, 16, 0, Math.PI * 2, open, Math.PI - open).rotateX(Math.PI / 2 + tilt);
+/** 髪の土台。額の生えぎわから耳の前、うなじまでを包み、ふちは頭へなじませる */
+export function hairCap(r: number) {
+  const n = 44; const m = 18; const pos: number[] = []; const idx: number[] = [];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; const u = Math.sin(a); const open = u > 0 ? 1.08 - 0.3 * u ** 1.5 : 1.08 + 1.1 * (-u) ** 2.2; const t = j / m; const q = open + (Math.PI - open) * t; const k = r * (0.985 + 0.05 * Math.min(1, t * 4) ** 0.6); const y = u * Math.sin(q); const e = Math.max(0, Math.min(1, -y - 0.05)); const slim = 1 - 0.34 * e * e * (3 - 2 * e); pos.push(Math.cos(a) * Math.sin(q) * k * slim, y * k, Math.cos(q) * k * (1 - 0.1 * e)); }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 /** 体の前に重ねる一枚。裾へ向かって自然に広がる */
 export function panel(pts: readonly (readonly [number, number])[], half: number, y0: number, y1: number, lift = 0.008) {
   const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(Math.max(0, x), y))).getPoints(pts.length * 5).filter((p) => p.y >= y0 && p.y <= y1).map((p) => new THREE.Vector2(p.x + lift, p.y));
@@ -119,19 +125,33 @@ export function plate(pts: readonly (readonly [number, number])[], depth = 0.03,
 /** 盛り上げ：中心x,y・広がりx,y・高さ */
 export type Bump = readonly [number, number, number, number, number];
 export class MaskForm {
-  constructor(readonly rx: number, readonly ry: number, readonly rz: number, readonly bumps: readonly Bump[]) {}
+  constructor(readonly rx: number, readonly ry: number, readonly rz: number, readonly bumps: readonly Bump[], /** 顎へ向けて細くする量 */ readonly jaw = 0) {}
+  /** その高さでの横幅 */
+  private wide(y: number) { const t = Math.max(0, Math.min(1, -y / this.ry - 0.08)); return this.rx * (1 - this.jaw * t * t * (3 - 2 * t)); }
   z(x: number, y: number) {
     let d = 0; for (const [cx, cy, sx, sy, h] of this.bumps) for (const s of cx ? [1, -1] : [1]) d += h * Math.exp(-(((x - cx * s) / sx) ** 2) - ((y - cy) / sy) ** 2);
-    return this.rz * Math.sqrt(Math.max(0, 1 - (x / this.rx) ** 2 - (y / this.ry) ** 2)) + d;
+    return this.rz * Math.sqrt(Math.max(0, 1 - (x / this.wide(y)) ** 2 - (y / this.ry) ** 2)) + d;
   }
   /** 面の本体。cut より下を開ける（半面） */
   shell(cut = -1, top = 0.86, side = 0.93) {
     const n = 44; const m = 50; const sh: number[] = []; const pos: number[] = []; const idx: number[] = [];
     for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
-      const v = cut + (top - cut) * (j / m); const w = Math.sqrt(Math.max(0, 1 - v * v)) * side; const x = this.rx * w * ((i / n) * 2 - 1); const y = this.ry * v; pos.push(x, y, this.z(x, y) + 0.018); const q = 0.045; sh.push(Math.max(0.42, Math.min(1.08, 1 - 7 * ((this.z(x + q, y) + this.z(x - q, y) + this.z(x, y + q) + this.z(x, y - q)) / 4 - this.z(x, y) + 0.008)) - 0.25 * Math.max(0, Math.abs((i / n) * 2 - 1) - 0.72) * 3));
+      const v = cut + (top - cut) * (j / m); const w = Math.sqrt(Math.max(0, 1 - v * v)) * side; const y = this.ry * v; const x = this.wide(y) * w * ((i / n) * 2 - 1); pos.push(x, y, this.z(x, y) + 0.018); const q = 0.045; sh.push(this.jaw ? 1 : Math.max(0.42, Math.min(1.08, 1 - 7 * ((this.z(x + q, y) + this.z(x - q, y) + this.z(x, y + q) + this.z(x, y - q)) / 4 - this.z(x, y) + 0.008)) - 0.25 * Math.max(0, Math.abs((i / n) * 2 - 1) - 0.72) * 3));
     }
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('shade', new THREE.Float32BufferAttribute(sh, 1)); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  /** 面のうしろの頭。すき間から中が見えないように閉じる */
+  cranium() { const g = new THREE.SphereGeometry(1, 28, 20); const p = g.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { const y = p.getY(i) * this.ry * 0.985; p.setXYZ(i, p.getX(i) * this.wide(y) * 0.975, y, p.getZ(i) * this.rz * (p.getZ(i) < 0 ? 1.02 : 0.94)); } g.computeVertexNormals(); return g; }
+  /** 肌の色を、頬や鼻先の赤みとともに面へ塗る */
+  flesh(cut: number, skin: string, blush: string, k: number) { const g = this.shell(cut, 0.9, 0.95); const p = g.attributes.position as THREE.BufferAttribute; const a = new THREE.Color(skin); const b = new THREE.Color(blush); const c = new THREE.Color(); const col = new Float32Array(p.count * 3); const spot = (x: number, y: number, r: number, q: number) => Math.exp(-(x * x) / (r * r) - (y * y) / (q * q)); for (let i = 0; i < p.count; i++) { const x = Math.abs(p.getX(i)); const y = p.getY(i); const t = spot(x - 0.15, y + 0.085, 0.06, 0.045) * 0.55 + spot(x, y + 0.085, 0.03, 0.025) * 0.35 + spot(x - 0.11, y - 0.045, 0.08, 0.02) * 0.2; c.copy(a).lerp(b, Math.min(0.8, t * k)); col.set([c.r, c.g, c.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; }
+  /** 目。まぶたの形に切り抜いた面へ、白目・瞳・光を塗る。瞳がまぶたに少し隠れるので、にらんで見えない */
+  eye(side: 1 | -1, o: { x: number; y: number; w: number; up: number; down: number; tilt: number; iris: string; r: number; look: number }, lift: number) {
+    const n = 36; const m = 24; const pos: number[] = []; const col: number[] = []; const idx: number[] = []; const white = new THREE.Color('#f3ece4'); const shade = new THREE.Color('#c9b5ab'); const iris = new THREE.Color(o.iris); const deep = iris.clone().multiplyScalar(0.28); const pale = iris.clone().lerp(new THREE.Color('#ffffff'), 0.28); const c = new THREE.Color(); const lid = (t: number) => Math.max(0, 1 - Math.abs(t) ** 2.3) ** 0.72;
+    for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const t = (i / n) * 2 - 1; const e = lid(t); const base = o.tilt * t; const y = base - o.down * e + (o.up + o.down) * e * (j / m); const px = o.x + o.w * t; pos.push(side * px, o.y + y, this.z(px, o.y + y) + lift); const dx = side * o.w * t - o.look; const d = Math.hypot(dx, y - 0.003) / o.r; const top = Math.max(0, (j / m - 0.72) / 0.28);
+      if (d > 1) c.copy(white).lerp(shade, top * 0.8 + Math.abs(t) ** 3 * 0.35); else if (d < 0.42) c.set('#0c0b0e'); else { c.copy(deep).lerp(iris, Math.min(1, (1 - d) * 5)); c.lerp(pale, Math.max(0, -(y - 0.003) / o.r) * 0.7 * Math.min(1, (1 - d) * 4)); c.multiplyScalar(1 - top * 0.4); } col.push(c.r, c.g, c.b); }
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; if (side > 0) idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); else idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
   }
   /** 面の上に筆を置く。幅は中ほどが最も太い */
   stroke(pts: readonly (readonly [number, number])[], w: number, lift = 0.024, taper: 'both' | 'end' | 'none' = 'both') {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 /** 素材。数字は [粗さ, 金属らしさ, 模様の番号] */
 export const SKIN = {
-  matte: [0.82, 0, 0], gloss: [0.3, 0, 0], metal: [0.34, 1, 3], cloth: [0.92, 0, 1], leather: [0.56, 0, 2], wood: [0.8, 0, 4], stone: [0.92, 0, 5], fur: [0.86, 0, 6], pelt: [0.86, 0, 7], leaf: [0.72, 0, 8], ground: [0.96, 0, 9], scale: [0.42, 0, 10], water: [0.07, 0, 11], roof: [0.72, 0, 12], bone: [0.5, 0, 13], plaster: [0.94, 0, 14], silk: [0.48, 0, 1], wet: [0.16, 0, 9], skin: [0.58, 0, 0], mask: [0.42, 0, 15],
+  matte: [0.82, 0, 0], gloss: [0.3, 0, 0], metal: [0.34, 1, 3], cloth: [0.92, 0, 1], leather: [0.56, 0, 2], wood: [0.8, 0, 4], stone: [0.92, 0, 5], fur: [0.86, 0, 6], pelt: [0.86, 0, 7], leaf: [0.72, 0, 8], ground: [0.96, 0, 9], scale: [0.42, 0, 10], water: [0.07, 0, 11], roof: [0.72, 0, 12], bone: [0.5, 0, 13], plaster: [0.94, 0, 14], silk: [0.48, 0, 1], wet: [0.16, 0, 9], skin: [0.62, 0, 16], hair: [0.56, 0, 17], mask: [0.42, 0, 15],
 } as const;
 export type Skin = keyof typeof SKIN;
 
@@ -24,7 +24,7 @@ let box: THREE.Data3DTexture | null = null;
 export const CLOCK = { value: 0 };
 
 const DETAIL = /* glsl */`
-  int kd = int(vS.z + 0.5); vec3 o = vO; float hgt = 0.0; float rgh = 1.0; float mtl = 1.0; float fuzz = 0.0; vec3 alb = vec3(1.0);
+  int kd = int(vS.z + 0.5); vec3 o = vO; float hgt = 0.0; float rgh = 1.0; float mtl = 1.0; float fuzz = 0.0; float soft = 0.0; vec3 alb = vec3(1.0);
   vec4 n1 = texture(uNoise, o * 1.1); vec4 n2 = texture(uNoise, o * 4.3 + 0.37); float mott = n1.r + n2.r - 1.0;
   if (kd == 1) { vec2 q = vec2(o.y, o.x * 0.83 + o.z * 0.91) * 170.0; float w = (1.0 - smoothstep(0.5, 1.6, max(fwidth(q.x), fwidth(q.y)))) * sin(q.x) * sin(q.y); alb *= 1.0 + mott * 0.42 + w * 0.045; hgt = w * 0.0004 + n2.r * 0.007; fuzz = 0.5; }
   else if (kd == 2) { float c = texture(uNoise, o * 6.0).a; alb *= 0.66 + 0.62 * n2.r + 0.12 * c; hgt = smoothstep(0.0, 0.3, c) * 0.0022 + n2.r * 0.004; rgh = 0.72 + 0.6 * n2.g; }
@@ -40,6 +40,8 @@ const DETAIL = /* glsl */`
   else if (kd == 13) { float s = texture(uNoise, o * vec3(7.0, 1.6, 7.0)).r; alb *= mix(vec3(0.58, 0.5, 0.4), vec3(1.05), smoothstep(0.28, 0.58, n2.r * 0.6 + s * 0.4)); hgt = s * 0.003 + n2.g * 0.0012; rgh = 0.8 + 0.5 * n2.g; }
   else if (kd == 14) { float s = texture(uNoise, o * vec3(5.0, 0.8, 5.0)).r; alb *= 0.62 + 0.3 * n1.r + 0.3 * s + 0.14 * n2.g; hgt = n2.g * 0.004; }
   else if (kd == 15) { float c = texture(uNoise, o * 9.0).a; float cr = smoothstep(0.0, 0.07, c); float g = smoothstep(0.42, 0.7, n2.r); alb *= (0.84 + 0.2 * n1.r) * mix(0.76, 1.0, cr) * mix(vec3(1.0), vec3(0.8, 0.7, 0.56), g * 0.5); rgh = 0.8 + 0.5 * g + 0.3 * (1.0 - cr); hgt = cr * 0.0006 + n2.r * 0.0015; }
+  else if (kd == 16) { alb *= 1.0 + mott * 0.05; soft = 0.11; }
+  else if (kd == 17) { float s = texture(uNoise, o * vec3(13.0, 2.2, 13.0)).g; alb *= 0.74 + 0.46 * s; hgt = s * 0.003; rgh = 0.85 + 0.3 * s; fuzz = 0.25; soft = 0.05; }
   else { alb *= 1.0 + mott * 0.2; rgh = 0.86 + 0.34 * n2.g; hgt = n2.r * 0.0018; }
   diffuseColor.rgb *= alb;`;
 const BUMP = /* glsl */`
@@ -53,7 +55,7 @@ export class Surface extends THREE.MeshStandardMaterial {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 sfc; varying vec4 vS; varying vec3 vO; varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = sfc; vN = normal; vO = position + vec3(sfc.w * 3.7, sfc.w * 1.3, sfc.w * 5.1);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler3D; uniform sampler3D uNoise; uniform float uTime; varying vec4 vS; varying vec3 vO; varying vec3 vN;')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${DETAIL}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vS.x * rgh, 0.05, 1.0);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(vS.y * mtl, 0.0, 1.0);')
-      .replace('#include <normal_fragment_maps>', BUMP).replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * fuzz * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5) * vec3(0.9, 0.95, 1.05);\n#include <opaque_fragment>');
+      .replace('#include <normal_fragment_maps>', BUMP).replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * fuzz * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5) * vec3(0.9, 0.95, 1.05) + diffuseColor.rgb * soft * vec3(1.0, 0.86, 0.78);\n#include <opaque_fragment>');
   }
   override customProgramCacheKey() { return 'surface'; }
 }
