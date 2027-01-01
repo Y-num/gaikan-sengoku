@@ -16,8 +16,8 @@ const memberOf = (g: Game, f: Fighter) => g.members[f.ref]!;
 const skillOf = (m: Member, k: Kind) => sheetOf(m).skills[k] ?? 0;
 /** その種類の技を出せるか。武器なら、手に持っている物を返す */
 function grip(g: Game, m: Member, k: Kind): { weapon: number | null } | null {
-  if (isElem(k)) return skillOf(m, k) >= 1 ? { weapon: null } : null; if (k === 'fist') return skillOf(m, k) >= 1 || !m.arms.some((id) => (g.weapons.find((w) => w.id === id)?.dur ?? 0) > 0) ? { weapon: m.arms.find((id) => { const w = g.weapons.find((x) => x.id === id); return !!w && w.dur > 0 && WEAPON[w.def]!.kind === 'fist'; }) ?? null } : null;
-  if (!isArms(k)) return null; const id = m.arms.find((x) => { const w = g.weapons.find((y) => y.id === x); return !!w && w.dur > 0 && WEAPON[w.def]!.kind === k; }); return id === undefined ? null : { weapon: id };
+  if (isElem(k)) return skillOf(m, k) >= 1 ? { weapon: null } : null; if (k === 'fist') return skillOf(m, k) >= 1 || !m.arms.some((id) => g.weapons.some((w) => w.id === id)) ? { weapon: m.arms.find((id) => { const w = g.weapons.find((x) => x.id === id); return !!w && WEAPON[w.def]!.kind === 'fist'; }) ?? null } : null;
+  if (!isArms(k)) return null; const id = m.arms.find((x) => { const w = g.weapons.find((y) => y.id === x); return !!w && WEAPON[w.def]!.kind === k; }); return id === undefined ? null : { weapon: id };
 }
 export interface Pickable { art: string; weapon: number | null; mate?: string }
 /** 切り札。得意な順に3つまで */

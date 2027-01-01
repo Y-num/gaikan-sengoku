@@ -45,7 +45,7 @@ export interface UI {
   lesson: Kind | null;
   /** 手に入れた品のお披露目 */
   loot: Weapon[];
-  spoils: { gold: number; item: string | null; gear: Weapon | null; grew: string[]; book: Kind | null; best: number; stars: { on: boolean; text: string }[]; kata: string[]; aim: { on: boolean; text: string }; mote: { el: Elem; n: number } } | null; over: 'lose' | 'time' | null; /** 主人公をまたいで残る記録 */ meta: Meta; fin: Fin | null; toast: { id: number; text: string } | null; joined: string[];
+  spoils: { gold: number; item: string | null; gear: Weapon | null; grew: string[]; book: Kind | null; best: number; stars: { on: boolean; text: string }[]; kata: string[]; aim: { on: boolean; text: string }; mote: { el: Elem; n: number }; haul: Record<string, number> } | null; over: 'lose' | 'time' | null; /** 主人公をまたいで残る記録 */ meta: Meta; fin: Fin | null; toast: { id: number; text: string } | null; joined: string[];
 }
 const OPT = 'gaikan.saga.opt'; const LLM = 'gaikan.llm';
 const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };

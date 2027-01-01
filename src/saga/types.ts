@@ -28,6 +28,14 @@ export interface Weapon {
   nick?: string;
   /** 呪われている */
   hex?: boolean;
+  /** 店で買った品や、はじめから持つ品。これだけが鍛えられる。拾い物には無い */
+  shop?: boolean;
+  /** 体の素材。無ければ、ふつうの作り */
+  make?: string;
+  /** 鍛えた素材を、打ち込んだ順に。plus はこの数と同じ */
+  steps?: string[];
+  /** 前に鍛えてからの使い込み */
+  used?: number;
 }
 export type ItemId = 'salve' | 'elixir' | 'whet' | 'smoke' | 'log' | 'rope' | 'iron' | 'food' | 'cloth' | 'orb';
 export type Mat = 'log' | 'rope' | 'iron' | 'food' | 'cloth';
@@ -66,7 +74,7 @@ export type Line = readonly [string | null, string];
 export type BoonId = 'ride' | 'beast' | 'guide' | 'torch' | 'hide' | 'feast' | 'guard' | 'snare' | 'luck' | 'boat' | 'wing';
 export interface Boon { id: BoonId; name: string; left: number; fig?: string }
 export interface Effect {
-  hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string;
+  hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; /** 自分の手で作った品 */ hand?: boolean; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string;
   /** 素材 */
   log?: number; rope?: number; iron?: number; food?: number; cloth?: number;
   /** 旅の経験 */
@@ -202,7 +210,7 @@ export interface Look { wear: string; mask: string; hair: string; arms: Arms; c1
 export interface Made { id: string; name: string; epithet: string; look: Look; origin: string; nature: string; skills: Kind[]; /** もとは敵だった者。敵の id */ foe?: string }
 
 /** 引き受けたクエスト。stat は、数える出来事の名。ware があれば、その特産品を届ける */
-export interface Quest { id: string; form: string; at: string; stat: string; need: number; have: number; title: string; text: string; who: string; gold: number; trust: number; fame: number; ware?: string; /** お礼の品と数 */ gift?: [string, number]; /** 街の続きものの、何話目か */ saga?: number }
+export interface Quest { id: string; form: string; at: string; stat: string; need: number; have: number; title: string; text: string; who: string; gold: number; trust: number; fame: number; ware?: string; /** お礼の品と数 */ gift?: [string, number]; /** お礼に教わる、よその街への道 */ road?: string; /** 街の続きものの、何話目か */ saga?: number }
 export interface Game {
   /** いまいる街 / 冒険から帰るたびに進む日 */
   at: string; day: number;
@@ -210,6 +218,8 @@ export interface Game {
   towns: Record<string, number>; goods: Record<string, number>; costs: Record<string, { n: number; sum: number }>; market: Record<string, number>;
   /** 見つかる場所と果ての地の並びを決める種。冒険ごとに世界がちがう */
   seed: string;
+  /** 鍛える素材の袋 / 商会の働き。たまると商会の段が上がる */
+  parts: Record<string, number>; guild: number; /** いまの棚を並べたときの、武具の段 */ stockLv?: number;
   /** 話に聞いた街・場所・果ての地 / 街の人とのなじみ / その人に最後に教わった日 */
   heard: string[]; folk: Record<string, number>; spoke: Record<string, number>;
   /** 酒場：街ごとの、きょうの客と場の空気 / 冒険地ごとの下調べ / 伝説の手がかり / ひらいている闇市 */

@@ -7,6 +7,7 @@ import { prideMods, wareMods } from './wares';
 import { farMods } from './sites';
 import { bondMods } from './bonds';
 import { RECIPE, RECIPES, keyOf } from './weave';
+import { MISS, PART, ROADS, ROAD_AT, type Part, type Road, type Step } from './parts';
 
 export const RARITY = [{ name: '並', color: '#a9adb8' }, { name: '良品', color: '#7fc28a' }, { name: '稀品', color: '#6fa9e6' }, { name: '秘宝', color: '#b98af0' }, { name: '伝説', color: '#f2a24a' }] as const;
 export const RAR_MAX = RARITY.length - 1;
@@ -28,7 +29,7 @@ const pct = (s: string) => (n: number) => `${s}${sign(n)}%`;
 const d = (id: string, pre: string, text: ModDef['text'], lo: number, hi: number, up: number, on: string, w: number, from: number, worth: number, local = false): ModDef => ({ id, pre, text, lo, hi, up, on, w, from, worth, ...(local ? { local } : {}) });
 const STAT_PRE: Record<Stat, string> = { str: '剛力の', skl: '器用な', spd: '疾風の', mnd: '澄んだ', mag: '魔力の', vit: '不動の' };
 const SKILL_PRE: Record<Kind, string> = { sword: '剣士の', spear: '槍兵の', heavy: '破壊の', dagger: '暗殺者の', bow: '射手の', fist: '格闘家の', lock: '盗賊の', trap: '罠師の', eye: '鑑定の', climb: '山猫の', swim: '船頭の', sneak: '密偵の', talk: '詩人の', lore: '探索者の', aid: '治癒士の', build: '職人の', fire: '火炎の', earth: '大地の', metal: '雷鳴の', water: '清流の', wood: '旋風の', tough: '頑丈な', swift: '早足の', focus: '瞑想の' };
-const ELEM_PRE: Record<Elem, string> = { fire: '燃える', earth: '重い', metal: 'しびれる', water: '濡れた', wood: '風まとう' };
+const ELEM_PRE: Record<Elem, string> = { fire: '燃える', earth: '岩の', metal: 'しびれる', water: '濡れた', wood: '風まとう' };
 const SORT = { beast: ['獣狩りの', '獣'], man: ['傭兵の', '人'], dead: ['聖なる', '死者'], spirit: ['退魔の', '霊'] } as const;
 export const MODS: ModDef[] = [
   ...STATS.map((s) => d(s, STAT_PRE[s], (n) => `${STAT[s].name}${sign(n)}`, 2, 4, 0.6, 'wacp', 5, 0, 1.7)),
@@ -42,13 +43,15 @@ export const MODS: ModDef[] = [
   d('crit', '研ぎすました', pct('クリティカル'), 5, 12, 0.9, 'wcp', 9, 0, 0.6, true), d('drain', '血吸いの', (n) => `与えた傷の${n}%を吸う`, 3, 7, 0.4, 'w', 6, 1, 1, true),
   d('first', '先駆けの', pct('1ターン目の傷'), 16, 28, 2, 'wc', 6, 0, 0.17, true), d('end', 'とどめの', pct('HP4割以下の敵への傷'), 14, 28, 2, 'wc', 6, 0, 0.2, true),
   d('a:poison', '毒ぬりの', (n) => `${n}%で毒`, 10, 20, 1.4, 'w', 4, 0, 0.3, true), d('a:soft', '鎧割りの', (n) => `${n}%で守り低下`, 10, 20, 1.4, 'w', 4, 0, 0.36, true), d('a:stun', '痺れの', (n) => `${n}%で動きを止める`, 4, 9, 0.6, 'w', 3, 2, 0.8, true),
-  d('twin', '連撃の', (n) => `${n}%でもう一度当たる`, 7, 14, 1, 'w', 4, 2, 0.7, true), d('save', '長持ちの', (n) => `${n}%で回数が減らない`, 15, 35, 1.5, 'w', 5, 0, 0.09, true), d('spark', 'ひらめきの', pct('技のひらめき'), 3, 7, 0.4, 'wcp', 6, 0, 0.5, true),
+  d('twin', '連撃の', (n) => `${n}%でもう一度当たる`, 7, 14, 1, 'w', 4, 2, 0.7, true), d('save', '長持ちの', (n) => `${n}%で強度が減らない`, 15, 35, 1.5, 'w', 5, 0, 0.09, true), d('spark', 'ひらめきの', pct('技のひらめき'), 3, 7, 0.4, 'wcp', 6, 0, 0.5, true),
   d('ward', '堅い', (n) => (n > 0 ? `受ける傷−${n}%` : `受ける傷+${-n}%`), 3, 7, 0.6, 'acp', 12, 0, 1.1), d('dodge', '身かわしの', (n) => `${n}%で攻撃をかわす`, 3, 7, 0.4, 'ac', 6, 0, 1.1),
   d('thorn', '棘の', (n) => `受けた傷の${n}%を返す`, 15, 30, 2.4, 'a', 6, 0, 0.14), d('regen', '息吹の', (n) => `毎ターンHP${n}%回復`, 1, 3, 0.25, 'acp', 6, 0, 2.4), d('clear', '清めの', (n) => `${n}%で不調を防ぐ`, 18, 36, 2, 'ac', 5, 0, 0.09),
   d('heal', '慈しみの', pct('手当てと回復魔法'), 14, 28, 2, 'cp', 5, 0, 0.12), d('spell', '呪文の', pct('魔法の傷'), 8, 16, 1.2, 'cp', 6, 0, 0.35),
   d('gold', '幸運の', pct('戦いで得るお金'), 12, 28, 2, 'c', 5, 0, 0.1), d('luck', '星めぐりの', pct('良い品の出やすさ'), 8, 18, 1, 'c', 5, 0, 0.2), d('learn', '学びの', pct('旅の経験'), 12, 26, 1, 'c', 5, 0, 0.18),
   d('aim', '見切りの', (n) => `冒険の判定の腕前${sign(n)}`, 1, 1, 0, 'c', 3, 3, 8), d('grit', '不屈の', () => '1度の戦いに1回、LP1で踏みとどまる', 1, 1, 0, 'ac', 2.5, 4, 12),
   d('rage', '逆境の', (n) => `HPが減るほど傷が増す（最大+${n}%）`, 20, 36, 2, 'wc', 4, 1, 0.2, true),
+  // 鍛えた品の重さ
+  d('miss', '', (n) => `${n}%で空を切る`, 0, 0, 0, '', 0, 0, -0.7, true),
   // タレントだけに付く
   d('hpp', '', pct('最大HP'), 0, 0, 0, '', 0, 0, 0.6),
 ];
@@ -91,7 +94,7 @@ const NICK = [['夜', '灰', '月', '骨', '紅', '霜', '鴉', '影', '竜', '�
 export function craft(def: string, hard: number, o: { luck?: number; min?: number; rar?: number } = {}): Weapon {
   const base = WEAPON[def]; const rar = o.rar ?? rollRarity(hard, o.luck ?? 0, o.min ?? 0); const on: On = base ? 'w' : WEAR[def]!.slot ? 'c' : 'a'; const hex = rar >= 1 && rar < 4 && chance(0.1); const mods = rollMods(on, rar + (hex ? 1 : 0), hard, hex ? 0.3 : 0);
   if (hex) mods.push(chance(0.4) ? { id: 'ward', n: -Math.round(4 + hard * 0.5) } : chance(0.5) ? { id: 'hp', n: -Math.round(14 + hard * 4) } : { id: pick(STATS), n: -Math.round(2 + hard * 0.4) }); const merged = Object.entries(addUp(mods)).filter(([, n]) => n !== 0).map(([id, n]) => ({ id, n }));
-  const top = base ? Math.max(12, Math.round(base.dur * (0.8 + rnd() * 0.5))) : 1; return { id: 0, def, dur: top, plus: 0, rar, q: Math.round((0.88 + rnd() * 0.26 + rar * 0.015) * 100) / 100, top, mods: merged, ...(rar === RAR_MAX ? { nick: pick(NICK[0]) + pick(NICK[1]) } : {}), ...(hex ? { hex } : {}), ...(rar >= 2 && chance(0.1 + rar * 0.04) ? { runes: [{ k: keyOf(pick(RECIPES)), lv: rar >= 4 ? 3 : rar >= 3 ? 2 : 1 }] } : {}) };
+  const top = base ? Math.max(12, Math.round(base.dur * (0.8 + rnd() * 0.5))) : 1; return { id: 0, def, dur: top, plus: 0, used: 0, rar, q: Math.round((0.88 + rnd() * 0.26 + rar * 0.015) * 100) / 100, top, mods: merged, ...(rar === RAR_MAX ? { nick: pick(NICK[0]) + pick(NICK[1]) } : {}), ...(hex ? { hex } : {}), ...(rar >= 2 && chance(0.1 + rar * 0.04) ? { runes: [{ k: keyOf(pick(RECIPES)), lv: rar >= 4 ? 3 : rar >= 3 ? 2 : 1 }] } : {}) };
 }
 /** その深さで見つかる品。3つに1つは防具か飾り */
 export function find(rank: number, hard: number, o: { luck?: number; min?: number; only?: 'w' | 'x' } = {}): Weapon {
@@ -102,20 +105,48 @@ export function own(x: Pick<Game, 'weapons' | 'wears' | 'seq'>, w: Weapon): Weap
 
 /* ───── 品の値 ───── */
 export const topOf = (w: Weapon) => w.top;
-export const weaponPower = (w: Weapon | undefined) => (w && WEAPON[w.def] ? Math.round(WEAPON[w.def]!.power * w.q * (1 + w.plus * 0.12)) : 6);
+/** 刃が立たなくなった武器。壊れはしないが、手入れをするまで、ろくに切れない */
+export const DULL = 0.3; export const dull = (w: Weapon | undefined) => !!w && !isWear(w) && w.dur <= 0;
+/** 手入れのできている時の威力 */
+export const fullPower = (w: Weapon) => Math.round(WEAPON[w.def]!.power * w.q * (1 + powOf(w) / 100));
+export const weaponPower = (w: Weapon | undefined) => (w && WEAPON[w.def] ? Math.max(1, Math.round(fullPower(w) * (dull(w) ? DULL : 1))) : 6);
+
+/* ───── 素材と、鍛えた道 ───── */
+/** この品に使ったときの変わり方。使えない素材は null */
+export const stepFor = (w: Pick<Weapon, 'def'>, x: Part): Step | null => (!isWear(w) ? x.w : WEAR[w.def]!.slot ? x.c : x.a);
+const stepsOf = (w: Weapon): Step[] => (w.steps ?? []).flatMap((id) => stepFor(w, PART[id]!) ?? []); const bodyOf = (w: Weapon): Step | null => (w.make ? stepFor(w, PART[w.make]!) : null);
+/** 素材で伸びた強さ(%)。体の素材は、鉄のぶんを差し引く */
+export const powOf = (w: Weapon) => { const b = bodyOf(w); return stepsOf(w).reduce((s, x) => s + x.pow, b ? b.pow - 10 : 0); };
+export const weightOf = (w: Weapon) => stepsOf(w).reduce((s, x) => s + x.wt, bodyOf(w)?.wt ?? 0);
+/** いちばん多く重ねた系統と、その数 */
+export function roadOfGear(w: Weapon): { road: Road; n: number; lv: number } | null { const c = new Map<Road, number>(); for (const id of w.steps ?? []) { const r = PART[id]!.road; c.set(r, (c.get(r) ?? 0) + 1); } const o = [...c].sort((a, b) => b[1] - a[1])[0]; return o ? { road: o[0], n: o[1], lv: ROAD_AT.filter((k) => o[1] >= k).length } : null; }
+/** 素材・道・重さから付く力 */
+function workMods(w: Weapon): Mod[] {
+  if (!w.make && !w.steps?.length) return []; const b = bodyOf(w); const out = [...(b?.mods ?? []), ...stepsOf(w).flatMap((x) => x.mods)]; const r = roadOfGear(w); if (r) out.push(...ROADS[r.road][!isWear(w) ? 'w' : WEAR[w.def]!.slot ? 'c' : 'a'].slice(0, r.lv).flat());
+  const wt = weightOf(w); if (wt && !isWear(w)) out.push(wt > 0 ? { id: 'miss', n: wt * MISS } : { id: 'twin', n: -wt * 2 }); else if (wt && !WEAR[w.def]!.slot) out.push({ id: 'spd', n: -wt }); return out;
+}
+/** 強度の上限を、素材から決め直す */
+export const TOP_MIN = 8; export const fitTop = (w: Weapon) => { if (!isWear(w) && w.shop) { w.top = Math.max(TOP_MIN, WEAPON[w.def]!.dur + (bodyOf(w)?.top ?? 0) + stepsOf(w).reduce((s, x) => s + x.top, 0)); w.dur = Math.min(w.dur, w.top); } return w; };
+/** 店に並ぶ品と、はじめから持つ品。出来はいつも同じで、体の素材だけがちがう */
+export const plain = (def: string, make?: string, steps: string[] = []): Weapon => { const w = fitTop({ id: 0, def, dur: 999, plus: steps.length, used: 0, rar: 0, q: 1, top: WEAPON[def]?.dur ?? 1, mods: [], shop: true, ...(make && make !== 'iron' ? { make } : {}), ...(steps.length ? { steps } : {}) }); w.dur = w.top; return w; };
+/** つぎの1段に要る使い込み。強度を使いきった武器は、いつでも鍛えられる */
+export const needOf = (w: Weapon) => Math.round((isWear(w) ? 30 : WEAPON[w.def]!.dur) * Math.min(1, 0.22 + w.plus * 0.1));
+export const ripe = (w: Weapon) => (w.used ?? 0) >= needOf(w) || dull(w);
+export const wearIn = (w: Weapon, n: number) => { if (w.shop) w.used = Math.min(needOf(w), (w.used ?? 0) + n); };
 /** 効き目のすべて。防具と飾りは、はじめから持つ効果も鍛えると伸びる */
 /** 武器と防具に付いた効果。街の刻印もふくむ */
-export const addedMods = (w: Weapon): Mod[] => (w.brand || w.runes ? [...w.mods, ...(w.brand ? [w.brand.mod] : []), ...runeMods(w)] : w.mods);
+export const addedMods = (w: Weapon): Mod[] => (w.brand || w.runes || w.make || w.steps ? join(w.mods, workMods(w), w.brand ? [w.brand.mod] : [], runeMods(w)) : w.mods);
+const join = (...l: (readonly Mod[])[]): Mod[] => Object.entries(addUp(l.flat())).flatMap(([id, n]) => (n ? [{ id, n }] : []));
 /* 付与した魔法は、ひとりでに放たれるほかに、品そのものも少し強くする。武器は属性をまとい、防具は堅く、飾りは魔法を強くする */
 export const RUNE_MAX = 5;
 /** 魔法を付けられる数。希少度で増える */
-export const slotsOf = (w: Pick<Weapon, 'rar'>) => (w.rar >= 4 ? 3 : w.rar >= 2 ? 2 : 1);
+export const slotsOf = (w: Pick<Weapon, 'rar' | 'plus'>) => (w.rar >= 4 || w.plus >= 6 ? 3 : w.rar >= 2 || w.plus >= 3 ? 2 : 1);
 const runeMods = (w: Weapon): Mod[] => (w.runes ?? []).map((r) => (!isWear(w) ? { id: `e:${RECIPE[r.k]!.el}`, n: 2 + r.lv * 2 } : WEAR[w.def]!.slot ? { id: 'spell', n: 1 + r.lv * 2 } : { id: 'ward', n: r.lv }));
-export const modsOf = (w: Weapon): Mod[] => { const b = WEAR[w.def]; return b ? [...b.base.map((m) => (isSkill(m) || m.id === 'aim' || m.n < 0 ? m : { id: m.id, n: Math.max(1, Math.round(m.n * w.q * (1 + w.plus * 0.12))) })), ...addedMods(w)] : addedMods(w); };
-export const weaponName = (w: Weapon) => { const m = w.mods.find((x) => x.n > 0); const n = defOf(w).name; return (w.nick ? `${n}「${w.nick}」` : (m ? MOD[m.id]!.pre : '') + n) + (w.plus ? `+${w.plus}` : ''); };
+export const modsOf = (w: Weapon): Mod[] => { const b = WEAR[w.def]; return b ? join(b.base.map((m) => (isSkill(m) || m.id === 'aim' || m.n < 0 ? m : { id: m.id, n: Math.max(1, Math.round(m.n * w.q * (1 + powOf(w) / 100))) })), addedMods(w)) : addedMods(w); };
+export const weaponName = (w: Weapon) => { const m = w.mods.find((x) => x.n > 0); const n = defOf(w).name; const r = roadOfGear(w); return (w.nick ? `${n}「${w.nick}」` : (m ? MOD[m.id]!.pre : '') + (r?.lv ? `${ROADS[r.road].name}・` : '') + n + (w.make ? `〈${PART[w.make]!.name}〉` : '')) + (w.plus ? `+${w.plus}` : ''); };
 /** 振るったときだけ効くもの */
 export const localMods = (w: Weapon | undefined) => (w && !isWear(w) ? addedMods(w).filter((m) => MOD[m.id]!.local) : []);
-export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35, 1.9, 2.7, 4][w.rar]! * (w.hex ? 0.75 : 1)) + (w.runes ?? []).reduce((s, r) => s + r.lv * 70, 0);
+export const valueOf = (w: Weapon) => Math.round(defOf(w).price * w.q * [1, 1.35, 1.9, 2.7, 4][w.rar]! * (w.hex ? 0.75 : 1) * (1 + (w.make ? PART[w.make]!.tier * 0.12 : 0))) + (w.runes ?? []).reduce((s, r) => s + r.lv * 70, 0);
 /** 出来の言葉 */
 export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '最高の出来' : w.q >= 1.03 ? '良い出来' : w.q >= 0.95 ? 'ふつうの出来' : '粗い出来');
 
@@ -125,7 +156,3 @@ export function refit(x: Pick<Game, 'weapons' | 'wears'> & Partial<Pick<Game, 'p
 }
 /** 不調を与える効果 */
 export const AIL_MODS: [string, Ail, number][] = [['a:poison', 'poison', 3], ['a:soft', 'soft', 2], ['a:stun', 'stun', 1]];
-/** 効果だけを打ち直す */
-export function retune(w: Weapon, hard: number) { const on: On = !isWear(w) ? 'w' : WEAR[w.def]!.slot ? 'c' : 'a'; w.mods = rollMods(on, Math.max(1, w.rar), hard); if (w.rar === 0) w.rar = 1; delete w.hex; }
-/** 効果を1つ足して、希少度を上げる */
-export function engrave(w: Weapon, hard: number): Mod | null { if (w.rar >= RAR_MAX) return null; const on: On = !isWear(w) ? 'w' : WEAR[w.def]!.slot ? 'c' : 'a'; const m = rollMod(on, hard, w.mods.map((x) => x.id)); if (!m) return null; w.mods.push(m); w.rar += 1; if (w.rar === RAR_MAX) w.nick = pick(NICK[0]) + pick(NICK[1]); return m; }

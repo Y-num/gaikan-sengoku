@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import * as G from '../src/saga/game';
 import * as U from '../src/saga/rune';
 import { ELEMS } from '../src/saga/kinds';
-import { WEARS, craft, modsOf, own, refit } from '../src/saga/gear';
+import { WEARS, craft, modsOf, own, plain, refit } from '../src/saga/gear';
 import { RECIPES, artId, keyOf } from '../src/saga/weave';
 import { artsFor } from '../src/saga/grow';
 import { endRound, foeAct, side, startBattle, unleash } from '../src/saga/fight';
@@ -22,7 +22,7 @@ const names = (ev: BattleEvent[]) => ev.flatMap((e) => (e.t === 'act' ? [e.name]
 describe('品への付与', () => {
   it('つくった魔法だけを、枠のある品に、素材を払って付けられる', () => {
     const g = rich(); const w = arm(g); w.rar = 0; expect(U.imbue(g, w, 'earth:bolt:none')).toBe(false); g.bag.iron = 0; expect(U.runeLack(g, 'fire', U.imbueCost(g, w, RAIN))).toMatch('足りない'); expect(U.imbue(g, w, RAIN)).toBe(false); g.bag.iron = 3; const gold = g.gold; const c = U.imbueCost(g, w, RAIN);
-    expect(U.imbue(g, w, RAIN)).toBe(true); expect(w.runes).toEqual([{ k: RAIN, lv: 1 }]); expect(g.bag.iron).toBe(2); expect(g.gold).toBe(gold - c.gold); expect(g.lab.motes.metal).toBe(99 - c.motes.metal!); expect(U.imbue(g, w, BOLT)).toBe(false); w.rar = 2; expect(U.imbue(g, w, RAIN)).toBe(false); expect(U.imbue(g, w, BOLT)).toBe(true); expect([0, 1, 2, 3, 4].map((rar) => U.slotsOf({ rar }))).toEqual([1, 1, 2, 2, 3]);
+    expect(U.imbue(g, w, RAIN)).toBe(true); expect(w.runes).toEqual([{ k: RAIN, lv: 1 }]); expect(g.bag.iron).toBe(2); expect(g.gold).toBe(gold - c.gold); expect(g.lab.motes.metal).toBe(99 - c.motes.metal!); expect(U.imbue(g, w, BOLT)).toBe(false); w.rar = 2; expect(U.imbue(g, w, RAIN)).toBe(false); expect(U.imbue(g, w, BOLT)).toBe(true); expect([0, 1, 2, 3, 4].map((rar) => U.slotsOf({ rar, plus: 0 }))).toEqual([1, 1, 2, 2, 3]); expect([0, 3, 6].map((plus) => U.slotsOf({ rar: 0, plus }))).toEqual([1, 2, 3]);
     expect(modsOf(w).some((m) => m.id === 'e:fire')).toBe(true);
   });
   it('強めると段が上がり、しくじっても下がらない。大成功は2段、上限は5段', () => {
@@ -46,16 +46,16 @@ describe('品への付与', () => {
   });
   it('はがすと魔素にもどり、知らない魔法は魔導書に写せる。移す、とかすもできる', () => {
     const g = rich(); const w = arm(g); w.runes = [{ k: BOLT, lv: 2 }]; g.lab.motes.fire = 0; expect(U.peel(g, w, w.runes[0]!).fresh).toBe(false); expect(g.lab.motes.fire).toBe(3); expect(w.runes).toBeUndefined(); const k = 'earth:lance:none'; w.runes = [{ k, lv: 1 }]; expect(U.peel(g, w, w.runes[0]!).fresh).toBe(true); expect(g.lab.made[k]).toBe(1);
-    const x = own(g, craft(w.def, 1, { rar: 0 })); w.runes = [{ k: RAIN, lv: 4 }]; expect(U.homes(g, w, w.runes[0]!)).toContain(x); expect(U.melt(g, w)).toBeNull(); expect(U.move(g, w, w.runes[0]!, x)).toBe(true); expect(x.runes).toEqual([{ k: RAIN, lv: 4 }]); expect(w.runes).toBeUndefined(); const metal = g.lab.motes.metal = 0; expect(U.melt(g, x)).toBeTruthy(); expect(g.lab.motes.metal).toBeGreaterThan(metal); expect(g.weapons).not.toContain(x);
+    const found = own(g, craft(w.def, 1, { rar: 2 })); const x = own(g, plain(w.def)); w.runes = [{ k: RAIN, lv: 4 }]; expect(U.homes(g, w, w.runes[0]!)).not.toContain(found); found.runes = undefined; expect(U.imbue(g, found, RAIN)).toBe(false); expect(U.homes(g, w, w.runes[0]!)).toContain(x); expect(U.melt(g, w)).toBeNull(); expect(U.move(g, w, w.runes[0]!, x)).toBe(true); expect(x.runes).toEqual([{ k: RAIN, lv: 4 }]); expect(w.runes).toBeUndefined(); const metal = g.lab.motes.metal = 0; expect(U.melt(g, x)).toBeTruthy(); expect(g.lab.motes.metal).toBeGreaterThan(metal); expect(g.weapons).not.toContain(x);
   });
-  it('セーブに残り、こわれた中身は捨てる。打ち直しや刻みでは消えない', () => {
-    const g = rich(); const w = arm(g); w.rar = 2; w.runes = [{ k: RAIN, lv: 4 }]; G.reforge(g, w.id); G.carve(g, w.id); expect(w.runes).toEqual([{ k: RAIN, lv: 4 }]); g.lab.tries[`r:${RAIN}`] = 2; const raw = JSON.parse(JSON.stringify(g)); const h = G.revive(raw)!; expect(arm(h).runes).toEqual([{ k: RAIN, lv: 4 }]); expect(h.lab.tries[`r:${RAIN}`]).toBe(2);
+  it('セーブに残り、こわれた中身は捨てる。鍛えても消えない', () => {
+    const g = rich(); const w = arm(g); w.rar = 2; w.runes = [{ k: RAIN, lv: 4 }]; w.used = 999; expect(G.forge(g, w.id, 'iron')).toBe(true); expect(w.runes).toEqual([{ k: RAIN, lv: 4 }]); g.lab.tries[`r:${RAIN}`] = 2; const raw = JSON.parse(JSON.stringify(g)); const h = G.revive(raw)!; expect(arm(h).runes).toEqual([{ k: RAIN, lv: 4 }]); expect(h.lab.tries[`r:${RAIN}`]).toBe(2);
     raw.weapons.find((x: Weapon) => x.id === w.id).runes = [{ k: 'nope', lv: 2 }, { k: RAIN, lv: 99 }, { k: RAIN, lv: 1 }, null]; expect(arm(G.revive(raw)!).runes).toEqual([{ k: RAIN, lv: 5 }]);
   });
   it('良い品には、はじめから魔法が宿っていることがある', () => { const n = (rar: number) => Array.from({ length: 400 }, () => craft('catclaw', 3, { rar })).filter((w) => w.runes).length / 400; expect(n(1)).toBe(0); expect(n(2)).toBeGreaterThan(0.1); expect(n(4)).toBeGreaterThan(0.18); });
   it('鍛冶屋への頼みを読み取る', () => {
     const g = rich(); const w = arm(g); wear(g, 0); const ask = (s: string) => U.readOrder(g, s, nameOf);
     expect(ask('剣に炎の雨を付けて')).toMatchObject({ job: 'imbue', k: RAIN, unknown: false }); expect(ask('鎧に回復の魔法をまとわせたい')).toMatchObject({ job: 'imbue', k: HEAL }); expect(U.placeOf(ask('鎧に回復の魔法をまとわせたい')!.w)).toBe(1); expect(ask('武器に風の魔法を込めて')).toMatchObject({ job: 'imbue', k: null, unknown: true }); expect(ask('プラズマレインを武器に')).toMatchObject({ k: RAIN });
-    expect(ask('武器を鍛えて')?.job).toBe('forge'); expect(ask('武器を直して')?.job).toBe('repair'); expect(ask('武器を打ち直して')?.job).toBe('retune'); expect(ask('武器を強くして')?.job).toBe('forge'); w.runes = [{ k: RAIN, lv: 1 }]; expect(ask('武器の魔法を強くして')).toMatchObject({ job: 'boost', w: { id: w.id } }); expect(ask('魔法をはがして')).toMatchObject({ job: 'peel', w: { id: w.id } }); expect(ask('いらない品をとかして')?.job).toBe('melt'); expect(ask('今日はいい天気だね')).toBeNull();
+    expect(ask('武器を鍛えて')?.job).toBe('forge'); expect(ask('武器を直して')?.job).toBe('repair'); expect(ask('武器を打ち直して')?.job).toBe('retune'); expect(ask('武器を強くして')?.job).toBe('forge'); w.runes = [{ k: RAIN, lv: 1 }]; expect(ask('武器の魔法を強くして')).toMatchObject({ job: 'boost', w: { id: w.id } }); expect(ask('魔法をはがして')).toMatchObject({ job: 'peel', w: { id: w.id } }); expect(ask('武器を鋼で鍛えて')).toMatchObject({ job: 'forge', part: 'alloy' }); expect(ask('武器に黒鋼を使って')).toMatchObject({ job: 'forge', part: 'steel' }); expect(ask('武器に刻印を押して')?.job).toBe('brand'); expect(ask('いらない品をとかして')?.job).toBe('melt'); expect(ask('今日はいい天気だね')).toBeNull();
   });
 });

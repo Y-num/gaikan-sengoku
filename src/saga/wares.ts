@@ -48,7 +48,7 @@ export const TOWNS: Town[] = [
 ];
 export const TOWN: Record<string, Town> = Object.fromEntries(TOWNS.map((x) => [x.id, x]));
 export const TOWN_IDS = TOWNS.map((x) => x.id);
-/** 店の段が上がる信用の量 */
+/** 流通レベルが上がる信用の量 */
 export const TRUST_AT = [0, 25, 70, 150, 280] as const; export const SHOP_TOP = TRUST_AT.length;
 export const shopLv = (trust: number) => TRUST_AT.filter((n) => trust >= n).length;
 /** 5段にした街からの贈り物。ずっと隊に効く */

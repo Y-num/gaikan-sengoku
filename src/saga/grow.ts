@@ -3,7 +3,7 @@ import { present } from './crew';
 import type { Game, Kind, Member, Mod, Panel, Stat, Weapon } from './types';
 import { LINES, SLOTS, TRIS, openSlots, slotStat, touch } from './rank';
 import { ALL_KINDS, ARMS, KINDS, STATS, isArms, isElem, type Group } from './kinds';
-import { addUp, craft, isWear, localMods, modWorth, modsOf, own, refit, rollMod, weaponName, weaponPower, WEAR } from './gear';
+import { MOD, addUp, addedMods, fullPower, isWear, localMods, plain, modWorth, modsOf, own, refit, rollMod, weaponName, weaponPower, WEAR } from './gear';
 import { PERSON, PEOPLE } from './people';
 import { ARTS, artsOf, baseArt } from './arts';
 import { FORM, RECIPE, artId } from './weave';
@@ -51,7 +51,7 @@ export const skillOf = (m: Member, k: Kind) => sheetOf(m).skills[k] ?? 0;
 
 export function newMember(g: { weapons: Weapon[]; wears: Weapon[]; seq: number }, id: string, lift = 0): Member {
   const p = PERSON[id]!; const arms: [number | null, number | null] = [null, null];
-  p.arms.forEach((d, i) => { arms[i] = own(g, craft(d, 1 + lift)).id; });
+  p.arms.forEach((d, i) => { arms[i] = own(g, plain(d, undefined, Array.from({ length: Math.min(3, lift) }, () => 'iron'))).id; });
   // 途中で加わる仲間は、物語の進みに合わせてパネルが育っている
   const board = Array.from({ length: SLOTS }, (_, i) => p.board[i] ?? null).map((x) => (x ? { kind: x.kind, lv: clamp(x.lv + Math.floor(lift / 2), 1, 5) } : null));
   const m: Member = { id, hp: 0, lp: p.lp, board, arts: [...(p.arts ?? [])], spells: [], arms, grown: lift * 8, used: {}, know: {}, prac: {}, rank: 0, merit: Math.round(lift * 3), orbs: 0, open: [], wear: [null, null], gear: [], gifts: [], boost: [], ...(p.seat ? { tower: { rank: p.seat, pts: p.seat > 1 ? 8 : 0 } } : {}) };
@@ -61,7 +61,7 @@ export function newMember(g: { weapons: Weapon[]; wears: Weapon[]; seq: number }
 /** いま使える技。持っている武器の基本技とひらめいた技、パネルで覚えた術 */
 export function artsFor(g: Game, m: Member): { art: string; weapon: number | null }[] {
   const out: { art: string; weapon: number | null }[] = []; const sk = sheetOf(m).skills;
-  for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (!w || w.dur <= 0) continue; const k = WEAPON[w.def]!.kind; for (const a of artsOf(k)) if ((a.tier === 0 || m.arts.includes(a.id)) && !out.some((o) => o.art === a.id)) out.push({ art: a.id, weapon: w.id }); }
+  for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (!w) continue; const k = WEAPON[w.def]!.kind; for (const a of artsOf(k)) if ((a.tier === 0 || m.arts.includes(a.id)) && !out.some((o) => o.art === a.id)) out.push({ art: a.id, weapon: w.id }); }
   for (const id of m.arms) { const w = g.weapons.find((x) => x.id === id); if (w && w.dur > 0) for (const r of w.runes ?? []) { const art = artId(r.k, Math.min(3, Math.ceil(r.lv / 2))); if (r.lv >= 3 && !out.some((o) => o.art === art)) out.push({ art, weapon: w.id }); } }
   if (!out.some((o) => ARTS[o.art]!.kind === 'fist')) for (const a of artsOf('fist')) if (a.tier === 0 || m.arts.includes(a.id)) out.push({ art: a.id, weapon: null });
   for (const k of ALL_KINDS) if (isElem(k) && sk[k]) for (const a of artsOf(k)) if (sk[k]! >= (a.tier >= 4 ? 5 : a.tier > 0 ? 3 : 1)) out.push({ art: a.id, weapon: null });
@@ -78,12 +78,12 @@ export const spareWear = (g: Game, slot?: 0 | 1) => g.wears.filter((w) => (slot 
 export const canHold = (id: string, w: Weapon) => isWear(w) || !PERSON[id]?.claw || WEAPON[w.def]!.kind === 'fist';
 /** その人が持ったときの良さ。武器は得意なほど、振るう時の効果も数える */
 export function fitOf(m: Member, w: Weapon): number {
-  if (isWear(w)) return own2(m, modsOf(w)) + 0.1 + (w.runes ?? []).reduce((s, r) => s + r.lv, 0); if (!canHold(m.id, w)) return 0; const k = WEAPON[w.def]!.kind; const s = sheetOf(m); const loc = localMods(w); return (weaponPower(w) + s.stats[KINDS[k].stat] * 1.15) * (1 + (s.skills[k] ?? 0) * 0.12 + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 0.12 : 0)) * (1 + modWorth(loc) / 90 + (w.runes ?? []).reduce((s, r) => s + r.lv, 0) * 0.03) + own2(m, w.mods.filter((x) => !loc.includes(x)));
+  if (isWear(w)) return own2(m, modsOf(w)) + 0.1 + (w.runes ?? []).reduce((s, r) => s + r.lv, 0); if (!canHold(m.id, w)) return 0; const k = WEAPON[w.def]!.kind; const s = sheetOf(m); const loc = localMods(w); return (fullPower(w) + s.stats[KINDS[k].stat] * 1.15) * (1 + (s.skills[k] ?? 0) * 0.12 + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 0.12 : 0)) * (1 + modWorth(loc) / 90 + (w.runes ?? []).reduce((s, r) => s + r.lv, 0) * 0.03) + own2(m, addedMods(w).filter((x) => !MOD[x.id]!.local));
 }
 const own2 = (m: Member, ms: Mod[]) => ms.reduce((v, x) => { const k = x.id.startsWith('k:') ? (x.id.slice(2) as Kind) : null; if (k && isArms(k)) return v + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 6 : 0) * x.n; const st = STATS.find((q) => q === x.id); return v + modWorth([x]) * (st ? 0.4 + PERSON[m.id]!.apt[st] * 0.22 : 1); }, 0);
 /** 持ち物の中から、いちばん合う装備を選んで身につける。変わった数を返す */
 export function dressUp(g: Game, m: Member): number {
-  let n = 0; const mine = [...spare(g), ...g.weapons.filter((w) => m.arms.includes(w.id))].filter((w) => w.dur > 0 && canHold(m.id, w)).sort((a, b) => fitOf(m, b) - fitOf(m, a)); const a = mine[0]; const b = mine.find((w) => a && WEAPON[w.def]!.kind !== WEAPON[a.def]!.kind && fitOf(m, w) > fitOf(m, a) * 0.55) ?? mine[1]; const arms: Member['arms'] = [a?.id ?? null, b?.id ?? null];
+  let n = 0; const mine = [...spare(g), ...g.weapons.filter((w) => m.arms.includes(w.id))].filter((w) => canHold(m.id, w)).sort((a, b) => fitOf(m, b) - fitOf(m, a)); const a = mine[0]; const b = mine.find((w) => a && WEAPON[w.def]!.kind !== WEAPON[a.def]!.kind && fitOf(m, w) > fitOf(m, a) * 0.55) ?? mine[1]; const arms: Member['arms'] = [a?.id ?? null, b?.id ?? null];
   if (arms.some((x, i) => x !== null && !m.arms.includes(x) && i < 2)) { n += arms.filter((x) => x !== null && !m.arms.includes(x)).length; m.arms = arms; }
   for (const s of [0, 1] as const) { const o = [...spareWear(g, s), ...g.wears.filter((w) => w.id === m.wear[s])].sort((x, y) => fitOf(m, y) - fitOf(m, x))[0]; if (o && o.id !== m.wear[s]) { m.wear[s] = o.id; n++; } } refit(g, m); return n;
 }

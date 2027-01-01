@@ -6,7 +6,7 @@ import { PLACES } from './places';
 import { ELEM } from './kinds';
 import { ITEMS } from './goods';
 import { craft, own } from './gear';
-import { dropWare, giveWare, lvOf, siteLv, siteOf, sitesAt, trust } from './towns';
+import { dropWare, giveWare, lvOf, profit, siteLv, siteOf, sitesAt, trust } from './towns';
 import { hear, knownTowns } from './sites';
 import { TOWN, WARE } from './wares';
 import { chance, clamp, irand, pick } from './rng';
@@ -51,17 +51,23 @@ export const boardSize = (g: Game, at: string) => 3 + (lvOf(g, at) >= 2 ? 1 : 0)
 export function pinUp(g: Game, rank: number, towns: string[]) { g.posts = {}; for (const at of towns) { const list: Quest[] = []; for (let i = 0; i < 20 && list.length < boardSize(g, at); i++) { const q = newQuest(g, at, rank, [...list, ...g.quests.filter((x) => x.at === at)].map((x) => x.form)); if (q) list.push(q); } g.posts[at] = list; } }
 /** 頼まれごとで名の出た場所は、地図に書きこまれる */
 const lead = (g: Game, q: Quest) => { const x = siteOfQuest(q); if (x) hear(g, x.id); };
-export function takeQuest(g: Game, id: string): boolean { if (g.quests.length >= QUEST_MAX) return false; for (const list of Object.values(g.posts)) { const i = list.findIndex((q) => q.id === id); if (i >= 0) { const [x] = list.splice(i, 1); g.quests.push(x!); lead(g, x!); return true; } } return false; }
+export function takeQuest(g: Game, id: string): boolean { if (taken(g) >= QUEST_MAX) return false; for (const list of Object.values(g.posts)) { const i = list.findIndex((q) => q.id === id); if (i >= 0) { const [x] = list.splice(i, 1); g.quests.push(x!); lead(g, x!); return true; } } return false; }
 export const dropQuest = (g: Game, id: string) => { g.quests = g.quests.filter((q) => q.id !== id); };
 /** 出来事を数える。果たしたクエストを返す */
 export function questStep(g: Game, stat: string, n = 1): Quest[] { const out: Quest[] = []; for (const q of g.quests) { if (q.stat !== stat || q.have >= q.need) continue; q.have = Math.min(q.need, q.have + n); if (q.have >= q.need) out.push(q); } return out; }
+/** 新しい土地への道を教わるための頼みごと。受けられる数には入らない */
+const ROAD_JOB: Record<string, [title: string, stat: string, need: number, text: string]> = { north: ['海図の切れはし', 'chest', 2, '海図の切れはしが、どこかの箱に入っている。宝箱を2つ開けて、さがしてほしい'], east: ['隊商の道', 'wins', 4, '隊商の道が荒れている。戦いに4回勝って、静かにしてほしい'], south: ['船の灯', 'lamp', 2, '夜の船が、灯を見失って困っている。消えた灯か装置を、2つともしてほしい'], high: ['空をふさぐもの', 'boss', 1, '雲の道に、大きな影が居すわっている。名のある敵を1体、たおしてほしい'] };
+export const roadQuest = (g: Game, to: string) => g.quests.find((q) => q.road === to);
+export function addRoad(g: Game, at: string, to: string, who: string): Quest { const [title, stat, need, text] = ROAD_JOB[TOWN[to]!.land]!; g.seq += 1; const q: Quest = { id: `q${g.seq}`, form: 'road', at, stat, need, have: 0, title, text, who, gold: 40, trust: 10, fame: 2, road: to }; g.quests.push(q); return q; }
+/** 受けている数。道の頼みは数えない */
+export const taken = (g: Game) => g.quests.filter((q) => !q.road).length;
 /** 品を届けるクエストは、手もとの数で決まる */
 export const haveOf = (g: Game, q: Quest) => (q.ware ? Math.min(q.need, g.goods[q.ware] ?? 0) : q.have);
 export const ready = (g: Game, q: Quest) => haveOf(g, q) >= q.need;
 /** 報告する。お礼をもらい、街の信用が上がる。品を届けるものは、頼まれた街でだけ渡せる */
 export function report(g: Game, id: string): { q: Quest; up: number | null; prize?: string } | null {
-  const q = g.quests.find((x) => x.id === id); if (!q || !ready(g, q) || (q.ware && q.at !== g.at)) return null; if (q.ware) dropWare(g, q.ware, q.need); g.gold += q.gold; if (q.gift) { const [k, n] = q.gift; if (WARE[k]) giveWare(g, k, n); else if (Object.hasOwn(ITEMS, k)) g.bag[k as ItemId] += n; } dropQuest(g, id); g.served += 1; let prize: string | undefined;
-  if (q.saga !== undefined) { g.sagas[q.at] = q.saga + 1; const s = SAGAS[q.at]![q.saga]!; if (s.prize) { const w = own(g, { ...craft(s.prize, 2 + TOWN[q.at]!.level * 1.6, { rar: 3 }), plus: 1 }); prize = w.def; } } return { q, up: trust(g, q.at, q.trust), ...(prize ? { prize } : {}) };
+  const q = g.quests.find((x) => x.id === id); if (!q || !ready(g, q) || (q.ware && q.at !== g.at)) return null; if (q.ware) dropWare(g, q.ware, q.need); g.gold += q.gold; if (q.gift) { const [k, n] = q.gift; if (WARE[k]) giveWare(g, k, n); else if (Object.hasOwn(ITEMS, k)) g.bag[k as ItemId] += n; } dropQuest(g, id); g.served += 1; if (q.road) hear(g, q.road); profit(g, 6 + q.trust / 2); let prize: string | undefined;
+  if (q.saga !== undefined) { g.sagas[q.at] = q.saga + 1; const s = SAGAS[q.at]![q.saga]!; if (s.prize) { const w = own(g, { ...craft(s.prize, 2 + TOWN[q.at]!.level * 1.6, { rar: 3 }), q: 1.16 }); prize = w.def; } } return { q, up: trust(g, q.at, q.trust), ...(prize ? { prize } : {}) };
 }
 export const giftText = (q: Quest) => (q.gift ? `${WARE[q.gift[0]]?.name ?? ITEMS[q.gift[0] as ItemId]?.name}×${q.gift[1]}` : '');
 
@@ -152,5 +158,5 @@ export const SAGAS: Record<string, Saga[]> = {
 };
 /** いま受けられる続きもの */
 export const sagaNow = (g: Game, at: string): Saga | undefined => { const i = g.sagas[at] ?? 0; return g.quests.some((x) => x.at === at && x.saga !== undefined) ? undefined : SAGAS[at]?.[i]; };
-export function takeSaga(g: Game, at: string): Quest | null { const s = sagaNow(g, at); const i = g.sagas[at] ?? 0; if (!s || g.quests.length >= QUEST_MAX) return null; const r = TOWN[at]!.level; g.seq += 1; const x: Quest = { id: `q${g.seq}`, form: 'saga', at, saga: i, stat: s.stat, need: s.need, have: 0, title: s.title, text: s.text, who: s.who, gold: 90 + r * 45 + i * 50, trust: 16 + i * 8, fame: 3 + i * 2, ...(s.ware ? { ware: s.ware } : {}) }; g.quests.push(x); lead(g, x); return x; }
+export function takeSaga(g: Game, at: string): Quest | null { const s = sagaNow(g, at); const i = g.sagas[at] ?? 0; if (!s || taken(g) >= QUEST_MAX) return null; const r = TOWN[at]!.level; g.seq += 1; const x: Quest = { id: `q${g.seq}`, form: 'saga', at, saga: i, stat: s.stat, need: s.need, have: 0, title: s.title, text: s.text, who: s.who, gold: 90 + r * 45 + i * 50, trust: 16 + i * 8, fame: 3 + i * 2, ...(s.ware ? { ware: s.ware } : {}) }; g.quests.push(x); lead(g, x); return x; }
 export const siteOfQuest = (x: Quest) => (x.stat.startsWith('site:') ? siteOf(x.stat.slice(5)) : undefined);

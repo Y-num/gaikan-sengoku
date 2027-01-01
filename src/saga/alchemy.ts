@@ -43,11 +43,11 @@ export const idle = (g: Game): Weapon[] => [...spare(g), ...spareWear(g)];
 export const fuseCost = (w: Weapon) => ({ gold: 60 * (w.rar + 1), motes: Object.fromEntries(ELEMS.map((e) => [e, 1 + w.rar])) as Record<Elem, number>, seat: w.rar + 1 >= RAR_MAX ? 3 : 2 });
 export function fuseLack(g: Game, a: Weapon, b: Weapon): string | null { const c = fuseCost(a); const pool = idle(g); if (a.id === b.id || !pool.some((w) => w.id === a.id) || !pool.some((w) => w.id === b.id)) return '予備の品が2ついる'; if (a.rar >= RAR_MAX) return 'これより上の品はない'; if (a.rar !== b.rar) return '同じ希少度の品がいる'; return barred(g, c.seat) ?? shortMote(g, c.motes) ?? (g.gold < c.gold ? 'お金が足りない' : null); }
 export const fuseCheck = (g: Game, a: Weapon): Check => { const x = alchemist(g, 'metal', fuseCost(a).seat); return check(g, x.k, Math.max(0, a.rar + 2 - (g.lab.tries['a:fuse'] ?? 0)), '品の錬成', x.m.id); };
-/** 形は1つ目の品から。効果は新しく決まり、付いていた魔法と鍛えた数は残る */
+/** 形は1つ目の品から。効果は新しく決まり、付いていた魔法は残る。できた品は、もう鍛えられない */
 export function fuse(g: Game, a: Weapon, b: Weapon, grade: Grade, hard: number): Made {
   const no = fuseLack(g, a, b); if (no) return { ok: false, boom: false, text: no, up: null }; const c = fuseCost(a); const who = alchemist(g, 'metal', c.seat).m; g.gold -= c.gold; for (const e of ELEMS) addMote(g, e, -c.motes[e]); const drop = (w: Weapon) => { g.weapons = g.weapons.filter((x) => x.id !== w.id); g.wears = g.wears.filter((x) => x.id !== w.id); };
   if (!won(grade)) { g.lab.tries['a:fuse'] = Math.min(4, (g.lab.tries['a:fuse'] ?? 0) + 1); if (grade === 'bomb') drop(b); return { ok: false, boom: grade === 'bomb', text: grade === 'bomb' ? `${weaponName(b)}が砕け散った。${weaponName(a)}は無事だ。` : '2つの品は、はじき合って離れた。どちらも無事だ。', up: merit(who, 1) }; }
-  delete g.lab.tries['a:fuse']; const x = craft(a.def, hard + (grade === 'great' ? 4 : 0), { rar: a.rar + 1 }); drop(a); drop(b); const runes = a.runes?.length ? a.runes : b.runes?.length ? b.runes : x.runes; const got = own(g, { ...x, plus: Math.max(a.plus, b.plus), ...(runes ? { runes } : {}) }); return { ok: true, boom: false, got, text: `2つの品がとけ合い、「${weaponName(got)}」になった。`, up: merit(who, grade === 'great' ? 4 : 3) };
+  delete g.lab.tries['a:fuse']; const x = craft(a.def, hard + (grade === 'great' ? 4 : 0), { rar: a.rar + 1 }); drop(a); drop(b); const runes = a.runes?.length ? a.runes : b.runes?.length ? b.runes : x.runes; const got = own(g, { ...x, ...(runes ? { runes } : {}) }); return { ok: true, boom: false, got, text: `2つの品がとけ合い、「${weaponName(got)}」になった。`, up: merit(who, grade === 'great' ? 4 : 3) };
 }
 
 /** 自由に書いた頼みを読む。魔法の話なら null */

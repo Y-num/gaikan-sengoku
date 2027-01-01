@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Cell, Game, WayId } from '../src/saga/types';
-import { arm, buyGear, carve, depart, finish, mainTale, newGame, putOn, reforge, reroll, rerollCost, retreat, revive } from '../src/saga/game';
+import { arm, buyGear, depart, finish, forge, mainTale, newGame, putOn, reforge, reroll, rerollCost, retreat, revive } from '../src/saga/game';
 import { HEROES } from '../src/saga/tales';
 import { floorTale } from '../src/saga/depths';
 import { mulberry32, setRandom } from '../src/saga/rng';
@@ -31,7 +31,7 @@ describe('装備', () => {
   it('同じ品でも、出来と効果がばらつく', () => { const seen = new Set(Array.from({ length: 200 }, () => { const w = craft('longsword', 4); return `${w.rar}${w.q.toFixed(2)}${w.mods.map(modText).join()}`; })); expect(seen.size).toBeGreaterThan(120); });
   it('希少度が高いほど効果が多く、知らない効果は出ない', () => { for (let i = 0; i < 600; i++) { const w = find(1 + (i % 8), 1 + (i % 9)); expect(w.rar).toBeLessThanOrEqual(RAR_MAX); expect(new Set(w.mods.map((m) => m.id)).size).toBe(w.mods.length); for (const m of w.mods) { expect(MOD[m.id], m.id).toBeTruthy(); expect(modText(m)).not.toMatch(/NaN|undefined/); } } const n = (rar: number) => craft('longsword', 5, { rar }).mods.length; expect(n(0)).toBeLessThan(n(2)); expect(n(2)).toBeLessThan(n(4)); });
   it('身につけると効果が乗り、はずすと戻る', () => { const g = newGame('noa'); const m = g.members.noa!; putOn(g, m, 0, null); putOn(g, m, 1, null); const was = sheetOf(m).max; const w = own(g, { ...find(5, 5, { only: 'x' }), mods: [{ id: 'hp', n: 50 }] }); const slot = g.wears.includes(w) ? (isWear(w) ? ([0, 1] as const).find((i) => { putOn(g, m, i, w.id); return revive(JSON.parse(JSON.stringify(g)))!.members.noa!.wear[i] === w.id; })! : 0) : 0; expect(sheetOf(m).max).toBeGreaterThanOrEqual(was + 40); putOn(g, m, 0, null); putOn(g, m, 1, null); expect(sheetOf(m).max).toBe(was); expect(slot).toBeGreaterThanOrEqual(0); });
-  it('買う・打ち直す・刻む・別の者へ渡す', () => { const g = newGame('noa'); g.gold = 1e6; const w = buyGear(g, g.stock[0]!)!; expect(g.weapons.includes(w) || g.wears.includes(w)).toBe(true); const x = own(g, craft('longsword', 5, { rar: 1 })); expect(carve(g, x.id)).toBeTruthy(); expect(x.rar).toBe(2); const old = JSON.stringify(x.mods); let moved = false; for (let i = 0; i < 6; i++) { reforge(g, x.id); moved ||= JSON.stringify(x.mods) !== old; } expect(moved).toBe(true); expect(x.rar).toBe(2); const [a, b] = g.party.map((id) => g.members[id]!); if (b) { arm(g, a!, 0, x.id); expect(a!.arms).toContain(x.id); } });
+  it('買って、鍛えて、打ち直して、別の者へ渡す', () => { const g = newGame('noa'); g.gold = 1e6; const w = buyGear(g, g.stock.find((x) => !isWear(x))!)!; expect(g.weapons).toContain(w); expect(w).toMatchObject({ shop: true, mods: [], rar: 0, q: 1 }); w.used = 999; g.bag.iron = 9; expect(forge(g, w.id, 'iron')).toBe(true); expect(w.plus).toBe(1); expect(reforge(g, w.id)).toBe(true); expect([w.plus, w.steps]).toEqual([0, undefined]); const [a, b] = g.party.map((id) => g.members[id]!); if (b) { arm(g, a!, 0, w.id); expect(a!.arms).toContain(w.id); } });
 });
 describe('天賦', () => {
   it('経験がたまると3枚が出て、旅が終わると消え、1つだけ刻める', () => {

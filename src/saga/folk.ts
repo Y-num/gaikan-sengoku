@@ -2,7 +2,8 @@
 import type { Game, Twist } from './types';
 import { FOES } from './foes';
 import { PLACES } from './places';
-import { FAR_MAX, FAR_TOWN, REGION, cleared, farName, farOpen, farReady, hear, knows, regionOpen, siteOf, sitesAt, sitesOf, townNeed, townReady, type Site } from './sites';
+import { FAR_MAX, FAR_TOWN, REGION, farName, farOpen, farReady, hear, knows, regionOpen, siteOf, sitesAt, sitesOf, townReady, type Site } from './sites';
+import { addRoad, roadQuest } from './quests';
 import { TOWN } from './wares';
 import { dropWare, trust } from './towns';
 import { hashPick } from './rng';
@@ -51,20 +52,21 @@ export function readWish(text: string): Wish | null {
   if (/あなた|君|きみ|おまえ|名前|だれ|誰|身の上|昔|家族|元気|仕事|調子|こんにちは|やあ|あいさつ/.test(s)) return { t: 'self' };
   return /場所|所|どこ|ダンジョン|迷宮|冒険|洞|穴|うわさ|噂|何か|なにか|面白|おもしろ|教え|近く|まわり|あたり/.test(s) ? { t: 'place' } : null;
 }
-/** 1つの街で、聞いたまま行っていない場所がこれだけあると、先にそちらをすすめられる */
-export const WAIT_MAX = 4; export const waiting = (g: Game, at: string) => sitesAt(g, at).filter((x) => !g.sites[x.id]);
+/** 聞いたまま、まだ行っていない場所 */
+export const waiting = (g: Game, at: string) => sitesAt(g, at).filter((x) => !g.sites[x.id]);
 /** まだ知らない近くの場所。決まった冒険地が先で、そのあとは、いくらでも出てくる */
 export function unheard(g: Game, at: string, n = 1): Site[] { const out = sitesOf(at).slice(1).filter((x) => !knows(g, x.id) && !g.sites[x.id]); for (let i = 0; out.length < n && i < 999; i++) { const id = `wild:${g.seed}:${at}:${i}`; if (!knows(g, id) && !g.sites[id]) out.push(siteOf(id)!); } return out; }
 /** 望みに合う場所をさがす */
 function seek(g: Game, at: string, w: Wish): Site | undefined { if (!w.kind && !w.twist && !w.lead) return unheard(g, at)[0]; const worth = (x: Site) => (w.lead ? (x.lead && w.lead.includes(x.lead) ? 9 : -9) : 0) + (w.twist ? (x.twist === w.twist ? 5 : -5) : 0) + (w.kind && x.kind === w.kind ? 2 : 0); return unheard(g, at, 60).map((x) => ({ x, v: worth(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0]?.x; }
 /** となりの街のうち、いま話してもらえるもの */
-export const roadTips = (g: Game, at: string, rank: number) => TOWN[at]!.roads.filter((id) => !knows(g, id) && townReady(g, id, rank));
-export const hasRoad = (g: Game, at: string, rank: number) => roadTips(g, at, rank).length > 0 || (at === FAR_TOWN && farReady(g));
-/** もう少し名が売れれば話してもらえる、となりの街までの数 */
-const short = (g: Game, at: string) => { const o = TOWN[at]!.roads.filter((id) => !knows(g, id)).map((id) => townNeed(id) - cleared(g)).filter((n) => n > 0); return o.length ? Math.min(...o) : 0; };
+export const roadTips = (g: Game, at: string, rank: number) => TOWN[at]!.roads.filter((id) => !knows(g, id) && townReady(id, rank));
+export const hasRoad = (g: Game, at: string, rank: number) => roadTips(g, at, rank).some((id) => !roadQuest(g, id)) || (at === FAR_TOWN && farReady(g));
+/** 新しい土地への道は、頼みを1つ果たすと教えてもらえる。口がうまければ、その場で聞き出せる。道で見つけてもよい */
+export const SMOOTH = 3;
+const SHUT: Record<string, string> = { castle: '「城への橋は、いまは上がったままだ。下りるときは、国じゅうに知れるさ」', cloud: '「雲の上への道か。空があれでは、鳥でも引き返す。……そのうち、晴れる日が来る」', dusk: '「夕暮れの先の街？　道はある。だが、いまは夜のほうが道をふさいでいる」' };
 
 /** 答え。got があれば、地図に書きこまれた */
-export interface Reply { lines: string[]; got?: { t: 'site' | 'town' | 'far'; id: string; name: string }; /** その人の、きょうの1つを使ったか */ spent: boolean; /** 新しくひらけた土地 */ land?: string; /** 話術で、ついでに聞き出せた下調べの深さ */ tip?: number }
+export interface Reply { lines: string[]; got?: { t: 'site' | 'town' | 'far'; id: string; name: string }; /** その人の、きょうの1つを使ったか */ spent: boolean; /** 新しくひらけた土地 */ land?: string; /** その場で引き受けたクエスト */ quest?: string; /** 話術で、ついでに聞き出せた下調べの深さ */ tip?: number }
 export const askedToday = (g: Game, id: string) => g.spoke[id] === g.day;
 const near = (g: Game, id: string) => { g.folk[id] = Math.min(99, (g.folk[id] ?? 0) + 1); };
 const say = (x: Site, key: string) => [`「${x.name}、という所がある。${x.desc}」`, x.kind === 'boss' ? hashPick([`「いるのは、${FOES[x.lead!]!.name}だ。腕に覚えがあるなら、行ってみるといい」`, `「${FOES[x.lead!]!.name}が居ついてから、だれも近づかない」`], key) : x.kind === 'gather' ? hashPick(['「手つかずの物が、まだ残っているはずだ」', '「拾いに行った者はいる。拾いきった者は、いない」'], key) : hashPick(['「奥まで行って、帰ってきた者の話は、まだ聞かない」', '「奥に何があるのか、わたしも知りたい」'], key)];
@@ -76,12 +78,13 @@ export function ask(g: Game, id: string, w: Wish, rank: number): Reply {
   if (askedToday(g, id)) return { lines: ['「きょう話せるのは、ここまでだ。また旅から帰ったら、寄ってくれ」'], spent: false };
   const use = () => { g.spoke[id] = g.day; near(g, id); };
   if (w.t === 'road') {
-    const to = roadTips(g, f.at, rank)[0]; if (to) { const fresh = !regionOpen(g, TOWN[to]!.land); hear(g, to); use(); return { lines: [`「${TIP[to]}」`, '「街の名は、' + PLACES[to]!.name + '。気をつけて行きな」'], got: { t: 'town', id: to, name: PLACES[to]!.name }, spent: true, ...(fresh ? { land: REGION[TOWN[to]!.land]!.name } : {}) }; }
+    const tips = roadTips(g, f.at, rank); const to = tips.find((x) => regionOpen(g, TOWN[x]!.land)) ?? tips.find((x) => !roadQuest(g, x)) ?? tips[0];
+    if (to && !regionOpen(g, TOWN[to]!.land) && talkOf(g) < SMOOTH) { const had = roadQuest(g, to); if (had) return { lines: [`「${REGION[TOWN[to]!.land]!.name}への道か。頼んだことが片づいたら、話すよ」`], spent: false }; const q = addRoad(g, f.at, to, `${f.role}の${f.name}`); use(); return { lines: [`「${REGION[TOWN[to]!.land]!.name}への道なら、知っている。ただし、先に1つ頼まれてくれ」`, `「${q.text}。それだけだ」`], quest: q.title, spent: true }; }
+    if (to) { const fresh = !regionOpen(g, TOWN[to]!.land); hear(g, to); use(); return { lines: [`「${TIP[to]}」`, '「街の名は、' + PLACES[to]!.name + '。気をつけて行きな」'], got: { t: 'town', id: to, name: PLACES[to]!.name }, spent: true, ...(fresh ? { land: REGION[TOWN[to]!.land]!.name } : {}) }; }
     if (f.at === FAR_TOWN && farReady(g) && farOpen(g) < FAR_MAX) { const k = farOpen(g) + 1; hear(g, `far:${k}`); use(); const name = farName(g, k); return { lines: ['「地図の端が、また逃げた。いや、広がったと言うべきかな」', `「見えたのは、${name}。まだ、だれの足あとも無い」`], got: { t: 'far', id: `far:${k}`, name }, spent: true, land: name }; }
-    const left = short(g, f.at); if (left) return { lines: [`「よその街の話か。……道中は楽じゃない。あと${left}か所は冒険地を果たしてきな。話は、それからだ」`], spent: false };
-    return { lines: [f.at === FAR_TOWN ? '「この先は、まだ霧の中だ。いちばん新しい土地で、もう少し足あとをつけてきてくれ」' : '「この街から行ける所は、もうぜんぶ教えたよ。よその街で聞けば、もっと先の話があるだろう」'], spent: false };
+    const shut = TOWN[f.at]!.roads.find((id) => !knows(g, id) && SHUT[id]); if (shut) return { lines: [SHUT[shut]!], spent: false };
+    return { lines: [f.at === FAR_TOWN ? '「この先は、まだ霧の中だ。いちばん新しい土地を、先に見てきてくれ」' : '「この街から行ける所は、もうぜんぶ教えたよ。よその街で聞けば、もっと先の話があるだろう」'], spent: false };
   }
-  if (waiting(g, f.at).length >= WAIT_MAX) return { lines: ['「教えた所に、まだ行っていないじゃないか。話の続きは、そのあとだ」'], spent: false };
   const x = seek(g, f.at, w); if (!x) return { lines: ['「そういう所は、このあたりでは聞かないな。ほかの話なら、ある」'], spent: false };
   hear(g, x.id); use(); const tip = Math.min(3, Math.floor(talkOf(g) / 2)); if (tip) tipSite(g, x.id, tip); return { lines: [...say(x, x.id), ...(tip ? ['「……あんた、聞き上手だな。中のことも、少し教えておこう」'] : [])], got: { t: 'site', id: x.id, name: x.name }, spent: true, ...(tip ? { tip } : {}) };
 }

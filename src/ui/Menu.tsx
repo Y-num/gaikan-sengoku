@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { Game } from '../saga/types';
 import { ITEMS, ITEM_IDS } from '../saga/goods';
+import { OWN_PARTS, PART, ROADS } from '../saga/parts';
 import { ELEM } from '../saga/kinds';
 import { PERSON, nameOf } from '../saga/people';
 import { PARTY, dismiss, mainTale, refresh, toggleParty, townPlace } from '../saga/game';
@@ -10,7 +11,7 @@ import { MOD, modText } from '../saga/gear';
 import { RANKS, keysOf, rankLock } from '../saga/rank';
 import { BONDS, bondsNow } from '../saga/bonds';
 import { MADE_MAX, madeCost } from '../saga/make';
-import { QUEST_MAX, ready } from '../saga/quests';
+import { ready } from '../saga/quests';
 import { townName } from '../saga/towns';
 import { WARES, wareTier } from '../saga/wares';
 import { SCHOOLS } from '../saga/spells';
@@ -34,7 +35,7 @@ export const MenuButton = ({ g, onClick }: { g: Game; onClick: () => void }) => 
 
 export function MainMenu({ first, onClose, onHelp, onSettings, make, onMap }: { onMap: (id: string) => void; first: Page; onClose: () => void; onHelp: () => void; onSettings: () => void; make: (id?: string) => void }) {
   const { game, busy } = useUI(); const g = game!; const out = !!g.trip || !!g.dive; const [page, setPage] = useState<Page>(first); const [who, setWho] = useState<string | null>(null); const [bye, setBye] = useState<string | null>(null); const main = mainTale(g); const go = (p: Page) => { sfx('page'); setPage(p); };
-  const items: [Page, string, string, boolean][] = [['quest', 'lore', `メイン「${main?.title ?? '結び'}」　サブ ${g.quests.length}/${QUEST_MAX}`, g.quests.some((q) => ready(g, q))], ['crew', 'party', `${Object.keys(g.members).length}人`, crewNews(g)], ['bag', 'chest', `道具 ${ITEM_IDS.reduce((n, i) => n + g.bag[i], 0)}　武具 ${g.weapons.length + g.wears.length}`, false], ['hall', 'ring', '実績・石碑・レリック・図鑑・行い', false]];
+  const items: [Page, string, string, boolean][] = [['quest', 'lore', `メイン「${main?.title ?? '結び'}」　サブ ${g.quests.length}`, g.quests.some((q) => ready(g, q))], ['crew', 'party', `${Object.keys(g.members).length}人`, crewNews(g)], ['bag', 'chest', `道具 ${ITEM_IDS.reduce((n, i) => n + g.bag[i], 0)}　武具 ${g.weapons.length + g.wears.length}`, false], ['hall', 'ring', '実績・石碑・レリック・図鑑・行い', false]];
   return <div className="screen main-menu" role="dialog" aria-label="メインメニュー">
     <header className="menu-head">{page !== 'home' && <button className="btn back" onClick={() => { sfx('cancel'); setPage('home'); }}>もどる</button>}<h2>{NAME[page]}</h2><button className="btn" onClick={() => { sfx('cancel'); onClose(); }}>閉じる</button></header>
     <div className="menu-body" key={page}>
@@ -58,7 +59,7 @@ export function MainMenu({ first, onClose, onHelp, onSettings, make, onMap }: { 
 function Holdings({ g, open }: { g: Game; open: (id: string) => void }) {
   const [p, setP] = useState(0); const owner = (wid: number) => Object.values(g.members).find((m) => m.arms.includes(wid) || m.wear.includes(wid))?.id; const gear = [...g.weapons, ...g.wears].sort((a, b) => Number(!owner(a.id)) - Number(!owner(b.id)) || b.rar - a.rar); const wares = WARES.filter((w) => g.goods[w.id]);
   return <><div className="seg">{['道具', '武具', '本', '特産品'].map((x, i) => <button key={x} className={p === i ? 'on' : ''} onClick={() => { sfx('tap'); setP(i); }}>{x}</button>)}</div>
-    {p === 0 && <><ul className="holds">{ITEM_IDS.map((i) => <li key={i} className={g.bag[i] ? '' : 'none'}><span><b>{ITEMS[i].name}</b><small>{ITEMS[i].desc}</small></span><em>{g.bag[i]}</em></li>)}</ul><h3>魔素</h3><ul className="holds motes-row">{SCHOOLS.map((e) => <li key={e}><i className="mote" style={{ background: ELEM[e].color }} /><b>{ELEM[e].name}</b><em>{g.lab.motes[e]}</em></li>)}</ul></>}
+    {p === 0 && <><ul className="holds">{ITEM_IDS.map((i) => <li key={i} className={g.bag[i] ? '' : 'none'}><span><b>{ITEMS[i].name}</b><small>{ITEMS[i].desc}</small></span><em>{g.bag[i]}</em></li>)}</ul>{OWN_PARTS.some((k) => g.parts[k]) && <><h3>鍛える素材</h3><ul className="holds">{OWN_PARTS.filter((k) => g.parts[k]).map((k) => <li key={k}><span><b>{PART[k]!.name}</b><small>{ROADS[PART[k]!.road].word}系　{PART[k]!.desc}</small></span><em>{g.parts[k]}</em></li>)}</ul></>}<h3>魔素</h3><ul className="holds motes-row">{SCHOOLS.map((e) => <li key={e}><i className="mote" style={{ background: ELEM[e].color }} /><b>{ELEM[e].name}</b><em>{g.lab.motes[e]}</em></li>)}</ul></>}
     {p === 1 && (gear.length ? gear.map((w) => { const o = owner(w.id); return <GearRow key={w.id} w={w} onClick={() => { if (!o) return; sfx('tap'); open(o); }} right={o ? PERSON[o]!.name : '予備'} />; }) : <p className="hint">まだ持っていません。</p>)}
     {p === 2 && (g.books.length ? <Books g={g} /> : <p className="hint">まだ持っていません。</p>)}
     {p === 3 && (wares.length ? <ul className="holds">{wares.map((w) => { const k = wareTier(g.goods[w.id]!); return <li key={w.id}><span><b>{w.name}</b><small>{townName(w.town)}の名産{k ? `　${MOD[w.mod]!.text(w.tiers[k - 1]!)}` : ''}</small></span><em>{g.goods[w.id]}</em></li>; })}</ul> : <p className="hint">まだ持っていません。</p>)}</>;
