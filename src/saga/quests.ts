@@ -33,6 +33,7 @@ const FORMS: Form[] = [
   { id: 'sway', from: 2, w: 3, make: () => ({ stat: 'sway', need: 1, title: '話せばわかる', text: '敵を1組、仲間に引き入れる', who: '物しずかな修道士', pay: 1.2 }) },
   { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '街の人に聞くか、道で見つけて、新しい場所を1つ地図に足す', who: '測量士の親方', pay: 1.35 }) },
   { id: 'chat', from: 1, w: 5, make: () => ({ stat: 'chat', need: 3, title: '街の声を聞く', text: '街の人から、話を3つ聞き出す', who: 'うわさ好きの床屋' }) },
+  { id: 'inn', from: 1, w: 5, make: () => ({ stat: 'inn', need: 2, title: '酒場の耳', text: '酒場の客から、話を2つ聞き出す', who: 'あぶれた新聞書き', pay: 1.1 }) },
   { id: 'star', from: 1, w: 4, make: () => ({ stat: 'perfect', need: 1, title: '見事な仕事', text: '物語か冒険地を、星3つで果たす', who: 'ギルドの長', pay: 1.2 }) },
 ];
 const MARK: ItemId[] = ['salve', 'elixir', 'whet', 'iron', 'rope', 'food', 'cloth', 'log'];

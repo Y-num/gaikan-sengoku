@@ -4,6 +4,8 @@ import { PLACES } from '../saga/places';
 import { ELEM, ELEMS } from '../saga/kinds';
 import { hardOf } from '../saga/cells';
 import { medalKey, medalsOf } from '../saga/medals';
+import { TIPS, tipOf } from '../saga/tavern';
+import { Worth } from './Tavern';
 import { setOut } from '../play/field';
 import { useUI } from '../play/store';
 import { sfx } from '../audio/sfx';
@@ -17,7 +19,7 @@ export function Trek({ t, main = false, busy }: { t: Tale; main?: boolean; busy:
   const { game } = useUI(); const p = PLACES[t.place]!; const top = [...ELEMS].sort((a, b) => p.elems[b] - p.elems[a]).slice(0, 2);
   return (
     <article className={`trek ${main ? 'main' : ''}`}><header><small>{t.floor ? '百層の迷宮' : main ? '物語' : t.echo ? '語り直し' : t.site ? '冒険地' : '街の依頼'}　{t.land ?? p.name}</small><h2>{t.title}</h2></header><p>{t.brief}</p>
-      <dl><div><dt>目的</dt><dd>{t.goal.text}</dd></div><div><dt>期限</dt><dd>{t.turns}ターン</dd></div><div><dt>手ごわさ</dt><dd>{t.floor ? <Danger n={Math.round(hardOf(t))} max={10} /> : <Danger n={t.rank} />}</dd></div><div><dt>強い魔法</dt><dd>{top.map((e) => <i key={e} className="el" style={{ color: ELEM[e].color }}>{ELEM[e].name}</i>)}</dd></div><div><dt>お礼</dt><dd>{t.gold}</dd></div>{(t.main || t.echo || t.site) && <div className="wide"><dt>星</dt><dd>目的を果たす、期限を3割残す、だれも倒れない</dd></div>}</dl>{game && <Medals g={game} t={t} />}
+      <dl><div><dt>目的</dt><dd>{t.goal.text}</dd></div><div><dt>期限</dt><dd>{t.turns}ターン</dd></div><div><dt>手ごわさ</dt><dd>{t.floor ? <Danger n={Math.round(hardOf(t))} max={10} /> : <Danger n={t.rank} />}</dd></div><div><dt>強い魔法</dt><dd>{top.map((e) => <i key={e} className="el" style={{ color: ELEM[e].color }}>{ELEM[e].name}</i>)}</dd></div><div><dt>お礼</dt><dd>{t.gold}</dd></div>{(t.main || t.echo || t.site) && <div className="wide"><dt>星</dt><dd>目的を果たす、期限を3割残す、だれも倒れない</dd></div>}</dl>{game && tipOf(game, t) > 0 && <p className="tip-line"><Worth n={tipOf(game, t)} />{TIPS[tipOf(game, t)]}</p>}{game && <Medals g={game} t={t} />}
       <button className={`btn ${main ? 'main' : ''}`} disabled={busy} onClick={() => { sfx('confirm'); came.floor = !!t.floor; void setOut(t); }}><b>旅立つ</b></button></article>
   );
 }

@@ -117,7 +117,7 @@ export interface Tale {
   /** 試練の段 / エリートが多い層 / 終えた物語の語り直し */
   trial?: number; fierce?: boolean; echo?: boolean;
   /** 街のまわりの冒険地と、その段 / 灯と宝箱がはじめから見えている */
-  site?: string; lv?: number; bright?: boolean;
+  site?: string; lv?: number; bright?: boolean; /** 酒場や街の人から聞いた、下調べの深さ1〜5 */ tip?: number;
   /** 札に書く土地の名。盤の景色と、いる土地がちがうとき */
   land?: string;
 }
@@ -204,6 +204,8 @@ export interface Game {
   seed: string;
   /** 話に聞いた街・場所・果ての地 / 街の人とのなじみ / その人に最後に教わった日 */
   heard: string[]; folk: Record<string, number>; spoke: Record<string, number>;
+  /** 酒場：街ごとの、きょうの客と場の空気 / 冒険地ごとの下調べ / 伝説の手がかり / ひらいている闇市 */
+  inn: Record<string, { day: number; done: number[]; mood: number; acts: string[] }>; tips: Record<string, number>; clues: number; den: { at: string; till: number; v: number; stock: Weapon[] } | null;
   /** 冒険地ごとの、果たした段・回数・星・めくった割合 */
   sites: Record<string, { lv: number; n: number; stars: number; seen: number }>;
   /** 引き受けたクエスト / 街の掲示板 / 街の続きものの進み / 報告した数 */

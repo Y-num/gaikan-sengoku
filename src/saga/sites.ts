@@ -6,7 +6,7 @@ import { TOWN, TOWNS, WARES } from './wares';
 import { clamp, hashPick, hashStr } from './rng';
 
 /** 街のまわりにずっとある場所。何度でも行けて、果たすたびに次の段がひらく */
-export interface Site { id: string; at: string; name: string; desc: string; kind: 'boss' | 'reach' | 'gather'; what: string; twist?: Twist; size: number; /** その場所だけの主 */ lead?: string; /** 盤に使う土地。無ければ街と同じ */ place?: string; /** 見つけた場所・果ての地の何番目か */ n?: number; /** 果ての地なら何番目の土地か */ far?: number; /** 街のとちがう特産品が出る場所 */ ware?: string }
+export interface Site { id: string; at: string; name: string; desc: string; kind: 'boss' | 'reach' | 'gather'; what: string; twist?: Twist; size: number; /** その場所だけの主 */ lead?: string; /** 盤に使う土地。無ければ街と同じ */ place?: string; /** 見つけた場所・果ての地の何番目か */ n?: number; /** 果ての地なら何番目の土地か */ far?: number; /** 街のとちがう特産品が出る場所 */ ware?: string; /** 酒場で聞いた場所の種類と、聞き出した情報の価値1〜5 */ inn?: 'hunt' | 'lair' | 'myth'; v?: number }
 const s = (at: string, i: number, name: string, kind: Site['kind'], what: string, size: number, twist: Twist | undefined, desc: string, lead?: string): Site => ({ id: `${at}:${i}`, at, name, kind, what, size, desc, ...(twist ? { twist } : {}), ...(lead ? { lead } : {}) });
 export const SITES: Site[] = [
   s('fort', 0, '狼の丘', 'boss', '丘をしめる群れの長をたおす', 5, 'beasts', '羊飼いが夜に近づかない丘。足あとは多い', 'wolf'), s('fort', 1, '崩れた見張り塔', 'reach', '塔の奥の、のろし台に着く', 6, undefined, '砦ができる前からある塔。上の階は空だけが残る'), s('fort', 2, 'いばらの牧場', 'gather', '迷い羊の鈴を集める', 6, 'wood', '人がいなくなって、いばらが主になった'),
@@ -75,7 +75,20 @@ function build(id: string): Site | undefined {
     const at = a[2]!; const n = Number(a[3]); if (!TOWN[at]) return undefined; const look = LOOK[at]!; const place = look[n % look.length]!; const taken = new Set<string>(); for (let i = Math.max(0, n - 24); i < n; i++) taken.add(siteOf(`wild:${a[1]}:${at}:${i}`)!.name); return shape(id, at, place, n, taken);
   }
   const b = /^far:([a-z0-9]{1,6}):(\d{1,3}):([0-5])$/.exec(id); if (b && Number(b[2]) >= 1) { const k = Number(b[2]); const n = Number(b[3]); const taken = new Set<string>(); for (let i = 0; i < n; i++) taken.add(siteOf(`far:${b[1]}:${k}:${i}`)!.name); return shape(id, FAR_TOWN, farPlace(b[1]!, k), n, taken, k); }
+  const c = /^(hunt|lair|myth):([a-z0-9]{1,6}):([a-z]+):([1-5]):(\d{1,3})$/.exec(id); if (c && TOWN[c[3]!]) return whisper(id, c[1] as 'hunt', c[3]!, Number(c[4]), Number(c[5]), c[2]!);
   return undefined;
+}
+/* 酒場でしか聞けない場所。賞金首、隠し場、伝説の品のありか */
+export const innId = (kind: 'hunt' | 'lair' | 'myth', seed: string, at: string, v: number, n: number) => `${kind}:${seed}:${at}:${v}:${n}`;
+const INN = {
+  hunt: [['笑い首のガロ', '笑い声が聞こえたら、もう遅いそうだ'], ['赤靴のミゼル', '靴の赤は、毎晩塗り足しているらしい'], ['七つ指のボルグ', '足りない3本は、賭けで取られた'], ['ささやきのイレーネ', '声を聞いた者は、みな自分から財布を出す'], ['墓石かつぎのゴド', '自分の墓石を背負って歩く。刻む日付だけが、まだ無い'], ['二枚舌のラザロ', '捕まるたびに、捕まえた側を説きふせた'], ['針金のシモン', '牢の鍵は、3つとも髪の毛で開けた'], ['泣き面のオルド', '泣きながら襲ってくる。理由は、だれも聞けていない'], ['逆さ吊りのカイ', '3度吊るされて、3度とも縄のほうが切れた'], ['白手袋のネロ', '盗んだあとに、礼の手紙を置いていく']],
+  lair: [['盗賊王の隠し蔵', '王は捕まったが、蔵のことだけは話さなかった'], ['沈黙の宝物庫', '中で声を出すと、扉が閉まるという'], ['偽金づくりの穴', '偽物の山の下に、本物が隠してある'], ['亡命貴族の地下室', '戻ってくるつもりで、椅子に布がかけてある'], ['密輸船の腹', '陸の上に、船が1そう埋まっている'], ['秘薬師の庭', '札のない草には、さわらないこと'], ['逃げた司教の金庫', '祈りの文句が、番号になっているらしい'], ['二重底の井戸', '水をくんでも、音が返ってくるのが遅い'], ['鍵師の遺した部屋', '錠は12。鍵は、1つだけ残っている'], ['夜だけの競り場', '朝になると、ただの空き家にもどる']],
+  myth: [['最初の王の寝室', '王は眠る前に、剣を壁へ立てかけた。それきりだ'], ['星の落ちた井戸', '底で光っているのは、水ではない'], ['竜の言葉の書庫', '最後の棚にだけ、本ではない物が置いてある'], ['沈んだ鐘の都', '鐘が鳴るとき、柄をにぎる手の音もする'], ['時計のない塔', 'ここでは、刃がさびるひまがない'], ['剣の生まれた炉', '火は消えた。熱だけが、まだ残っている'], ['最後の巨人の肋', '巨人を倒した物が、まだ刺さったままだ'], ['誓いの折れた橋', '折れたのは誓いだけ。剣は、折れなかった']],
+} as const;
+function whisper(id: string, inn: 'hunt' | 'lair' | 'myth', at: string, v: number, n: number, seed: string): Site {
+  const list = INN[inn]; const q = (w: string) => `${id}~${w}`; const [base, desc] = list[(hashStr(`${seed}${at}${inn}`) + n) % list.length]!; const name = n >= list.length ? `${hashPick(FORE, q(`f${mark(n)}`))}${base}` : base; const look = LOOK[at]!; const place = inn === 'myth' ? hashPick(['z9', 'z8', 'z7', 'castle'], q('place')) : hashPick(look, q('place')); const p = PLACES[place]!; const level = TOWN[at]!.level;
+  const near = p.foes.filter((f) => FOES[f] && FOES[f]!.rank <= level + 1); const big = LORDS.filter((f) => FOES[f]!.rank <= level + 1); const lead = inn === 'myth' || (inn === 'hunt' && v >= 4 && big.length) ? hashPick(big.length ? big : LORDS, q('lead')) : hashPick(near.length ? near : p.foes, q('lead')); const kind: Site['kind'] = inn === 'lair' ? hashPick(['gather', 'reach'], q('kind')) : 'boss'; const twist = inn === 'lair' ? (v >= 3 ? 'hoard' : hashPick(['trap', 'dark', 'hoard'] as Twist[], q('twist'))) : hashPick(TWISTS, q('twist'));
+  return { id, at, name, desc, kind, what: inn === 'hunt' ? `${base}（${FOES[lead]!.name}）をたおす` : inn === 'myth' ? `番をする${FOES[lead]!.name}をたおす` : kind === 'gather' ? `隠された${hashPick(GOODS, q('goods'))}を集める` : 'いちばん奥の箱に着く', size: clamp(5 + Math.floor(level / 2), 5, 8) + Number(inn === 'myth') * 2, place, n, inn, v, ...(twist ? { twist } : {}), ...(kind === 'boss' ? { lead } : {}) };
 }
 function shape(id: string, at: string, place: string, n: number, taken: Set<string>, far?: number): Site {
   const p = PLACES[place]!; const q = (w: string) => `${id}~${w}`; let name = ''; for (let i = 0; i < 30; i++) { name = hashPick(FORE, q(`f${mark(i)}`)) + hashPick(NOUN[p.terrain], q(`n${mark(i)}`)); if (!taken.has(name)) break; }
@@ -88,6 +101,8 @@ function shape(id: string, at: string, place: string, n: number, taken: Set<stri
 export function siteOf(id: string): Site | undefined { const x = SITE[id] ?? made.get(id); if (x) return x; const y = build(id); if (y) made.set(id, y); return y; }
 /** 街の近くで、話に聞いたり、道で見つけたりした場所 */
 export const wildsOf = (g: Seen, at: string): Site[] => g.heard.flatMap((id) => { const x = id.startsWith('wild:') ? siteOf(id) : undefined; return x?.at === at ? [x] : []; });
+/** 酒場で聞いた場所。伝説、隠し場、賞金首の順 */
+export const secretsOf = (g: Seen, at: string): Site[] => ['myth:', 'lair:', 'hunt:'].flatMap((k) => g.heard.flatMap((id) => { const x = id.startsWith(k) ? siteOf(id) : undefined; return x?.at === at ? [x] : []; }));
 /** 街のまわりで、いま行ける場所。1つ目の冒険地は、だれでも知っている */
 export const baseSites = (g: Seen, at: string): Site[] => sitesOf(at).filter((x, i) => i === 0 || knows(g, x.id) || !!g.sites[x.id]);
 export const sitesAt = (g: Seen, at: string): Site[] => [...baseSites(g, at), ...wildsOf(g, at)];
@@ -123,6 +138,6 @@ const spots = new Map<string, [number, number]>(); const dist = (a: readonly [nu
 /** 冒険地の点。街と、ほかの点に重ならない所をさがす。同じ場所は、いつも同じ所に出る */
 export function spotOf(x: Site): [number, number] {
   const had = spots.get(x.id); if (had) return had; const c: [number, number] = x.far ? [farAt(x.far).x, farAt(x.far).y] : [TOWN[x.at]!.x, TOWN[x.at]!.y]; const mates: [number, number][] = []; if (x.n === undefined) { for (const y of SITES) { if (y === x) break; mates.push(spotOf(y)); } } else { if (!x.far) for (const y of SITES) if (dist([TOWN[y.at]!.x, TOWN[y.at]!.y], c) < 220) mates.push(spotOf(y)); for (let i = 0; i < x.n; i++) mates.push(spotOf(siteOf(x.id.replace(/\d+$/, String(i)))!)); }
-  let best: [number, number] = c; let score = -1e9; const base = hashStr(x.id) % 360; for (let i = 0; i < 48; i++) { const r = x.far ? 48 + ((i * 2 + x.n!) % 5) * 9 : 33 + (i % 6) * 7 + Math.floor((x.n ?? 0) / 8) * 5; const a = ((x.far ? x.n! * 60 + (base % 30) + (i % 5) * 6 : base + i * 137.5) * Math.PI) / 180; const p: [number, number] = [Math.round(c[0] + Math.cos(a) * r * 1.12), Math.round(c[1] + Math.sin(a) * r)]; const town = Math.min(...TOWNS.map((t) => Math.min(dist([t.x, t.y], p) - 27, dist([t.x - 16, t.y + 20], p) - 18, dist([t.x + 16, t.y + 20], p) - 18))); const near = Math.min(99, ...mates.map((m) => dist(m, p))) - (x.far ? 34 : 17); const v = Math.min(0, town) * 3 + Math.min(0, near) * 2 - (i % 6) * 0.5; if (v > score) { score = v; best = p; } }
+  let best: [number, number] = c; let score = -1e9; const base = hashStr(x.id) % 360; for (let i = 0; i < 48; i++) { const r = x.far ? 48 + ((i * 2 + x.n!) % 5) * 9 : x.inn ? 62 + (i % 6) * 6 : 33 + (i % 6) * 7 + Math.floor((x.n ?? 0) / 8) * 5; const a = ((x.far ? x.n! * 60 + (base % 30) + (i % 5) * 6 : base + i * 137.5) * Math.PI) / 180; const p: [number, number] = [Math.round(c[0] + Math.cos(a) * r * 1.12), Math.round(c[1] + Math.sin(a) * r)]; const town = Math.min(...TOWNS.map((t) => Math.min(dist([t.x, t.y], p) - 27, dist([t.x - 16, t.y + 20], p) - 18, dist([t.x + 16, t.y + 20], p) - 18))); const near = Math.min(99, ...mates.map((m) => dist(m, p))) - (x.far ? 34 : 17); const v = Math.min(0, town) * 3 + Math.min(0, near) * 2 - (i % 6) * 0.5; if (v > score) { score = v; best = p; } }
   spots.set(x.id, best); return best;
 }

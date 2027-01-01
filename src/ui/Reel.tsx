@@ -41,7 +41,7 @@ export function Reel({ ask }: { ask: ReelAsk }) {
       <div className="strip" ref={strip} aria-hidden>{ask.eyes.map((e, i) => <i key={i} className={face(e, battle).cls} />)}</div>
       {res ? <p className={`verdict ${res.cls}`} role="status">{note && !battle ? <small>{note}……</small> : null}{res.name}{battle && st.current.link ? '、つなぐ' : ''}</p>
         : <div className="reel-act">{ask.next && <button className="btn link" onPointerDown={(e) => { e.preventDefault(); stop(true); }} onClick={() => stop(true)}><b>止めて、つなぐ</b><small>次は{ask.next}　<em className={ask.danger >= 45 ? 'hot' : ''}>割り込まれる恐れ {ask.danger}%</em></small></button>}
-          <button className="btn main" autoFocus onPointerDown={(e) => { e.preventDefault(); stop(false); }} onClick={() => stop(false)}><b>{battle ? '止めて、放つ' : '止める'}</b>{battle ? <small>{ask.held ? `${ask.held + 1}連携で放つ` : '数字が大きいほど強い'}</small> : <small>止めたあと、半分の確率で1目すべる</small>}</button></div>}
+          <button className="btn main" autoFocus onPointerDown={(e) => { e.preventDefault(); stop(false); }} onClick={() => stop(false)}><b>{battle ? '止めて、放つ' : '止める'}</b>{battle && ask.held > 0 && <small>{ask.held + 1}連携で放つ</small>}</button></div>}
     </div>
   );
 }
