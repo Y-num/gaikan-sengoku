@@ -26,5 +26,5 @@ export const GiftCard = ({ gift, who, onClick, on }: { gift: Gift; who: string |
 /** 手に入れた品のお披露目 */
 export function Found() {
   const w = useUI().loot[0]; if (!w) return null; const def = isWear(w) ? WEAR[w.def]! : WEAPON[w.def]!;
-  return <Sheet title="手に入れた" cls="found"><div className={`prize r${w.rar}`} style={tint(w.rar)}><GearMark w={w} size={58} /><b>{weaponName(w)}</b><small><Rar n={w.rar} />{w.hex && <i className="hex">呪い</i>}{gearLine(w)}　{madeOf(w)}</small><Mods list={modsOf(w)} bare /><p>{def.desc}</p></div><button className="btn main" onClick={() => { sfx('confirm'); closeLoot(); }}><b>しまう</b><small>仲間の画面で身につけられます</small></button></Sheet>;
+  return <Sheet title="手に入れた" cls="found"><div className={`prize r${w.rar}`} style={tint(w.rar)}><GearMark w={w} size={58} /><b>{weaponName(w)}</b><small><Rar n={w.rar} />{w.hex && <i className="hex">呪い</i>}{gearLine(w)}　{madeOf(w)}</small><Mods list={modsOf(w)} bare /><p>{def.desc}</p></div><button className="btn main" onClick={() => { sfx('confirm'); closeLoot(); }}><b>しまう</b></button></Sheet>;
 }

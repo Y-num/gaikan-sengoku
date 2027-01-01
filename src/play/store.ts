@@ -10,7 +10,6 @@ import { register } from '../saga/make';
 import { defaultLLMSettings, type LLMSettings, type ProviderId } from '../gm/providers';
 import type { BoardView } from '../three/boardView';
 import type { BattleView } from '../three/battleView';
-import { sfx } from '../audio/sfx';
 
 export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending' | 'dive';
 /** 冒険を果たした、または引き返したときの報せ */
@@ -87,7 +86,6 @@ export function open(g: Game) { drop(); register(g); bless(g, perksOf(ui.meta));
 export function start(hero: string) { const g = newGame(hero); wipe(); save(g); open(g); }
 export function toTitle() { drop(); if (ui.game) keep(); set({ ...clean, game: null, saved: load(), screen: 'title' }); }
 export function erase() { drop(); wipe(); set({ ...clean, game: null, saved: null, screen: 'title' }); }
-export const told = (id: string) => { const g = ui.game; if (g && !g.told[id]) { g.told[id] = true; keep(); bump(); sfx('tap'); } };
 export const exportText = () => (ui.game ? JSON.stringify({ ...ui.game, meta: ui.meta }) : '');
 export function importText(t: string): boolean { try { const x = JSON.parse(t) as { meta?: unknown } | null; const m = readMeta(x?.meta); if (x) delete x.meta; const g = revive(x); if (!g) return false; if (m.total > ui.meta.total) { saveMeta(m); set({ meta: m }); } save(g); open(g); return true; } catch { return false; } }
 export const markWon = (id: string) => crown(id);

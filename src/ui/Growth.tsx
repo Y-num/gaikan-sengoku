@@ -11,7 +11,7 @@ import { modText } from '../saga/gear';
 import { bump, goOn, keep, toTitle, toast, useUI } from '../play/store';
 import { afterGrowth } from '../play/field';
 import { sfx } from '../audio/sfx';
-import { Bust, Chains, HexBoard, Mark, Tip, bonusText, slotName, type Omen } from './bits';
+import { Bust, Chains, HexBoard, Mark, bonusText, slotName, type Omen } from './bits';
 import { Pic } from './glyph';
 import { GearMark, GearText, GiftCard } from './Gear';
 import { Mastery } from './Learn';
@@ -30,9 +30,9 @@ export function Growth() {
     <div className="screen growth">
       <header className="growth-head"><div className="growth-bust"><Bust id={id} key={id} /></div><div><small>成長　のこり{total}人</small><h1>{PERSON[id]!.name}</h1><p>パネルを選び、スロットにはめる</p></div></header>
       <div className="growth-body">
-        <Tip id="growth2">パネルを選ぶと、どのスロットで何が増えるかが盤に出ます。同じ色をとなりに並べると連結し、並ぶほど強くなります。一列で1.5倍、三角で1.25倍です。</Tip>
+        
         <div className="offers">{offers.map((p, k) => <button key={k} className={`offer ${i === k ? 'on' : ''}`} onClick={() => { sfx('tap'); setI(k); }} style={{ '--c': GROUP[KINDS[p.kind].group].color } as React.CSSProperties}><Mark k={p.kind} size={40} /><b>{KINDS[p.kind].name}</b><small>{'●'.repeat(p.lv)}</small>{p.mod && <i>{modText(p.mod)}</i>}</button>)}</div>
-        <p className="offer-desc">{panel ? (slot !== null ? <>{slotName(slot)}のスロット：<b>{old ? `${KINDS[old.kind].name}${old.lv}` : '空き'}</b> → <b>{KINDS[panel.kind].name}{panel.lv}</b></> : `${KINDS[panel.kind].desc}${panel.mod ? `　銘：${modText(panel.mod)}` : ''}`) : 'よく使ったスキルが出やすくなっています'}</p>
+        <p className="offer-desc">{panel ? (slot !== null ? <>{slotName(slot)}のスロット：<b>{old ? `${KINDS[old.kind].name}${old.lv}` : '空き'}</b> → <b>{KINDS[panel.kind].name}{panel.lv}</b></> : `${KINDS[panel.kind].desc}${panel.mod ? `　銘：${modText(panel.mod)}` : ''}`) : ''}</p>
         <div className={`board-row ${m.open.length ? 'tall' : ''}`}><HexBoard board={m.board} open={m.open} ghost={panel && slot !== null ? { slot, panel } : null} pick={slot} omens={omens} size={m.open.length ? 320 : 206} onPick={(k) => { sfx('tap'); setSlot(k); }} />
           <dl className="gain">{rows.map((r) => { const d = r.y - r.x; return <div key={r.n} className={d > 0 ? 'up' : d < 0 ? 'down' : next ? 'same' : ''}><dt>{r.n}</dt><dd>{d !== 0 && <s>{r.x}</s>}<b>{r.y}</b>{d !== 0 && <em>{d > 0 ? '▲' : '▼'}{Math.abs(d)}</em>}</dd></div>; })}</dl></div>
         <Chains board={next ?? m.board} was={next ? m.board : undefined} />{bonusText(next ?? m.board) && <p className="bonus-text">{bonusText(next ?? m.board)}</p>}
@@ -45,7 +45,7 @@ export function Growth() {
 /** お礼を1つ選ぶ */
 function Thank() {
   const g = useUI().game!; const list = g.reward!.thanks!; const [i, setI] = useState<number | null>(null); const take = () => { if (i === null) return; const x = list[i]!; takeThanks(g, i); sfx('capture'); keep(); bump(); toast(x.t === 'gear' ? '品を受け取った。仲間の画面で身につけられます' : x.t === 'book' ? 'スキルブックを受け取った。仲間の画面で身につけられます' : 'お金と荷を受け取った'); };
-  return <div className="screen growth"><header className="growth-head plain"><div><small>冒険のお礼</small><h1>1つを選ぶ</h1><p>選ばなかった物は、手に入りません</p></div></header>
+  return <div className="screen growth"><header className="growth-head plain"><div><small>冒険のお礼</small><h1>1つを選ぶ</h1></div></header>
     <div className="growth-body"><div className="thanks">{list.map((x, k) => <button key={k} className={`row gear ${i === k ? 'on' : ''}`} aria-pressed={i === k} onClick={() => { sfx('tap'); setI(k); }}>{x.t === 'gear' ? <><GearMark w={x.w} /><GearText w={x.w} /></> : x.t === 'book' ? <><Mark k={x.k} size={30} /><span className="gear-text"><b>「{KINDS[x.k].name}」のスキルブック</b><small>{KINDS[x.k].desc}　読んだ者が身につける</small></span></> : <><span className="wear-mark" style={{ width: 30, height: 30 }}><Pic n="tool" size={24} /></span><span className="gear-text"><b>お金{x.gold}と旅の荷</b><small>傷薬{x.salve}つ、砥石{x.whet}つ{x.orb ? '、拡張の宝珠1つ' : ''}</small></span></>}</button>)}</div></div>
     <footer className="solo"><button className="btn main" disabled={i === null} onClick={take}><b>{i === null ? '1つを選ぶ' : '受け取る'}</b></button></footer></div>;
 }
@@ -53,7 +53,7 @@ function Thank() {
 function Engrave() {
   const g = useUI().game!; const list = g.reward!.keep; const [i, setI] = useState<number | null>(null); const c = i === null ? null : list[i]!; const m = c ? g.members[c.who] : null; const old = m && m.gifts.length >= GIFT_MAX ? m.gifts[0]! : null; const end = (k: number | null) => { sfx(k === null ? 'cancel' : 'panel'); keepGift(g, k); keep(); bump(); };
   return <div className="screen growth"><header className="growth-head plain"><div><small>旅の終わりに</small><h1>身に刻む</h1><p>この旅で得たタレントから、{(g.reward!.keepN ?? 1) > 1 ? `あと${g.reward!.keepN}つ` : '1つだけ'}残せる</p></div></header>
-    <div className="growth-body"><div className="gifts">{list.map((x, k) => <GiftCard key={k} gift={x.gift} who={x.who} on={i === k} onClick={() => { sfx('tap'); setI(k); }} />)}</div><p className="offer-desc">{old ? `${PERSON[c!.who]!.name}はもう${GIFT_MAX}つ刻んでいます。いちばん古い「${old.name}」が消えます。` : c ? `${PERSON[c.who]!.name}の身に残ります（いま${m!.gifts.length}/${GIFT_MAX}）。` : '選ばなかったタレントは、旅とともに消えます。'}</p></div>
+    <div className="growth-body"><div className="gifts">{list.map((x, k) => <GiftCard key={k} gift={x.gift} who={x.who} on={i === k} onClick={() => { sfx('tap'); setI(k); }} />)}</div><p className="offer-desc">{old ? `${PERSON[c!.who]!.name}はもう${GIFT_MAX}つ刻んでいます。いちばん古い「${old.name}」が消えます。` : c ? `${PERSON[c.who]!.name}の身に残ります（いま${m!.gifts.length}/${GIFT_MAX}）。` : ''}</p></div>
     <footer className="row"><button className="btn" onClick={() => end(null)}>何も刻まない</button><button className="btn main" disabled={i === null} onClick={() => end(i)}><b>{i === null ? '1つを選ぶ' : '身に刻む'}</b></button></footer></div>;
 }
 export function Ending() {

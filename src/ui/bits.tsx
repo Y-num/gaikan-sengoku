@@ -10,7 +10,6 @@ import { CORE, SPOT, slotStat } from '../saga/rank';
 import { Glyph } from './glyph';
 import { bonusOf, chainMods, sheetOf } from '../saga/grow';
 import { modText } from '../saga/gear';
-import { told, useUI } from '../play/store';
 
 function Photo({ id, shot, cls }: { id: string; shot: Shot; cls: string }) {
   const ref = useRef<HTMLCanvasElement>(null); const key = FOES[id]?.fig ?? figOf(id);
@@ -57,7 +56,7 @@ export function HexBoard({ board, open = [], ghost, onPick, onOpen, pick, size =
 export const bonusText = (board: (Panel | null)[]) => { const b = bonusOf(board); return [b.lines.length ? `ライン×${b.lines.length}` : '', b.tris.length ? `トライアングル×${b.tris.length}` : ''].filter(Boolean).join('　'); };
 /** 連結の一覧。組、枚数、効き目。was を渡すと、前とくらべる */
 export function Chains({ board, was }: { board: (Panel | null)[]; was?: (Panel | null)[] }) {
-  const now = bonusOf(board); const old = was ? bonusOf(was) : null; const size = (b: typeof now | null, g: string) => b?.chains.find((c) => c.group === g)?.slots.length ?? 0; const fresh = now.twins.filter((i) => !old?.twins.includes(i)).map((i) => KINDS[board[i]!.kind].name); if (!now.chains.length && !old?.chains.length) return <p className="chains none">同じ色のパネルをとなりに並べると、連結ボーナスがつきます</p>;
+  const now = bonusOf(board); const old = was ? bonusOf(was) : null; const size = (b: typeof now | null, g: string) => b?.chains.find((c) => c.group === g)?.slots.length ?? 0; const fresh = now.twins.filter((i) => !old?.twins.includes(i)).map((i) => KINDS[board[i]!.kind].name); if (!now.chains.length && !old?.chains.length) return <p className="chains none">連結なし</p>;
   return <ul className="chains">{now.chains.map((c, i) => { const first = now.chains.findIndex((x) => x.group === c.group) === i; const more = old && first ? c.slots.length - size(old, c.group) : 0; return <li key={i} className={more > 0 ? 'up' : more < 0 ? 'down' : ''} style={{ '--c': GROUP[c.group].color } as React.CSSProperties}><b>{GROUP[c.group].name}{c.slots.length}連結</b><span>{chainMods(c).map(modText).join('　')}</span>{more !== 0 && <em>{more > 0 ? '▲' : '▼'}{Math.abs(more)}</em>}</li>; })}{old?.chains.filter((c, i) => old.chains.findIndex((x) => x.group === c.group) === i && !size(now, c.group)).map((c) => <li key={`x${c.group}`} className="down" style={{ '--c': GROUP[c.group].color } as React.CSSProperties}><b>{GROUP[c.group].name}の連結が切れる</b></li>)}{now.twins.length > 0 && <li className={old && fresh.length ? 'up' : ''} style={{ '--c': '#c9a45c' } as React.CSSProperties}><b>共鳴</b><span>{[...new Set(now.twins.map((i) => KINDS[board[i]!.kind].name))].join('・')}のスキル+1</span></li>}</ul>;
 }
 
@@ -75,8 +74,6 @@ export const Sheet = ({ title, children, onClose, cls = '' }: { title: ReactNode
     <div className={`sheet ${cls}`} role="dialog" aria-modal="true"><header><h2>{title}</h2>{onClose && <button className="x" onClick={onClose}>閉じる</button>}</header><div className="sheet-body">{children}</div></div>
   </div>, document.querySelector('.phone') ?? document.body);
 
-/** はじめて来た画面で1回だけ出る説明 */
-export function Tip({ id, children }: { id: string; children: ReactNode }) { const { game } = useUI(); if (!game || game.told[id]) return null; return <div className="tip"><p>{children}</p><button onClick={() => told(id)}>わかった</button></div>; }
 
 /** 3Dに重なる上下の部品の高さを測って知らせる */
 export function useInset(top: RefObject<HTMLElement | null>, bottom: RefObject<HTMLElement | null>, tell: (t: number, b: number) => void) {

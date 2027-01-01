@@ -9,7 +9,7 @@ import { townName } from '../saga/towns';
 import { honors, pursue, tally } from '../play/fame';
 import { bump, keep, toast } from '../play/store';
 import { sfx } from '../audio/sfx';
-import { Icon, Tip } from './bits';
+import { Icon } from './bits';
 import { Pic } from './glyph';
 
 const KNOWS = { place: 'このあたりの場所にくわしい', road: 'よその街への道にくわしい', both: '場所も道も、少しずつ知っている' }; const PIC = { place: 'eye', road: 'key', both: 'talk' };
@@ -20,8 +20,8 @@ type Said = Reply & { q: string };
 export function Voices({ g, show }: { g: Game; show: (id: string) => void }) {
   const [who, setWho] = useState<string | null>(null); const [said, setSaid] = useState<Record<string, Said>>({}); const wait = waiting(g, g.at);
   const tell = (id: string, q: string, r: Reply) => { setSaid((x) => ({ ...x, [id]: { ...r, q } })); if (r.got) { sfx(r.land ? 'victory' : 'capture'); tally('chat'); pursue('found'); } else sfx('page'); keep(); bump(); honors(); };
-  return <><Tip id="voices">街の人に聞くと、知らない場所やよその街が地図に書きこまれます。1人が1日に話してくれるのは1つです。旅から帰ると、また聞けます。</Tip>
-    <h3>{townName(g.at)}の人々　<small>{wait.length ? `聞いたまま行っていない場所 ${wait.length}か所` : '知らない場所の話が聞けます'}</small></h3>
+  return <>
+    <h3>{townName(g.at)}の人々　<small>{wait.length ? `聞いたまま行っていない場所 ${wait.length}か所` : ''}</small></h3>
     {folkOf(g.at).map((f) => { const on = who === f.id; const c = Math.min(CLOSE, closeness(g, f.id)); const done = askedToday(g, f.id); return <div key={f.id} className={`folk ${on ? 'open' : ''}`}><button className="row" aria-expanded={on} onClick={() => { sfx('tap'); setWho(on ? null : f.id); }}><span className="folk-pic"><Pic n={PIC[f.know]} size={24} /></span><span><b>{f.name}<small>{f.role}</small></b><small>{KNOWS[f.know]}</small></span><em>{canDeep(g, f.id) ? <small className="deep">打ち明け話</small> : <small className={done ? '' : 'can'}>{done ? 'きょうは聞いた' : '話せる'}</small>}<i className="close-by" aria-label={`なじみ ${c}/${CLOSE}`}>{Array.from({ length: CLOSE }, (_, i) => <i key={i} className={i < c ? 'on' : ''} />)}</i></em></button>{on && <Chat g={g} f={f} said={said[f.id]} tell={(q, r) => tell(f.id, q, r)} show={show} />}</div>; })}</>;
 }
 function Chat({ g, f, said, tell, show }: { g: Game; f: Folk; said?: Said; tell: (q: string, r: Reply) => void; show: (id: string) => void }) {

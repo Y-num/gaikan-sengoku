@@ -13,7 +13,7 @@ import { BattleView } from '../three/battleView';
 import { setOpt, toast, useUI, views } from '../play/store';
 import * as P from '../play/battle';
 import { sfx } from '../audio/sfx';
-import { Bar, Face, Icon, Mark, Sheet, StarRow, Tip, useInset } from './bits';
+import { Bar, Face, Icon, Mark, Sheet, StarRow, useInset } from './bits';
 import { GearRow } from './Gear';
 import { AIL } from '../saga/fight';
 import { foresee, gainOf } from '../saga/kata';
@@ -33,9 +33,9 @@ export function Battle({ onHelp }: { onHelp: () => void }) {
     <div className="screen battle" ref={root}><div className="tags" ref={tags} />
       <div className="hud battle-hud" ref={top}><div className="hud-row"><div><small>{b.boss ? '目的の戦い' : '戦い'}</small><h2>{b.round}ターン目</h2></div><span className="elems" aria-label="この場の属性の強さ">{ELEMS.map((e) => <i key={e} style={{ '--c': ELEM[e].color, '--v': b.elems[e] / 9 } as React.CSSProperties}><b>{ELEM[e].name}</b></i>)}</span><button className={`ico ${st.opt.quick ? 'on' : ''}`} onClick={() => { sfx('tap'); setOpt({ quick: !st.opt.quick }); }} aria-label="早送り" aria-pressed={st.opt.quick}><Icon n="fast" /></button><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button></div>
         {st.ticker && !show && <p className="ticker" key={st.ticker} role="status">{st.ticker}</p>}{planning && foe && def && !foe.out && <p className="foe-info"><b>{foe.name}</b>　守り{foe.def}{def.weak ? <>　弱点 <i style={{ color: ELEM[def.weak].color }}>{ELEM[def.weak].name}</i></> : ''}{F.movesOf(foe) > 1 ? `　1ターンに${F.movesOf(foe)}回動く` : ''}{foe.elite && ELITES[foe.elite] ? `　エリート：${ELITES[foe.elite]!.desc}` : ''}</p>}
-        {planning && <ul className="aims" aria-label="敵のねらい">{foes.map((f) => <li key={f.uid}><button className={f.uid === st.focus ? 'on' : ''} onClick={() => P.aim(f.uid)}><b>{f.name}</b>{f.ail.stun ? <i>動けない</i> : F.intents(f).map((x, i) => <i key={i} className={x.big ? 'big' : x.all ? 'all' : ''}>{x.big ? `渾身の${x.name}` : x.name}{x.all ? '・全体' : ''}{x.ail && !x.big ? `・${AIL[x.ail].name}` : ''}</i>)}</button></li>)}</ul>}{planning && danger && <p className="warn">赤い大技は、つないだ技の3つ目から先でくずせます。</p>}</div>
+        {planning && <ul className="aims" aria-label="敵のねらい">{foes.map((f) => <li key={f.uid}><button className={f.uid === st.focus ? 'on' : ''} onClick={() => P.aim(f.uid)}><b>{f.name}</b>{f.ail.stun ? <i>動けない</i> : F.intents(f).map((x, i) => <i key={i} className={x.big ? 'big' : x.all ? 'all' : ''}>{x.big ? `渾身の${x.name}` : x.name}{x.all ? '・全体' : ''}{x.ail && !x.big ? `・${AIL[x.ail].name}` : ''}</i>)}</button></li>)}</ul>}{planning && danger && <p className="warn">大技が来る</p>}</div>
       <div className={`foot battle-foot ${st.phase}`} ref={foot}>
-        {b.round === 1 && <Tip id="battle">1ターンに5つまで行動を決めます。ちがう仲間で同じ敵をねらうと、威力が上がります。倒れるのはHPではなく、LPが0になったときです。</Tip>}
+        
         <ol className="slots">{Array.from({ length: F.ACTS }, (_, i) => { const p = st.plan[i]; const link = F.canLink(st.plan[i - 1], p); return <li key={i} className={`${p ? 'set' : ''} ${link ? 'link' : ''} ${st.phase === 'run' ? (i < st.at ? 'done' : i === st.at ? 'now' : '') : ''}`}>{p ? <button disabled={!planning} onClick={() => P.cutPlan(i)} aria-label={`${i + 1}番目：${F.find(b, p.who).name}の${ARTS[p.art]!.name}。押すと取り消す`}><Face id={F.find(b, p.who).ref} size={34} /><small>{ARTS[p.art]!.name}</small></button> : <span>{i + 1}</span>}</li>; })}</ol>
         {st.phase === 'plan' && forms.length > 0 && <p className="forms">{forms.map((k) => <span key={k.id}>コンボ<b>{k.name}</b>{gainOf(k)}</span>)}</p>}
         {show && <p className="scene" key={st.ticker} role="status">{st.ticker}</p>}
