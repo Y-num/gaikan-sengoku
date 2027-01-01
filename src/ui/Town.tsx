@@ -18,6 +18,7 @@ import { MemberSheet } from './Member';
 import { Maker } from './Maker';
 import { GearMark, GearRow, GearText } from './Gear';
 import { Runes } from './Rune';
+import { Pic } from './glyph';
 import { melt, melted, moteText, readOrder, runesOf } from '../saga/rune';
 import { RECIPE, nameOfRecipe } from '../saga/weave';
 import { Depths } from './Depths';
@@ -41,6 +42,8 @@ import { askedToday, canDeep, folkOf, hasRoad } from '../saga/folk';
 
 type Tab = 'go' | 'talk' | 'inn' | 'quest' | 'deep' | 'shop' | 'forge' | 'lab' | 'crew' | 'hall';
 const TABS: [Tab, string][] = [['go', '地図'], ['talk', '会話'], ['inn', '酒場'], ['quest', '依頼'], ['deep', '百層'], ['crew', '仲間'], ['shop', '店'], ['forge', '鍛冶'], ['lab', '研究'], ['hall', '記録']];
+/** メニューのしるし */
+const PIC: Record<Tab, string> = { go: 'road', talk: 'talk', inn: 'moon', quest: 'lore', deep: 'skull', crew: 'party', shop: 'chest', forge: 'heavy', lab: 'orb', hall: 'ring' };
 const owner = (g: Game, wid: number) => Object.values(g.members).find((m) => m.arms.includes(wid) || m.wear.includes(wid))?.id;
 const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); bump(); toast(text); } else { sfx('cancel'); toast('お金が足りません'); } };
 
@@ -54,7 +57,8 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
   return (
     <div className="screen town">
       <div className="view town-view" ref={box}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}の街</h2></div><span className="gold"><small>お金</small>{g.gold}</span><button className="ico" onClick={onHelp} aria-label="あそびかた"><Icon n="help" /></button><button className="ico" onClick={onSettings} aria-label="設定"><Icon n="gear" /></button></header></div>
-      <nav className="tabs">{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}>{n}{k === 'talk' && folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g)))) && <i className="news-dot" />}{k === 'quest' && g.quests.some((q) => ready(g, q)) && <i className="news-dot" />}{k === 'crew' && bondsNow(g).length > 0 && <i className="news-dot" />}</button>)}</nav>
+      <div className="town-main">
+      <nav className="rail" aria-label="街のメニュー">{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}><Pic n={PIC[k]} size={21} /><span>{n}</span>{k === 'talk' && folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g)))) && <i className="news-dot" />}{k === 'quest' && g.quests.some((q) => ready(g, q)) && <i className="news-dot" />}{k === 'crew' && bondsNow(g).length > 0 && <i className="news-dot" />}</button>)}</nav>
       <div className="town-body" key={tab}>
         {tab === 'quest' && <><QuestTab g={g} busy={busy} /><h3>急ぎの依頼</h3>{g.subs.map((t) => <Trek key={t.id} t={t} busy={busy} />)}</>}
         {tab === 'talk' && <Voices key={g.at} g={g} show={(id) => { aimAt(id); setTab('go'); }} />}
@@ -76,6 +80,7 @@ function Streets({ onSettings, onHelp, tab, setTab, make }: { onSettings: () => 
         {tab === 'crew' && <><p className="hint">旅立つ仲間　{g.party.length}/{PARTY}人</p><Books g={g} /><Bonds g={g} />
           <button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button>
           {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small><i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i>HP{s.max}　LP{s.maxLp}{(keysOf(m) > 0 || !rankLock(g, m)) && <em className="news">{keysOf(m) ? 'スロットを開けられる' : 'ランクアップできる'}</em>}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}</>}
+      </div>
       </div>
       {who && <MemberSheet g={g} id={who} onClose={() => setWho(null)} more={g.made.some((m) => m.id === who) && <div className="row made-act">{!g.made.find((m) => m.id === who)?.foe && <button className="btn" onClick={() => { const id = who; setWho(null); make(id); }}>見た目を変える</button>}<button className="btn danger" onClick={() => { sfx('tap'); setBye(who); setWho(null); }}>別れる</button></div>} />}
       {bye && <Sheet title={`${PERSON[bye]?.name}と別れますか`} onClose={() => setBye(null)}><p>この仲間は記録から消え、もとにはもどせません。持っていた武器は手もとに残ります。</p><div className="row"><button className="btn" onClick={() => setBye(null)}>やめておく</button><button className="btn danger" onClick={() => { const n = PERSON[bye]!.name; setBye(null); dismiss(g, bye); sfx('cancel'); keep(); bump(); toast(`${n}は旅立っていった`); }}>別れる</button></div></Sheet>}

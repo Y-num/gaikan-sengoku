@@ -36,7 +36,7 @@ export function MapTab({ g, busy }: { g: Game; busy: boolean }) {
   const go = (id: string) => { camp = id.startsWith('far:') ? id : ''; setAt(id); }; const pick = (id: string) => { sfx('tap'); go(id); setLook(null); setAll(false); }; const site = (x: Site) => { sfx('tap'); go(x.far ? `far:${x.far}` : x.at); setAll(true); setLook(x.id); };
   const row = (x: Site) => { const top = siteLv(g, x.id); const had = g.sites[x.id]; const on = look === x.id; return <div key={x.id}><button className="row site" aria-expanded={on} onClick={() => { sfx('tap'); setLook(on ? null : x.id); }}><span><b>{x.name}</b><small>{x.what}{had ? `　踏破${Math.round(had.seen * 100)}%　${had.n}回` : '　まだ行っていない'}</small></span><em>{had ? <Stars n={had.stars} /> : null}<small>{(had?.lv ?? 0) >= SITE_TOP ? '最高の段' : `${top}段`}</small></em></button>{on && <>{x.inn && !had?.lv && <p className="prize"><small>はじめてのほうび</small>{prizeText(x)}</p>}<SiteCard id={x.id} top={top} busy={busy} /></>}</div>; };
   return <>
-    <Chart g={g} at={at} look={look} onPick={pick} onSite={site}><p>果たした冒険地 <b>{n}</b>か所　まだの所 <b>{fresh}</b></p></Chart>
+    <Chart g={g} at={at} look={look} onPick={pick} onSite={site}><p className="tally">果たした地 <b>{n}</b>　まだの地 <b>{fresh}</b></p></Chart>
     {far ? <FarLand g={g} k={far} row={row} /> : open.includes(at) ? <Around key={at} g={g} at={at} main={main} row={row} all={all} setAll={setAll} look={look} setLook={setLook} busy={busy} /> : <div className="town-card"><b>名前も知らない街</b></div>}</>;
 }
 /** 果ての地。6か所をすべて果たすと、隊がずっと少し強くなる */
