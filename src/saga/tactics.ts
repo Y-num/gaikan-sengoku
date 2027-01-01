@@ -18,10 +18,11 @@ export const MOVES: Move[] = [
   { id: 'm:high', name: '高い所に立つ', desc: '攻めが上がり、近づく攻撃にねらわれない', need: ['climb'], to: 'self', re: /高い所|高所|登|のぼ|飛び乗/ },
   { id: 'm:lore', name: '力を呼ぶ', desc: '敵の弱点の属性が、この場で強まる', need: ['lore'], to: 'foe', re: /力を呼|呼び起|属性を|精霊|祈/ },
   { id: 'm:craft', name: '仕掛けを組む', desc: '使える地形を1つ増やす', need: ['build'], to: 'self', re: /仕掛け|組み立|工作|作る|つくる|こしら/, once: true },
+  { id: 'm:flee', name: '退く', desc: '敵に傷を負わせたまま、前のマスへ下がる', to: 'self', re: /退く|退こ|退け|ひけ|引こう|引き返|下がろ|逃げ|にげ|撤退|退却|立て直/ },
   { id: 'i:salve', name: 'ポーション', desc: '味方ひとりのHPをなおす', to: 'ally', re: /ポーション|薬|飲ませ|回復薬/ },
   { id: 'i:elixir', name: 'エリクサー', desc: '味方ひとりのLPを2なおす', to: 'ally', re: /エリクサー|霊薬/ },
   { id: 'i:whet', name: '砥石', desc: '自分の武器の残り回数を15もどす', to: 'self', re: /砥石|研ぐ|といし/ },
-  { id: 'i:smoke', name: 'けむり玉', desc: '戦いから逃げる', to: 'self', re: /けむり|煙|逃げ|にげ|撤退|退却/ },
+  { id: 'i:smoke', name: 'けむり玉', desc: '戦いから逃げる', to: 'self', re: /けむり|煙/ },
 ];
 export const MOVE: Record<string, Move> = Object.fromEntries(MOVES.map((m) => [m.id, m]));
 export const isMove = (id: string) => id in MOVE;

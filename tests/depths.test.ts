@@ -1,3 +1,4 @@
+import { hurtOf } from '../src/saga/edge';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Game } from '../src/saga/types';
 import { depart, dismiss, enlist, finish, newGame, restyle, revive } from '../src/saga/game';
@@ -38,7 +39,7 @@ describe('続く効き目と札', () => {
   const at = (g: Game, kind: keyof typeof CELL) => { const t = g.trip!; const n = neighbors(t.cells, T.here(t)).find((c) => T.canStep(t, c.id))!; T.morph(t, n, kind); n.lv = 3; t.tokens = t.tokens.filter((k) => k.boss); return n; };
   it('燃える床は全員を傷つけ、お守りがあれば防ぐ', () => { const g = down(30); const n = at(g, 'burn'); const hp = g.members.noa!.hp; T.addBoon(g.trip!, { id: 'guard', name: '守', left: 1 }); T.step(g, n.id); expect(g.members.noa!.hp).toBe(hp); expect(g.trip!.boons).toHaveLength(0); const h = down(30); T.step(h, at(h, 'burn').id); expect(h.members.noa!.hp).toBeLessThan(hp); });
   it('乗っていれば、2歩で1ターンになる', () => { const g = down(5); const t = g.trip!; expect(T.stepCost(t)).toBe(1); T.addBoon(t, { id: 'ride', name: '馬', left: 9, fig: 'mon:horse' }); expect([T.stepCost(t), T.stepCost(t), T.stepCost(t), T.stepCost(t)]).toEqual([0, 1, 0, 1]); });
-  it('巣に入ると敵が出て、仕掛けがあれば弱る', () => { const g = down(40); const t = g.trip!; const n = at(g, 'nest'); T.addBoon(t, { id: 'snare', name: '罠', left: 1 }); const s = T.step(g, n.id); expect(s.met).toBe(true); expect(T.meeting(t)!.weak).toBe(true); });
+  it('巣に入ると敵が出て、仕掛けがあれば弱る', () => { const g = down(40); const t = g.trip!; const n = at(g, 'nest'); T.addBoon(t, { id: 'snare', name: '罠', left: 1 }); const s = T.step(g, n.id); expect(s.met).toBe(true); expect(hurtOf(T.meeting(t)!)).toBeGreaterThan(0.2); expect(t.edge).toBe('ally'); });
 });
 
 describe('自分でつくる仲間', () => {

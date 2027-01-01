@@ -7,22 +7,22 @@ import { ARTS } from '../saga/arts';
 import { FOES } from '../saga/foes';
 import { PLACES } from '../saga/places';
 import { sfx } from '../audio/sfx';
-import { ground } from './diorama';
+import { FLOOR, FRAME, miniature, type Miniature } from './miniature';
 import { figure } from './figures';
-import { Builder, ball, rod, toGroup } from './kit';
+import { ball, rod } from './kit';
 import { keyLight } from './light';
 import { portrait } from './portrait';
 import { damp, fit, pin, type View } from './stage';
 import { freeSheet, mapSheet } from './tiles';
-import { LAND, Puffs, SITES, freeGroup } from './world';
+import { LAND, Puffs } from './world';
 
 const FX: Record<string, string[]> = {
   slash: ['#ffffff', '#dfe8ee'], pierce: ['#ffffff', '#ffe6a0'], smash: ['#ffe9c4', '#c9a880', '#8f7a66'], stab: ['#ffffff', '#ffb0a0'], arrow: ['#f4f0e6', '#c9a880'], claw: ['#ffffff', '#ffb09a'],
   fire: ['#ffd36a', '#ff8a3c', '#e2452a'], earth: ['#f0cf8a', '#cf9f4c', '#7d6038'], metal: ['#ffffff', '#c9d2dc', '#8aa0b8'], water: ['#e6f8ff', '#8fc8f0', '#4f86c8'], wood: ['#d8f0a8', '#7dbb62', '#3f7a48'], dark: ['#d9b4ff', '#8a5ad0', '#4a2f80'], poison: ['#c6e06a', '#7da83c', '#8a6fbf'], charm: ['#ffd6ea', '#ff8ac0'], heal: ['#e6ffd8', '#8fdc8a'],
 };
 const tone = (fx: string) => FX[fx] ?? FX.slash!;
-const TILT = 0.62; const SIZE = 0.8;
-const seat = (side: Fighter['side'], i: number, n: number, form = 'line') => side === 'ally' ? new THREE.Vector3(FORM[form]!.seat(i, n)[0], 0, 1.78 + FORM[form]!.seat(i, n)[1]) : new THREE.Vector3((i - (n - 1) / 2) * (n > 3 ? 1.25 : 1.6), 0, -1.5 - (i % 2) * 0.6);
+const TILT = 0.6; const SIZE = 0.8;
+const seat = (side: Fighter['side'], i: number, n: number, form = 'line') => side === 'ally' ? new THREE.Vector3(FORM[form]!.seat(i, n)[0], 0, 1.78 + FORM[form]!.seat(i, n)[1]) : new THREE.Vector3((i - (n - 1) / 2) * (n > 3 ? 1.25 : 1.7), 0, -1.3 - (i % 2) * 0.85);
 const facing = (s: Fighter['side']) => (s === 'ally' ? Math.PI - 0.4 : 0.22);
 
 interface Piece { f: Fighter; key: string; root: THREE.Group; man: THREE.Group; mats: THREE.MeshStandardMaterial[]; size: number; home: THREE.Vector3; goal: THREE.Vector3; pos: THREE.Vector3; hp: number; lp: number; shown: number; flash: number; jolt: number; lunge: number; hop: number; out: number; gone: boolean; ail: Set<Ail>; el: HTMLButtonElement; bar: HTMLElement; num: HTMLElement; life: HTMLElement; marks: HTMLElement; guard: HTMLElement | null }
@@ -32,18 +32,17 @@ const el = (cls: string, text = '') => { const e = document.createElement('div')
 
 export class BattleView implements View {
   private grand = new Set(Object.values(ARTS).filter((a) => a.heat).map((a) => a.name));
-  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80); speed = 1; onPick: (uid: string) => void = () => {};
-  private pieces = new Map<string, Piece>(); private puffs = new Puffs(300); private shots: Shot[] = []; private rings: Ring[] = []; private sheet = mapSheet(); private sets: THREE.Group[] = []; private disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private aimRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(17, 1, 0.5, 90); speed = 1; onPick: (uid: string) => void = () => {};
+  private pieces = new Map<string, Piece>(); private puffs = new Puffs(300); private shots: Shot[] = []; private rings: Ring[] = []; private sheet = mapSheet(); private land: Miniature | null = null; private disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private aimRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private sun: THREE.DirectionalLight; private wash = 0; private alive = true; private active: string | null = null; private focus: string | null = null; private quake = 0; private dist = 16; private zoom = 1; private zoomTo = 1; private look = new THREE.Vector3(); private lookTo = new THREE.Vector3(); private w = 1; private h = 1; private ready = false; private inTop = 60; private inBottom = 40; private hemi = new THREE.HemisphereLight('#c3d0e2', '#3b3026', 0.45);
   private arrow = rod(0.018, 0.018, 0.4, 5).rotateX(Math.PI / 2); private orb = ball(0.12, 12); private torus = new THREE.TorusGeometry(1, 0.05, 6, 40); private arcGeo = new THREE.TorusGeometry(0.62, 0.05, 5, 24, Math.PI * 1.1);
 
   constructor(private ui: HTMLElement) {
     const s = this.scene; s.background = new THREE.Color('#10131a'); s.fog = new THREE.Fog('#10131a', 18, 34); s.environmentIntensity = 0.5; this.sun = keyLight('#ffe2bc', 3.3, [-5, 6.2, 4.2], 6, 2048); const rim = new THREE.DirectionalLight('#9dbcff', 1.7); rim.position.set(4, 4, -6); const face = new THREE.DirectionalLight('#f4e4cc', 1.7); face.position.set(3, 3.4, 9); s.add(face);
-    const flat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, toneMapped: false, depthWrite: false }); this.disc = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.56, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ffe2a0')); this.aimRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ff6a4a')); this.disc.visible = this.aimRing.visible = false; s.add(this.sun, this.sun.target, this.hemi, rim, this.sheet, this.puffs.mesh, this.disc, this.aimRing);
+    const flat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, toneMapped: false, depthWrite: false }); this.disc = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.56, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ffe2a0')); this.aimRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2), flat('#ff6a4a')); this.disc.visible = this.aimRing.visible = false; this.sheet.position.y = FLOOR; s.add(this.sun, this.sun.target, this.hemi, rim, this.sheet, this.puffs.mesh, this.disc, this.aimRing);
   }
   private build(b: Battle) {
-    const t = PLACES[b.place]!.terrain; const l = LAND[t]; this.sun.color.set('#ffe2bc').lerp(new THREE.Color(l.sun), 0.6); const hexes: [number, number, number][] = []; for (let r = -2; r <= 2; r++) for (let q = -4; q <= 4; q++) { const x = q + r / 2; if (Math.abs(x) <= 2.1) hexes.push([q, r, 0]); }
-    const base = new Builder(0.1); ground(base, t, b.place.length * 7, hexes, true, 0.55); const back = new Builder(0.1); ground(back, t, 31, [[2, -3, 0.12], [1, -3, 0.18], [0, -3, 0.12], [3, -3, 0.08], [-1, -3, 0.1]]); back.origin = [0, 0.16, -4.6]; back.zoom = 2.1; SITES[t](back); for (const x of [base, back]) { const g = toGroup(x.merged()); this.sets.push(g); this.scene.add(g); } this.ready = true;
+    const place = PLACES[b.place]!; const t = place.terrain; this.sun.color.set('#ffe2bc').lerp(new THREE.Color(LAND[t].sun), 0.6); this.land = miniature(t, place.name, b.place.length * 7); for (const g of this.land.groups) this.scene.add(g); this.ready = true;
   }
   private add(f: Fighter, home: THREE.Vector3) {
     const def = f.side === 'foe' ? FOES[f.ref]! : null; const key = def ? def.fig : f.ref; const size = SIZE * (def ? Math.min(1.5, def.size) : 1); const man = figure(key, '#5a5470', { plinth: f.side === 'ally' ? '#c9a45c' : f.boss ? '#c8402f' : '#7d879c' }); man.scale.setScalar(size); const mats: THREE.MeshStandardMaterial[] = [];
@@ -107,8 +106,8 @@ export class BattleView implements View {
 
   /* ───── 毎コマ ───── */
   resize(w: number, h: number) {
-    this.w = w; this.h = h; const n = [...this.pieces.values()].filter((p) => p.f.side === 'ally').length; const x = Math.max(1.9, ((n - 1) / 2) * 1.16 + 0.62); const tall = Math.max(1.3, ...[...this.pieces.values()].filter((p) => p.f.side === 'foe').map((p) => p.size * 1.85));
-    this.dist = fit(this.camera, w, h, [[-1.4, tall, -1.6], [1.4, tall, -1.6], [-x, 0, 1.6], [x, 0, 1.6], [-x, 0, 2.72], [x, 0, 2.72]], { top: this.inTop, bottom: this.inBottom, side: 4 }, (d) => this.aim(d, 0, 0)); const f = this.scene.fog as THREE.Fog; f.near = this.dist + 2; f.far = this.dist + 13;
+    this.w = w; this.h = h; const tall = Math.max(1.3, ...[...this.pieces.values()].filter((p) => p.f.side === 'foe').map((p) => p.size * 1.85));
+    this.dist = fit(this.camera, w, h, [...FRAME, [-1.2, tall, -1.6], [1.2, tall, -1.6]], { top: this.inTop, bottom: this.inBottom, side: 0 }, (d) => this.aim(d, 0, 0)); const f = this.scene.fog as THREE.Fog; f.near = this.dist + 4; f.far = this.dist + 20;
   }
   private aim(d: number, x: number, z: number) { this.camera.position.set(x, Math.sin(TILT) * d, z + Math.cos(TILT) * d); this.camera.lookAt(x, 0.4, z); }
   frame(dt: number, t: number) {
@@ -124,5 +123,5 @@ export class BattleView implements View {
     this.shots = this.shots.filter((s) => { if (s.delay > 0) { s.delay -= sp; return true; } s.t += sp / s.life; if (s.t >= 1) { this.scene.remove(s.mesh); (s.mesh.material as THREE.Material).dispose(); return false; } s.mesh.visible = true; const at = (u: number) => s.a.clone().lerp(s.b, u).setY(s.a.y + (s.b.y - s.a.y) * u + Math.sin(u * Math.PI) * s.arc); s.mesh.position.copy(at(s.t)); s.mesh.lookAt(at(Math.min(1, s.t + 0.05))); if (s.trail) this.puffs.emit(s.mesh.position.x, s.mesh.position.y, s.mesh.position.z, s.trail, 1, { spread: 0.08, speed: 0.1, up: 0.1, g: 0, r: 0.06, life: 0.3 }); return true; });
     this.rings = this.rings.filter((r) => { r.t += sp / r.life; if (r.t >= 1) { this.scene.remove(r.mesh); r.mesh.material.dispose(); return false; } r.mesh.material.opacity = 1 - r.t ** 2; if (r.slash) { r.mesh.rotateZ(-sp * 9); r.mesh.scale.setScalar(r.r * (0.9 + r.t * 0.25)); } else r.mesh.scale.setScalar(r.r * (0.15 + 0.85 * (1 - (1 - r.t) ** 3))); return true; }); this.puffs.step(sp);
   }
-  dispose() { this.alive = false; for (const p of this.pieces.values()) { p.mats.forEach((m) => m.dispose()); p.el.remove(); } this.pieces.clear(); this.sets.forEach(freeGroup); freeSheet(this.sheet); this.puffs.dispose(); this.sun.dispose(); for (const g of [this.arrow, this.orb, this.torus, this.arcGeo, this.disc.geometry, this.aimRing.geometry]) g.dispose(); this.ui.replaceChildren(); }
+  dispose() { this.alive = false; for (const p of this.pieces.values()) { p.mats.forEach((m) => m.dispose()); p.el.remove(); } this.pieces.clear(); this.land?.dispose(); freeSheet(this.sheet); this.puffs.dispose(); this.sun.dispose(); for (const g of [this.arrow, this.orb, this.torus, this.arcGeo, this.disc.geometry, this.aimRing.geometry]) g.dispose(); this.ui.replaceChildren(); }
 }

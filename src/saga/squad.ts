@@ -4,6 +4,7 @@ import { KINDS } from './kinds';
 import { ITEMS } from './goods';
 import { revealNear, steps } from './board';
 import { isOk } from './reel';
+import { sap, wound } from './edge';
 import { PERSON, nameOf } from './people';
 import { gain } from './gifts';
 import { practise } from './learn';
@@ -46,7 +47,7 @@ export function strike(g: Game, id: 'pincer' | 'decoy', team: string[], grade: G
   const t = g.trip!; const k = meeting(t)!; const why = jobLock(g, id, team); if (why) return { text: why, tone: 'bad', gone: false }; const rest = alive(g).map((m) => m.id).filter((x) => !team.includes(x)); mark(g.members[ck.who]!, ck.kind, grade);
   if (!isOk(grade)) { t.split = rest; t.edge = grade === 'bomb' ? 'foe' : null; return { text: `${names(team)}は道に迷った。${names(rest)}だけで戦うことになる。${grade === 'bomb' ? '\n敵が先に動く' : ''}`, tone: 'bad', gone: false }; }
   gain(g, 3); if (id === 'decoy') { drop(t, k.id); t.away = { who: [...team], job: 'decoy', left: JOBS.decoy.turns, grade }; return { text: `${names(team)}が大声をあげて走りだす。敵は残らず、そちらを追っていった。\n${JOBS.decoy.turns}ターンでもどる`, tone: 'good', gone: true }; }
-  k.weak = true; k.ail = 'soft'; t.edge = 'ally'; const cut = grade === 'great' && !k.boss && k.foes.length > 1; if (cut) k.foes = k.foes.slice(1); return { text: `前と後ろから、同時に声が上がった。敵は、どちらを向くか決められない。\n敵が弱り、守りもくずれた　こちらが先に動く${cut ? '　敵が1体減った' : ''}`, tone: 'good', gone: false };
+  wound(k, 0.22); sap(k, 'soft'); t.edge = 'ally'; const cut = grade === 'great' && !k.boss && k.foes.length > 1; if (cut) k.foes = k.foes.slice(1); return { text: `前と後ろから、同時に声が上がった。敵は、どちらを向くか決められない。\n敵が弱り、守りもくずれた　こちらが先に動く${cut ? '　敵が1体減った' : ''}`, tone: 'good', gone: false };
 }
 /** 合図を送って呼びもどす。用事は果たせない */
 export function recall(g: Game): Note { const t = g.trip!; const a = t.away; if (!a) return { text: '別働隊は出ていない。', tone: 'info' }; delete t.away; return { text: `笛の音を聞いて、${names(a.who)}がもどってきた。用事は、途中のままだ。`, tone: 'info' }; }

@@ -63,7 +63,7 @@ export interface Member {
 /** [話し手, 言葉]。話し手が null なら地の文 */
 export type Line = readonly [string | null, string];
 /** 冒険のあいだ続く効き目。left はターン数か回数（BOON の unit で決まる） */
-export type BoonId = 'ride' | 'beast' | 'guide' | 'torch' | 'hide' | 'feast' | 'guard' | 'snare' | 'luck' | 'boat';
+export type BoonId = 'ride' | 'beast' | 'guide' | 'torch' | 'hide' | 'feast' | 'guard' | 'snare' | 'luck' | 'boat' | 'wing';
 export interface Boon { id: BoonId; name: string; left: number; fig?: string }
 export interface Effect {
   hp?: number; lp?: number; gold?: number; item?: ItemId; weapon?: string; reveal?: number; turn?: number; foe?: 'leave' | 'weaken' | 'anger'; chest?: 'open'; block?: 'open'; elem?: Elem; join?: string;
@@ -156,7 +156,7 @@ export interface Cell { id: number; q: number; r: number; h: number; kind: CellK
   beast?: string;
   /** このマスで果たした自由な行動 */
   did?: string[] }
-export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** エリートの敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean; /** 魔法で足を止められている、のこりターン */ hold?: number }
+export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** 重ねて仕込んだ不調 / 盤の上で負わせた傷の割合 */ more?: Ail[]; hurt?: number; /** エリートの敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean; /** 魔法で足を止められている、のこりターン */ hold?: number }
 export interface Trip {
   tale: Tale; turn: number; cells: Cell[]; at: number; tokens: Token[]; elems: Record<Elem, number>;
   got: number; seq: number; wins: number;
@@ -270,7 +270,7 @@ export interface Battle {
   id: string; place: string; fighters: Fighter[]; round: number; elems: Record<Elem, number>;
   /** このターンに敵が動く回数と、何番目の行動のあとに割り込むか。0始まり */
   cuts: { uid: string; gap: number }[];
-  result: null | 'win' | 'lose' | 'flee'; boss: boolean; token: number; best: number;
+  result: null | 'win' | 'lose' | 'flee'; /** 傷を負わせたまま退いた */ back?: boolean; boss: boolean; token: number; best: number;
   /** 闘志(0〜100) / 陣形 / 縦隊の先頭 / しかけた罠の強さ / 使える地形 / 使った一手 / この戦いの目標 */
   heat: number; form: string; lead?: string; traps: number[]; props: string[]; tried: string[]; aim: string;
   tal: { react: number; down: number; ult: number; duo: number; prop: number; weak: number; held: number; stole: number; whim: number; ails: Ail[]; who: string[] };

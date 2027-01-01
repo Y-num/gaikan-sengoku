@@ -8,6 +8,8 @@ import { WEAPON, ITEMS } from './goods';
 import { sheetOf } from './grow';
 import { topOf } from './gear';
 import { ELEM, isArms, isElem } from './kinds';
+import { pierce } from './traits';
+import { CAP, LORD, fallBack } from './edge';
 import { chance, clamp, pick } from './rng';
 
 const memberOf = (g: Game, f: Fighter) => g.members[f.ref]!;
@@ -33,9 +35,11 @@ const itemOf = (id: string) => (id.startsWith('i:') ? (id.slice(2) as ItemId) : 
 export function movesFor(g: Game, b: Battle, f: Fighter, plan: Plan[]): (Move & { no: string | null; left?: number })[] {
   const m = memberOf(g, f); return MOVES.flatMap((v) => {
     const it = itemOf(v.id); if (it) { const left = g.bag[it] - plan.filter((p) => p.art === v.id).length; if (!g.bag[it]) return []; return [{ ...v, left, no: left <= 0 ? 'もうない' : it === 'smoke' && b.boss ? '逃げられない' : null }]; }
-    if (v.need && !v.need.some((k) => skillOf(m, k) >= 1)) return []; const used = plan.some((p) => p.who === f.uid && p.art === v.id); return [{ ...v, no: v.once && (b.tried.includes(`${v.id}:${f.uid}`) || used) ? 'もう使った' : used ? 'このターンは選んだ' : v.id === 'm:cover' && side(b, 'ally').length < 2 ? '相手がいない' : null }];
+    if (v.need && !v.need.some((k) => skillOf(m, k) >= 1)) return []; const used = plan.some((p) => p.who === f.uid && p.art === v.id); return [{ ...v, ...(v.id === 'm:flee' ? { desc: `${v.desc}　${Math.round(fleeRate(g, b, f) * 100)}%` } : {}), no: v.once && (b.tried.includes(`${v.id}:${f.uid}`) || used) ? 'もう使った' : used ? 'このターンは選んだ' : v.id === 'm:cover' && side(b, 'ally').length < 2 ? '相手がいない' : null }];
   });
 }
+/** 退ける見込み。足の速さと忍び足で上がる */
+export const fleeRate = (g: Game, b: Battle, f: Fighter) => { const l = side(b, 'foe'); const spd = l.reduce((s, x) => s + x.stats.spd, 0) / Math.max(1, l.length); return clamp(0.6 + (f.stats.spd - spd) / 40 + skillOf(memberOf(g, f), 'sneak') * 0.07 + (l.every((x) => x.ail.stun) ? 0.35 : 0) - (b.boss ? 0.08 : 0), 0.25, 0.97); };
 /** 技ではない行動を行う */
 export function deed(g: Game, b: Battle, p: Plan): BattleEvent[] {
   const out: BattleEvent[] = []; const f = find(b, p.who); const v = MOVE[p.art]; if (!v || f.out || f.ail.stun) return out; const m = memberOf(g, f); const sk = Math.max(0, ...(v.need ?? []).map((k) => skillOf(m, k))); if (!b.tal.who.includes(f.uid)) b.tal.who.push(f.uid); if (v.once) b.tried.push(`${v.id}:${f.uid}`);
@@ -47,6 +51,7 @@ export function deed(g: Game, b: Battle, p: Plan): BattleEvent[] {
     case 'm:charge': note(f, '力をためる', `${f.name}は力をためている`, 'fire'); on(f, 'focus', 3); break;
     case 'm:cover': if (to === f) { note(f, '身構える', `${f.name}は身構えた`); on(f, 'brace', 1); } else { f.cover = to.uid; note(f, `${to.name}をかばう`, `${f.name}が${to.name}の前に立った`); warm(b, 4); } break;
     case 'm:bait': note(f, '挑発', `${f.name}が敵の目を引きつけた`, 'charm'); on(f, 'bait', 1); warm(b, 4); break;
+    case 'm:flee': if (chance(fleeRate(g, b, f))) { note(f, '退く', `${f.name}の合図で、隊は後ろへ下がった`, 'wood'); b.result = 'flee'; b.back = true; } else note(f, '回りこまれた', '敵に回りこまれ、退けなかった'); break;
     case 'm:cheer': warm(b, 13 + sk * 3); note(f, '声をかける', `${f.name}の声で、闘志が上がった`, 'heal'); break;
     case 'm:mend': note(to, '手当て', `${f.name}が${to === f ? '自分' : to.name}を手当てした`); heal(to, to.max * (0.16 + sk * 0.04)); clean(to); break;
     case 'm:probe': on(to, 'mark', 2 + Math.ceil(sk / 2)); note(to, '急所', `${to.name}の急所が見えた`, 'pierce'); break;
@@ -66,6 +71,11 @@ export function deed(g: Game, b: Battle, p: Plan): BattleEvent[] {
   settle(g, b); return out;
 }
 
+/** 退いたあとの盤。倒した敵は消え、残りの敵は傷を負ったまま */
+export function breakOff(g: Game, b: Battle): boolean {
+  const k = g.trip!.tokens.find((x) => x.id === b.token); if (!k) return false; const foes = b.fighters.filter((f) => f.side === 'foe'); const left = foes.filter((f) => !f.out); k.foes = left.map((f) => f.ref); if (foes[0]!.out) delete k.elite; k.weak = false; k.hurt = 0; delete k.ail; delete k.more; k.hurt = Math.min(k.boss ? LORD : CAP, 1 - left.reduce((s, f) => s + f.hp / f.max, 0) / Math.max(1, left.length)); return fallBack(g, k);
+}
+
 /* ───── おまかせ ───── */
 /** 敵のねらいに合う陣形 */
 export function bestForm(b: Battle, plan: Plan[] = []): string {
@@ -74,7 +84,7 @@ export function bestForm(b: Battle, plan: Plan[] = []): string {
 /** 切り札・地形・身構えまで含めた、おまかせの手 */
 export function advise(g: Game, b: Battle, have: Plan[] = []): Plan[] {
   const out = suggest(g, b, have); const foes = side(b, 'foe'); const al = side(b, 'ally').filter((f) => !f.ail.stun); if (!foes.length || !al.length) return out; const hard = b.boss || foes.some((f) => f.elite) || foes.length >= 3; const aim = out.find((p) => ARTS[p.art] && !ARTS[p.art]!.aid)?.target ?? foes[0]!.uid; const swap = (who: string, x: Pickable) => { for (let i = out.length - 1; i >= have.length; i--) if (out[i]!.who === who && !ARTS[out[i]!.art]?.aid && !ARTS[out[i]!.art]?.heat && !ARTS[out[i]!.art]?.prop) { out[i] = { who, art: x.art, weapon: x.weapon, target: aim, ...(x.mate ? { mate: x.mate } : {}) }; return true; } return false; };
-  const score = (x: Pickable) => { const a = ARTS[x.art]!; return a.aid ? 0 : a.power * a.hits * (a.all ? 1 + Math.min(3, foes.length) * 0.3 : 1) * (weakOf(find(b, aim)) === a.kind ? 1.4 : 1) + a.lp * 0.15; };
+  const score = (x: Pickable) => { const a = ARTS[x.art]!; return a.aid ? 0 : a.power * a.hits * (a.all ? 1 + Math.min(3, foes.length) * 0.3 : 1) * (weakOf(find(b, aim)) === a.kind ? 1.4 : 1) * pierce(find(b, aim), a, weakOf(find(b, aim)) === a.kind).rate + a.lp * 0.15; };
   const left = b.heat - heatOf(out); if (hard || b.heat >= 85) { const c = al.flatMap((f) => [...ultsOf(g, f), ...duosOf(g, b, f)].map((x) => ({ f, x, v: score(x) / (ARTS[x.art]!.mate ? 0.85 : 1) }))).filter((o) => o.v > 0 && ARTS[o.x.art]!.heat! <= left).sort((p, q) => q.v - p.v); for (const o of c) if (swap(o.f.uid, o.x)) break; }
   if (hard && !have.length && !out.some((p) => ARTS[p.art]?.prop)) { const o = propsOf(b).map((x) => ({ x, v: score(x) })).sort((p, q) => q.v - p.v)[0]; const f = [...al].sort((x, y) => y.stats.str + y.stats.mag - x.stats.str - x.stats.mag)[0]!; if (o) swap(f.uid, o.x); }
   const low = al.find((f) => f.ref === g.hero && f.hp < f.max * 0.3); if (low && al.length === 1 && foes.some(charging) && !have.length) out[0] = { who: low.uid, art: 'm:brace', weapon: null, target: low.uid };

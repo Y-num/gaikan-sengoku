@@ -6,7 +6,8 @@ import { rout } from '../saga/band';
 import { ARTS } from '../saga/arts';
 import { ITEMS } from '../saga/goods';
 import { artsFor, sheetOf } from '../saga/grow';
-import { advise, aimOf, bestForm, deed, heatOf, nameOfAct } from '../saga/ploy';
+import { hurtText } from '../saga/edge';
+import { advise, aimOf, bestForm, breakOff, deed, heatOf, nameOfAct } from '../saga/ploy';
 import { AIM, FORM, isMove } from '../saga/tactics';
 import { readOrders } from '../saga/fray';
 import { battleEyes } from '../saga/reel';
@@ -55,7 +56,7 @@ export const go = () => act(async () => {
     for (const c of b.cuts.filter((x) => x.gap === i)) { if (b.result) break; const h = held; if (h.length) { held = []; v?.mark(null, null); await show(F.unleash(g, b, h, true)); } if (!b.result) await show(F.foeAct(g, b, c.uid, acted, h.length)); }
   }
   if (held.length && !b.result) await show(F.unleash(g, b, held)); if (!b.result) await show(F.endRound(g, b, acted)); v?.mark(null, null); v?.sync(b);
-  if (b.result === 'flee') { const t = g.trip!; T.drop(t, b.token); t.edge = null; before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); toast('戦いから離れた'); return; }
+  if (b.result === 'flee') { const t = g.trip!; if (b.back && breakOff(g, b)) { const k = t.tokens.find((x) => x.id === b.token)!; t.turn += 1; before = null; tally('fallback'); keep(); set({ battle: null, plan: [], screen: 'field' }); toast(`退いた。${hurtText(k)}`); return; } T.drop(t, b.token); t.edge = null; before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); toast('戦いから離れた'); return; }
   if (b.result === 'win') { const s = F.spoils(g, b); const st = F.starsOf(b); const fresh = wonBattle(b, g.record.arts - arts0); if (s.gear?.rar === 4) tally('legend'); sfx('victory'); set({ spoils: { ...s, item: s.item ? ITEMS[s.item].name : null, best: b.best, stars: [{ on: st.safe, text: 'だれもLPを減らさない' }, { on: st.chain, text: '3つ以上つなぐ' }, { on: st.swift, text: `${F.goalTurns(b)}ターン以内` }], kata: fresh.map((k) => KATA_OF[k]!.name), aim: { on: s.met, text: AIM[b.aim]!.text } } }); return; }
   // 主人公のいない隊が敗れても、物語は終わらない。もう一方の隊へ逃げもどる
   if (b.result === 'lose') { const n = rout(g); if (n) { sfx('defeat'); await sleep(900); before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); say(n); toast(n.text); return; } sfx('defeat'); set({ over: 'lose' }); return; }

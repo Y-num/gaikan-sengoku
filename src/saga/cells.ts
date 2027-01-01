@@ -31,6 +31,7 @@ export const TWIST: Record<Twist, TwistDef> = {
 /* ───── 続く効き目 ───── */
 export interface BoonDef { name: string; unit: 'ターン' | '回'; desc: string; color: string }
 export const BOON: Record<BoonId, BoonDef> = {
+  wing: { name: '飛行', unit: 'ターン', desc: '川・崖・いばらの上も進める。床の危険と罠が平気になり、敵には空から襲いかかる', color: '#bfe3f5' },
   ride: { name: '騎乗', unit: 'ターン', desc: '2歩で1ターン。ぬかるみと氷が平気になり、罠もよけやすい', color: '#c98a4a' }, beast: { name: '相棒', unit: '回', desc: '戦いのはじめに、獣が先に敵を襲う', color: '#b5764a' }, guide: { name: '道案内', unit: 'ターン', desc: '近くの罠と、2つ先のマスが見える', color: '#6fa9c6' }, torch: { name: '明かり', unit: 'ターン', desc: '霧が効かず、2つ先のマスまで見える', color: '#e8b84a' }, hide: { name: '隠れ身', unit: 'ターン', desc: '敵が追ってこない。やりすごしやすい', color: '#7d879c' }, feast: { name: '満腹', unit: '回', desc: '戦いのはじめに、全員の攻めが上がる', color: '#e0623f' }, guard: { name: 'お守り', unit: '回', desc: '罠か、傷つくマスを1度だけ打ち消す', color: '#8b6cc0' }, snare: { name: '仕掛け', unit: '回', desc: '次に出会う敵が罠にかかり、弱る', color: '#5c9a68' }, boat: { name: '舟', unit: '回', desc: '川を、判定なしで渡れる', color: '#5b98d8' }, luck: { name: '幸運', unit: 'ターン', desc: '冒険のリールがすべらない', color: '#d9a94a' },
 };
 

@@ -1,3 +1,4 @@
+import { hurtOf, sapsOf } from '../src/saga/edge';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import * as G from '../src/saga/game';
 import * as L from '../src/saga/lab';
@@ -51,7 +52,7 @@ describe('盤の魔法を究める', () => {
   it('風で飛ぶと隊が移り、泉は1度、主には遠くから手が出せる', () => {
     const g = mage(6); for (const e of ELEMS) g.lab.school[e] = 4; const t = trip(g); const use = (el: Elem, id: string) => M.aims(g, el, [id])[0]; const c = use('wood', 'carry')!; M.cast(g, c, 'good'); expect(t.at).toBe(c.cell); const w = use('water', 'well')!; M.cast(g, w, 'good'); expect(t.cells[w.cell]!.kind).toBe('spring'); expect(use('water', 'well')).toBeUndefined(); const o = use('earth', 'raise')!; M.cast(g, o, 'good'); expect(t.cells[o.cell]!.kind).toBe('ore');
     const box = t.cells.find((x) => x.kind === 'chest')!; box.chest!.locked = true; t.at = neighbors(t.cells, box)[0]!.id; const f = M.aims(g, 'metal', ['fuse']).find((a) => a.cell === box.id)!; M.cast(g, f, 'good'); expect(box.chest).toMatchObject({ locked: false, trap: null });
-    const boss = t.tokens.find((k) => k.boss)!; delete t.door; t.at = neighbors(t.cells, t.cells[boss.at]!)[0]!.id; M.cast(g, use('fire', 'kfire')!, 'good'); M.cast(g, use('earth', 'kcrack')!, 'good'); expect(boss).toMatchObject({ weak: true, ail: 'soft' }); expect(use('fire', 'kfire')).toBeUndefined();
+    const boss = t.tokens.find((k) => k.boss)!; delete t.door; t.at = neighbors(t.cells, t.cells[boss.at]!)[0]!.id; M.cast(g, use('fire', 'kfire')!, 'good'); M.cast(g, use('earth', 'kcrack')!, 'good'); expect(sapsOf(boss)).toEqual(['burn', 'soft']); expect(hurtOf(boss)).toBeGreaterThan(0.1); expect(use('earth', 'kcrack')).toBeUndefined(); for (let i = 0; i < 9 && use('fire', 'kfire'); i++) M.cast(g, use('fire', 'kfire')!, 'good'); expect(use('fire', 'kfire')).toBeUndefined(); expect(hurtOf(boss)).toBeCloseTo(0.42, 2);
   });
   it('研究は4段まで。盤で魔法を決めると魔素が残る', () => { const g = mage(6); for (let i = 1; i <= 4; i++) expect(L.rise(g, 'fire', 'good').lv).toBe(i); expect(L.schoolText('fire', 5)).toBe(''); for (const e of ELEMS) { expect(M.USES.filter((u) => u.el === e && u.need === 1).length).toBe(1); expect(M.USES.filter((u) => u.el === e && u.need === 3).length).toBe(1); } trip(g); const a = M.aims(g, 'fire')[0]!; const n = (g.lab.motes.fire = 10); M.cast(g, a, 'good'); expect(g.lab.motes.fire).toBe(n + 1); });
 });
