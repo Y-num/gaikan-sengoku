@@ -140,7 +140,7 @@ export interface Cell { id: number; q: number; r: number; h: number; kind: CellK
   beast?: string;
   /** この札で果たした自由な行動 */
   did?: string[] }
-export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** 名うての敵の性質 */ elite?: string }
+export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** 名うての敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean }
 export interface Trip {
   tale: Tale; turn: number; cells: Cell[]; at: number; tokens: Token[]; elems: Record<Elem, number>;
   got: number; seq: number; wins: number;
@@ -157,6 +157,16 @@ export interface Trip {
   split: string[] | null;
   /** 用事で離れている別働隊。left ターンでもどる */
   away?: { who: string[]; job: JobId; left: number; grade: Grade; to?: number };
+  /** 盤の上を別に動く、もう1つの隊。owe は、先に使った行動のぶん。hold なら待たせている */
+  band?: { who: string[]; at: number; owe: number; hold?: boolean };
+  /** いま動かしている隊が、先に使った行動のぶん */
+  owe?: number;
+  /** 戦いに駆けつけた隊 */
+  rally?: string[];
+  /** 投げた石の音。聞こえる敵は、そちらへ向かう */
+  noise?: { at: number; left: number; ear: number };
+  /** この旅で説きふせた敵の数 */
+  swayed?: number;
   /** この旅で迎えた仲間の数 */
   hired?: number;
   /** この旅で、自由な行動から得た秘伝の数 */
@@ -168,7 +178,7 @@ export interface Draft { cards: { who: string | null; gift: Gift }[]; again: num
 
 /* ───── 自分でつくる仲間 ───── */
 export interface Look { wear: string; mask: string; hair: string; arms: Arms; c1: number; c2: number; c3: number }
-export interface Made { id: string; name: string; epithet: string; look: Look; origin: string; nature: string; skills: Kind[] }
+export interface Made { id: string; name: string; epithet: string; look: Look; origin: string; nature: string; skills: Kind[]; /** もとは敵だった者。敵の id */ foe?: string }
 
 export interface Game {
   v: number; hero: string; party: string[]; members: Record<string, Member>; gold: number; weapons: Weapon[]; seq: number; bag: Record<ItemId, number>;

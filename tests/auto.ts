@@ -5,6 +5,8 @@ import { arm, buyGear, carve, depart, engraveCost, forge, forgeCost, gearPrice, 
 import * as R from '../src/saga/ways';
 import * as Q from '../src/saga/squad';
 import * as H from '../src/saga/hands';
+import * as L from '../src/saga/parley';
+import * as N from '../src/saga/noise';
 import { giftWorth, keepGift, openDraft, ripe, takeCard } from '../src/saga/gifts';
 import { bestPupil, readBook } from '../src/saga/learn';
 import { WEAR, isWear } from '../src/saga/gear';
@@ -22,7 +24,7 @@ import type { Battle, Eye, Link } from '../src/saga/types';
 /** 目押しの腕前。0=でたらめ 1=いつも良い目 */
 let aim = 0.35; export const setAim = (n: number) => { aim = n; };
 const stop = (eyes: Eye[]) => (rnd() < aim ? (Math.max(...eyes) as Eye) : eyes[Math.floor(rnd() * EYES)]!);
-const roll = (c: T.Check) => { let e = stop(c.eyes); if (rnd() < 0.5) e = c.eyes[(c.eyes.indexOf(e) + 1) % EYES]!; return gradeOf(e); };
+export const roll = (c: T.Check) => { let e = stop(c.eyes); if (rnd() < 0.5) e = c.eyes[(c.eyes.indexOf(e) + 1) % EYES]!; return gradeOf(e); };
 export const stat = { rounds: 0, battles: 0, lose: 0, br: 0, bb: 0, bl: 0 };
 
 export function battle(g: Game): boolean {
@@ -39,20 +41,21 @@ export function battle(g: Game): boolean {
   expect(b.result).not.toBeNull(); if (b.result === 'win') { F.spoils(g, b); T.drop(t, k.id); t.wins++; t.edge = null; return true; } if (k.boss) stat.bl++; else stat.lose++; return false;
 }
 export const gains = { n: 0, books: 0, trips: 0 };
-export const squads = { n: 0, tricks: 0, pincer: 0, traps: 0 };
+export const squads = { n: 0, tricks: 0, pincer: 0, traps: 0, wooed: 0, swayed: 0, tossed: 0 };
 export const picks = { n: 0, trips: 0, tries: 0, over: 0, fights: 0 };
 /** 1つの冒険を最後まで進める */
 export function run(g: Game, tale: Tale, on = false): 'ok' | 'dead' | 'time' {
   if (!on) depart(g, tale); const t = g.trip!; const tried = new Map<number, number>(); picks.trips++;
   for (let n = 0; n < 400; n++) {
     while (ripe(t)) { openDraft(g); const o = t.draft!.cards; takeCard(g, o.map((c, i) => ({ i, v: giftWorth(g, c) })).sort((a, b) => b.v - a.v)[0]!.i); picks.n++; }
-    if (t.meet) { const k = T.meeting(t)!; if (!k.boss && t.edge !== 'foe' && rnd() < 0.35) { const c = T.check(g, 'sneak', T.meetDiff(g, k), ''); const r = T.slip(g, 'sneak', roll(c), c.who); if (r.gone) continue; } if (rnd() < 0.3) { const x = rnd() < 0.7 ? H.tricks(g)[0] : undefined; if (x) { T.choose(g, x.choice, roll(x.check), x.check, true); squads.tricks++; if (!t.meet) continue; } else if (!t.split && T.alive(g).length > 1) { const team = [pick(T.alive(g)).id]; const ck = Q.jobCheck(g, 'pincer', team); Q.strike(g, 'pincer', team, roll(ck), ck); squads.pincer++; } } if (!battle(g)) return 'dead'; continue; }
+    if (t.meet) { const k = T.meeting(t)!; if (!k.boss && t.edge !== 'foe' && rnd() < 0.35) { const c = T.check(g, 'sneak', T.meetDiff(g, k), ''); const r = T.slip(g, 'sneak', roll(c), c.who); if (r.gone) continue; } const foe = L.mark1(g, k); if (!k.boss && t.edge !== 'foe' && !L.deaf(g, k, foe) && rnd() < 0.3) { const p = L.pitches(g, k, foe, L.canOffer(g, foe) && rnd() < 0.5)[0]!; if (p.check.rate >= 40) { squads.wooed++; const r = L.plead(g, k, foe, false, roll(p.check), p.check); if (r.tone === 'good') squads.swayed++; if (r.gone) continue; } } if (rnd() < 0.3) { const x = rnd() < 0.7 ? H.tricks(g)[0] : undefined; if (x) { T.choose(g, x.choice, roll(x.check), x.check, true); squads.tricks++; if (!t.meet) continue; } else if (!t.split && T.alive(g).length > 1) { const team = [pick(T.alive(g)).id]; const ck = Q.jobCheck(g, 'pincer', team); Q.strike(g, 'pincer', team, roll(ck), ck); squads.pincer++; } } if (!battle(g)) return 'dead'; continue; }
     if (T.reached(t)) return 'ok'; if (T.left(t) <= 0) return 'time';
     const c = T.here(t); if (c.kind === 'beast' && !c.done && !T.riding(t) && !tried.has(c.id)) { tried.set(c.id, 1); const r = ruleLocal(g, 'この獣の背に乗る', null).choice; const k = T.choiceCheck(g, r); T.choose(g, r, roll(k), k, true); T.tick(g); continue; } const low = T.alive(g).some((m) => m.hp < sheetOf(m).max * 0.45);
     if (c.kind === 'event' && !c.done) { c.done = true; const e = tale.events[c.event!]!; const ch = pick(e.choices); const k = T.choiceCheck(g, ch); T.choose(g, ch, roll(k), k); continue; }
     if (c.chest && !c.chest.open && (tried.get(c.id) ?? 0) < 8) { tried.set(c.id, (tried.get(c.id) ?? 0) + 1); if (c.chest.locked) { const k = T.chestCheck(g, 'lock'); T.chest(g, 'lock', roll(k), k.who); } else T.chest(g, 'open', 'good', g.hero); T.tick(g); continue; }
     if (!t.away && T.left(t) > 12 && rnd() < 0.12 && Q.eligible(g).length) { const jobs = Q.jobsNow(g).filter((j) => !Q.jobLock(g, j)); const job = pick(jobs); const team = [pick(Q.eligible(g))]; const ck = Q.jobCheck(g, job, team); Q.send(g, job, team, roll(ck), ck); squads.n++; T.tick(g); continue; }
     const river = R.shutNear(g)[0]; const ways = river && T.left(t) > 14 && (tried.get(river.id) ?? 0) < 3 ? R.openWays(g, river.block!.type) : []; if (river && ways.length) { tried.set(river.id, (tried.get(river.id) ?? 0) + 1); const way = pick(ways); const team = R.teamFor(g, way); const ck = R.wayCheck(g, river, way, team)!; const x = R.cross(g, river, way, roll(ck), ck, team); picks.tries++; if (x.over) picks.over++; if (x.ambush) { picks.fights++; T.step(g, river.id); if (!t.meet) T.ambush(t, team!); continue; } T.tick(g, x.turns); continue; }
+    if (!t.noise && t.tokens.some((k) => k.mode === 'hunt' && t.cells[k.at]!.seen) && rnd() < 0.3) { const at = N.targets(g); if (at.length) { const id = pick(at); const ck = N.tossCheck(g, id)!; N.toss(g, id, roll(ck), ck); squads.tossed++; T.tick(g); continue; } }
     if (low && T.left(t) > 8) { T.rest(g); T.tick(g); continue; }
     const need = tale.goal.kind === 'gather' && t.got < tale.goal.need!; const d = steps(t.cells, t.at); const seen = t.cells.filter((x) => d.has(x.id) && x.id !== t.at);
     const goalAt = t.cells.find((x) => x.kind === 'goal')!; const spareTurns = T.left(t) - (steps(t.cells, t.at, true).get(goalAt.id) ?? 0) - 6; const greedy = !need && spareTurns > 0 ? seen.filter((x) => ((x.chest && !x.chest.open && (tried.get(x.id) ?? 0) < 8) || !x.been) && x.kind !== 'goal' && !T.tokenAt(t, x.id)).sort((a, b) => d.get(a.id)! - d.get(b.id)!)[0] : undefined;

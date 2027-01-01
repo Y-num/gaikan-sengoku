@@ -27,7 +27,7 @@ export function chestFor(t: Trip): { c: Cell; d: number } | null { const d = ste
 /** 行ける者。主人公は本隊に残る。敵の前で分かれるときは、主人公も回りこめる */
 export const eligible = (g: Game) => alive(g).filter((m) => !!meeting(g.trip!) || m.id !== g.hero).map((m) => m.id);
 export function jobLock(g: Game, id: JobId, team?: string[]): string | null {
-  const t = g.trip!; const n = alive(g).length; if (n < 2) return '分けるには、2人以上いる'; if (t.away && id !== 'pincer') return `別働隊がもどるまで、あと${t.away.left}ターン`; if (id === 'fetch' && !chestFor(t)) return '取りに行ける宝箱が見えていない'; if (team) { if (!team.length) return '行く者を選ぶ'; if (team.length >= n) return '残る者がいない'; } return null;
+  const t = g.trip!; const n = alive(g).length; if (n < 2) return '分けるには、2人以上いる'; if (t.band && id !== 'pincer') return '隊が2つに分かれている間は出せない'; if (t.away && id !== 'pincer') return `別働隊がもどるまで、あと${t.away.left}ターン`; if (id === 'fetch' && !chestFor(t)) return '取りに行ける宝箱が見えていない'; if (team) { if (!team.length) return '行く者を選ぶ'; if (team.length >= n) return '残る者がいない'; } return null;
 }
 export const jobTurns = (g: Game, id: JobId) => (id === 'fetch' ? (chestFor(g.trip!)?.d ?? 0) + 2 : JOBS[id].turns);
 /** いちばん向いている者と技能で挑む。人数が多いほど、やさしくなる */

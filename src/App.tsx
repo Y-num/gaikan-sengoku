@@ -7,7 +7,7 @@ import { goHome, restart } from './play/field';
 import { sfx } from './audio/sfx';
 import { Pick, Title } from './ui/Title';
 import { Town } from './ui/Town';
-import { EventCard, Field, Propose } from './ui/Field';
+import { EventCard, Field, Parley, Propose } from './ui/Field';
 import { Battle } from './ui/Battle';
 import { Ending, Growth } from './ui/Growth';
 import { Reel } from './ui/Reel';
@@ -34,7 +34,7 @@ export function App() {
       {st.game?.dive && s === 'dive' && <Dive key={st.game.dive.floor} />}
       {st.game && s === 'growth' && !st.fin && <Growth />}{st.fin && !st.talk && !st.lesson && !st.loot.length && <Fin />}
       {st.game && s === 'ending' && <Ending />}
-      {st.event && <EventCard />}{st.propose && <Propose />}{st.river && s === 'field' && <River key={`${st.river.cell}${st.river.way}`} />}{st.squad && s === 'field' && <Squad key={`${st.squad.job}`} />}{st.brace && <Brace key={st.brace.trap.type} />}
+      {st.event && <EventCard />}{st.propose && <Propose />}{st.river && s === 'field' && <River key={`${st.river.cell}${st.river.way}`} />}{st.squad && s === 'field' && <Squad key={`${st.squad.job}`} />}{st.parley && s === 'field' && <Parley />}{st.brace && <Brace key={st.brace.trap.type} />}
       {s === 'field' && st.game?.trip?.draft && !st.event && !st.loot.length && !st.lesson && !st.over && !st.talk && !st.reel && <Draft key={`${st.game.trip.lv}`} />}{st.lesson && !st.loot.length && !st.talk && !st.reel && !st.event && <Lesson key={st.lesson} />}{st.loot.length > 0 && !st.talk && !st.reel && !st.event && <Found key={st.loot[0]!.id} />}
       {st.reel && <Reel key={st.reel.key} ask={st.reel} />}
       {st.talk && <Talk key={st.talk.lines[0]![1]} lines={st.talk.lines} title={st.talk.title} />}

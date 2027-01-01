@@ -2,6 +2,7 @@
 import type { Game, Link, Plan } from '../saga/types';
 import * as F from '../saga/fight';
 import * as T from '../saga/trip';
+import { rout } from '../saga/band';
 import { ARTS } from '../saga/arts';
 import { ITEMS } from '../saga/goods';
 import { artsFor, sheetOf } from '../saga/grow';
@@ -11,7 +12,7 @@ import { nameOf } from '../saga/people';
 import { sfx } from '../audio/sfx';
 import { KATA_OF } from '../saga/kata';
 import { honors, tally, wonBattle } from './fame';
-import { act, askReel, bump, keep, open, set, toast, ui, views } from './store';
+import { act, askReel, bump, keep, open, say, set, sleep, toast, ui, views } from './store';
 
 let before: string | null = null; let arts0 = 0;
 const G = () => ui.game!; const B = () => ui.battle!;
@@ -47,7 +48,8 @@ export const go = () => act(async () => {
   }
   if (held.length && !b.result) await show(F.unleash(g, b, held)); if (!b.result) await show(F.endRound(g, b, acted)); v?.mark(null, null); v?.sync(b);
   if (b.result === 'win') { const s = F.spoils(g, b); const st = F.starsOf(b); const fresh = wonBattle(b, g.record.arts - arts0); if (s.gear?.rar === 4) tally('legend'); sfx('victory'); set({ spoils: { ...s, item: s.item ? ITEMS[s.item].name : null, best: b.best, stars: [{ on: st.safe, text: 'だれもLPを減らさない' }, { on: st.chain, text: '3つ以上つなぐ' }, { on: st.swift, text: `${F.goalTurns(b)}ターン以内` }], kata: fresh.map((k) => KATA_OF[k]!.name) } }); return; }
-  if (b.result === 'lose') { sfx('defeat'); set({ over: 'lose' }); return; }
+  // 主人公のいない隊が敗れても、物語は終わらない。もう一方の隊へ逃げもどる
+  if (b.result === 'lose') { const n = rout(g); if (n) { sfx('defeat'); await sleep(900); before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); say(n); toast(n.text); return; } sfx('defeat'); set({ over: 'lose' }); return; }
   const f = ui.focus && !F.find(b, ui.focus).out ? ui.focus : first(b); set({ phase: 'plan', plan: [], at: 0, focus: f });
 });
 export const leave = () => act(async () => { const g = G(); const t = g.trip!; const b = B(); T.drop(t, b.token); t.wins += 1; t.edge = null; before = null; keep(); set({ spoils: null, battle: null, plan: [], screen: 'field' }); honors(); });

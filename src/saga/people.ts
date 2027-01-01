@@ -1,5 +1,6 @@
 /** 仲間になる人物。見た目は three/figures.ts の同じ id */
 import type { Kind, Made, Panel, Stat } from './types';
+import { FOES } from './foes';
 
 export interface Person {
   id: string; name: string; epithet: string; bio: string; hp: number; lp: number;
@@ -8,6 +9,8 @@ export interface Person {
   apt: Record<Stat, number>;
   arms: string[]; board: (Panel | null)[]; arts?: string[]; aliases: string[];
   say: { join: string; fight: string; win: string };
+  /** 手で武器を握れない。爪の武器だけを着けられる */
+  claw?: boolean;
 }
 const s6 = (str: number, skl: number, spd: number, mnd: number, mag: number, vit: number): Record<Stat, number> => ({ str, skl, spd, mnd, mag, vit });
 const b7 = (...p: (string | 0)[]): (Panel | null)[] => p.map((x) => { if (!x) return null; const [kind, lv] = x.split(':'); return { kind: kind as Kind, lv: Number(lv ?? 1) }; });
@@ -62,4 +65,4 @@ export function enroll(list: Made[], build: (m: Made) => Person) {
   for (const m of list) { const p = build(m); MADE[m.id] = m; PERSON[m.id] = p; NAMES[m.id] = m.name; PEOPLE.push(p); }
 }
 /** 駒と肖像の鍵。自作の仲間は見た目そのものを鍵にする */
-export const figOf = (id: string) => (MADE[id] ? `look:${JSON.stringify(MADE[id]!.look)}` : id);
+export const figOf = (id: string) => (MADE[id] ? (MADE[id]!.foe && FOES[MADE[id]!.foe!]?.fig) || `look:${JSON.stringify(MADE[id]!.look)}` : id);

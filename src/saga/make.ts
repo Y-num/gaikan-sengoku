@@ -2,6 +2,8 @@
 import type { Arms, Game, Kind, Look, Made, Stat } from './types';
 import { ALL_KINDS, ARMS, KINDS } from './kinds';
 import { PERSON, enroll, type Person } from './people';
+import { FOES } from './foes';
+import { KIN } from './parley';
 import { newMember } from './grow';
 import { clamp, pick, rnd, shuffle } from './rng';
 
@@ -38,17 +40,20 @@ export const PAINTS = ['#f4f0e6', '#d9a94a', '#33353f', '#c9483a', '#8fb4c8', '#
 const START: Record<Arms, string> = { sword: 'longsword', spear: 'ashspear', heavy: 'mallet', dagger: 'knife', bow: 'shortbow', fist: 'wraps' };
 const NAMES = ['アサギ', 'カエデ', 'ロウ', 'ミツバ', 'グレン', 'ユズリハ', 'ハク', 'イスズ', 'ドルカ', 'セツ', 'リンドウ', 'ヴェル', 'トキワ', 'オボロ', 'サザンカ', 'ジン', 'エルダ', 'ナギ', 'ホムラ', 'ツヅリ'];
 /** いっしょに旅立てる人数 */
-export const PARTY = 5; export const MADE_MAX = 8; export const SKILLS = 3;
+export const PARTY = 5; export const MADE_MAX = 12; export const SKILLS = 3;
 
 const of = <T extends { id: string }>(list: T[], id: string) => list.find((x) => x.id === id) ?? list[0]!;
 export const originOf = (id: string) => of(ORIGINS, id); export const natureOf = (id: string) => of(NATURES, id);
+/** 言葉をもたない仲間のしぐさ */
+const MUTE: Person['say'] = { join: '（しっぽの先が、ゆっくり動いた）', fight: '（低いうなり声）', win: '（満足そうに鼻を鳴らした）' }; const HUSH: Person['say'] = { join: '（風もないのに、あたりがあたたかい）', fight: '（空気がふるえた）', win: '（かすかな鈴の音）' };
 /** 自作の仲間を、ほかの人物と同じ形にする */
 export function personOf(m: Made): Person {
-  const o = originOf(m.origin); const n = natureOf(m.nature); const base = six(o.base); const apt = six(o.apt); base[n.stat] += 2; apt[n.stat] = Math.min(5, apt[n.stat] + 1); const board: Person['board'] = Array(7).fill(null);
+  const was = m.foe ? KIN[m.foe] : undefined; const f = was ? FOES[m.foe!]! : null; const claw = !!f && f.sort !== 'man'; const o = was ?? originOf(m.origin); const n = natureOf(m.nature); const base = six(o.base); const apt = six(o.apt); base[n.stat] += 2; apt[n.stat] = Math.min(5, apt[n.stat] + 1); const board: Person['board'] = Array(7).fill(null);
   // 武器の札は一番のびる穴へ。残りは、合う穴から順に
   const slots = (['str', 'skl', 'spd', 'mnd', 'mag', 'vit'] as Stat[]); const put = (k: Kind) => { const want = slots.indexOf(KINDS[k].stat) + 1; const free = [want, 4, 1, 6, 2, 3, 5].find((i) => !board[i]); if (free) board[free] = { kind: k, lv: 1 }; };
   board[0] = { kind: m.look.arms, lv: 1 }; m.skills.slice(0, SKILLS).forEach(put);
-  return { id: m.id, name: m.name, epithet: m.epithet || o.name, bio: `${n.name}な${o.name}。${o.desc}。`, hp: o.hp, lp: o.lp, base, apt, arms: [START[m.look.arms]], board, aliases: [m.name], say: n.say };
+  if (was) return { id: m.id, name: m.name, epithet: m.epithet || f!.name, bio: `${was.bio}。`, hp: was.hp, lp: was.lp, base, apt, arms: claw ? (f!.sort === 'beast' ? ['claws'] : []) : [START[m.look.arms]], board, aliases: [m.name], say: claw ? (f!.sort === 'beast' ? MUTE : HUSH) : n.say, ...(claw ? { claw } : {}) };
+  return { id: m.id, name: m.name, epithet: m.epithet || originOf(m.origin).name, bio: `${n.name}な${originOf(m.origin).name}。${originOf(m.origin).desc}。`, hp: o.hp, lp: o.lp, base, apt, arms: [START[m.look.arms]], board, aliases: [m.name], say: n.say };
 }
 export const register = (g: Pick<Game, 'made'>) => enroll(g.made, personOf);
 export function randomMade(): Made { const o = pick(ORIGINS); return { id: 'my:0', name: pick(NAMES), epithet: '', origin: o.id, nature: pick(NATURES).id, skills: [...o.skills], look: { wear: pick(WEARS)[0], mask: pick(MASKS)[0], hair: pick(HAIRS)[0], arms: o.arms, c1: Math.floor(rnd() * TINTS.length), c2: Math.floor(rnd() * DYES.length), c3: Math.floor(rnd() * PAINTS.length) } }; }
@@ -60,15 +65,21 @@ export function welcome(g: Game, x: Made): Made | null {
 }
 /** 旅先で出会った人を迎える。育ちの希望があれば、それに合う人が来る */
 export function meetMade(g: Game, origin = ''): Made | null { const m = randomMade(); const o = ORIGINS.find((q) => q.id === origin); if (o) { m.origin = o.id; m.skills = [...o.skills]; m.look.arms = o.arms; } const taken = Object.keys(g.members).map((id) => PERSON[id]?.name); m.name = shuffle(NAMES).find((n) => !taken.includes(n)) ?? m.name; return welcome(g, m); }
+const PETS = ['クロ', 'ハヤテ', 'シロガネ', 'ゴンタ', 'ユキ', 'ボタン', 'マル', 'カゲ', 'ムサシ', 'アラレ', 'ヨモギ', 'ダイフク', 'トラ', 'ササメ'];
+/** 説きふせた敵を迎える。lift は、名うての者の強さ */
+export function meetFoe(g: Game, foe: string, lift = 0): Made | null {
+  const k = KIN[foe]; if (!k) return null; const r = randomMade(); const taken = Object.keys(g.members).map((id) => PERSON[id]?.name); const f = FOES[foe]!; const pool = f.sort === 'man' ? NAMES : PETS; const name = shuffle(pool).find((n) => !taken.includes(n)) ?? `${pick(pool)}二世`;
+  const m = welcome(g, { ...r, name, epithet: f.sort === 'man' ? `もと${f.name}` : f.name, skills: [...k.skills], look: { ...r.look, arms: k.arms }, foe }); if (m && lift) { const x = g.members[m.id]!; x.grown += 24 * lift; x.hp += 24 * lift; for (const p of x.board) if (p) p.lv = Math.min(5, p.lv + lift); } return m;
+}
 /** 言葉から、どんな育ちの人をさがしているかを読む */
 const CALLS: [string, RegExp][] = [['shadow', /忍び|忍者|くノ一|盗賊|泥棒|密偵/], ['hunter', /狩人|猟師|弓/], ['mage', /術師|術使い|術者|魔法使い|魔術|魔女|魔導|陰陽|呪術/], ['healer', /薬師|医者|医師|僧侶|僧|巫女|癒し手|回復|手当て/], ['monk', /拳士|拳法|格闘|武闘|武道|力士/], ['trader', /商人|行商|口のうまい|目利き/], ['carpenter', /大工|職人|木こり|船頭|鍛冶/], ['giant', /力持ち|力自慢|大男|巨漢|怪力|力の強い|盾/], ['soldier', /剣士|兵士|兵|騎士|侍|武士|浪人|戦士|剣|槍/]];
 export const callFor = (text: string) => CALLS.find(([, re]) => re.test(text))?.[0] ?? '';
 /** 2人目からは支度金がいる */
-export const madeCost = (g: Game) => g.made.length * 120;
+export const madeCost = (g: Game) => g.made.filter((m) => !m.foe).length * 120;
 /** 保存された形を確かめる */
 export function readMade(x: unknown): Made | null {
   if (typeof x !== 'object' || x === null) return null; const m = x as Record<string, unknown>; const l = (typeof m.look === 'object' && m.look !== null ? m.look : {}) as Record<string, unknown>; if (typeof m.id !== 'string' || !/^my:\d+$/.test(m.id) || typeof m.name !== 'string' || !m.name.trim()) return null;
   const has = (list: [string, string][], v: unknown) => (list.some(([k]) => k === v) ? (v as string) : list[0]![0]); const n = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), 0, max - 1) : 0); const skills = (Array.isArray(m.skills) ? m.skills : []).filter((k, i, a): k is Kind => (ALL_KINDS as unknown[]).includes(k) && a.indexOf(k) === i).slice(0, SKILLS);
   const look: Look = { wear: has(WEARS, l.wear), mask: has(MASKS, l.mask), hair: has(HAIRS, l.hair), arms: (ARMS as unknown[]).includes(l.arms) ? (l.arms as Arms) : 'sword', c1: n(l.c1, TINTS.length), c2: n(l.c2, DYES.length), c3: n(l.c3, PAINTS.length) };
-  return { id: m.id, name: m.name.trim().slice(0, 8), epithet: typeof m.epithet === 'string' ? m.epithet.trim().slice(0, 12) : '', look, origin: originOf(String(m.origin)).id, nature: natureOf(String(m.nature)).id, skills };
+  return { id: m.id, name: m.name.trim().slice(0, 8), epithet: typeof m.epithet === 'string' ? m.epithet.trim().slice(0, 12) : '', look, origin: originOf(String(m.origin)).id, nature: natureOf(String(m.nature)).id, skills, ...(typeof m.foe === 'string' && Object.hasOwn(KIN, m.foe) ? { foe: m.foe } : {}) };
 }

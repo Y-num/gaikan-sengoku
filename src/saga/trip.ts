@@ -14,6 +14,8 @@ import { BEASTS, BOON, CELL, flies, hardOf } from './cells';
 import { present } from './crew';
 import { mightBe } from './elites';
 import { comeBack, luring } from './squad';
+import { joinUp, rally, swap } from './band';
+import { talkCheck } from './parley';
 import { nameOf } from './people';
 import { meetMade, originOf } from './make';
 import { chance, clamp, pick } from './rng';
@@ -49,7 +51,7 @@ export const riding = (t: Trip) => hasBoon(t, 'ride') ?? null;
 export function addBoon(t: Trip, b: Boon) { const old = t.boons.find((x) => x.id === b.id); const n = { ...b }; if (old) n.left = BOON[b.id].unit === '回' ? Math.min(5, old.left + b.left) : Math.max(old.left, b.left); t.boons = [...t.boons.filter((x) => x.id !== b.id), n]; if (b.id === 'ride') t.stride = 0; }
 export function spendBoon(t: Trip, id: BoonId): boolean { const b = hasBoon(t, id); if (!b) return false; b.left -= 1; t.boons = t.boons.filter((x) => x.left > 0); return true; }
 /** 敵と出会う。仕掛けておいた罠があれば、ここで効く */
-function engage(t: Trip, k: Token) { t.meet = k.id; t.edge = null; if (!k.boss && spendBoon(t, 'snare')) { k.weak = true; t.edge = 'ally'; } }
+function engage(t: Trip, k: Token) { t.meet = k.id; t.edge = null; if (!k.boss && spendBoon(t, 'snare')) { k.weak = true; t.edge = 'ally'; } rally(t); }
 /** 乗騎なら越えられる障害 */
 export const rideOver = (t: Trip, c: Cell) => { const r = riding(t); return !!r && !!c.block && !c.block.open && !!BEASTS.find((b) => b.fig === r.fig)?.over.includes(c.block.type); };
 /** 1歩にかかるターン。乗っていれば2歩で1ターン */
@@ -61,14 +63,19 @@ export interface Tick { /** 建物から届いた実り */ news: { at: number; t
 export function tick(g: Game, n = 1): Tick {
   const t = g.trip!; const from = new Map(t.tokens.map((k) => [k.id, k.at])); const news: Tick['news'] = [];
   for (let i = 0; i < n && !t.meet; i++) {
-    t.turn += 1; for (const b of t.boons) if (BOON[b.id].unit === 'ターン') b.left -= 1; t.boons = t.boons.filter((b) => b.left > 0); const d = steps(t.cells, t.at); for (const w of [...(t.works ?? [])]) { w.wait -= 1; if (w.wait <= 0) news.push(yieldOf(g, w)); }
+    t.turn += 1; for (const b of t.boons) if (BOON[b.id].unit === 'ターン') b.left -= 1; t.boons = t.boons.filter((b) => b.left > 0); const veil = !!hasBoon(t, 'hide') || luring(t);
+    // 2つの隊のうち、近いほうが追われる。茂みにいる隊は見つからない
+    const spots = [t.at, ...(t.band ? [t.band.at] : [])].map((at) => ({ at, d: steps(t.cells, at), hid: veil || t.cells[at]!.kind === 'cover' })); const open = spots.filter((s) => !s.hid); const reach = (id: number) => Math.min(99, ...open.map((s) => s.d.get(id) ?? 99)); const hum = t.noise ? steps(t.cells, t.noise.at) : null; for (const w of [...(t.works ?? [])]) { w.wait -= 1; if (w.wait <= 0) news.push(yieldOf(g, w)); }
     if (t.away) { t.away.left -= 1; if (t.away.left <= 0) news.push(comeBack(g)); }
     for (const k of t.tokens) {
-      if (k.boss || k.mode === 'guard' || t.meet) continue; const c = t.cells[k.at]!; const far = d.get(k.at) ?? 99; const hidden = here(t).kind === 'cover' || !!hasBoon(t, 'hide') || luring(t);
+      if (k.boss || t.meet) continue; const c = t.cells[k.at]!; const far = reach(k.at); const heard = hum && (hum.get(k.at) ?? 99) <= t.noise!.ear; if (k.mode === 'guard' && !heard) continue;
       let to: Cell | undefined; const free = neighbors(t.cells, c).filter((x) => (!x.block || x.block.open) && x.id !== 0 && x.kind !== 'goal' && !t.tokens.some((o) => o !== k && o.at === x.id));
-      if (!hidden && (k.mode === 'hunt' ? far <= 4 : far <= 1) && chance(k.mode === 'hunt' ? 0.7 : 0.45)) to = free.find((x) => (d.get(x.id) ?? 99) < far); else if (chance(0.55)) { const o = hidden ? free.filter((x) => x.id !== t.at) : free; if (o.length) to = pick(o); }
-      if (to) { k.at = to.id; if (k.at === t.at) engage(t, k); }
+      // 音を聞いた敵は、番を離れてでも見に行き、鳴りやむまでそこを調べる
+      if (heard) { const n = hum.get(k.at)!; if (n > 0 && chance(0.92)) to = free.filter((x) => !spots.some((s) => s.at === x.id)).find((x) => (hum.get(x.id) ?? 99) < n); }
+      else if ((k.mode === 'hunt' ? far <= 4 : far <= 1) && chance(k.mode === 'hunt' ? 0.7 : 0.45)) to = free.find((x) => reach(x.id) < far); else if (chance(0.55)) { const o = free.filter((x) => !spots.some((s) => s.hid && s.at === x.id)); if (o.length) to = pick(o); }
+      if (to) { k.at = to.id; if (k.at === t.at) engage(t, k); else if (k.at === t.band?.at) { swap(g); engage(t, k); } }
     }
+    if (t.noise && --t.noise.left <= 0) delete t.noise;
   }
   return { news, moves: t.tokens.flatMap((k) => (from.get(k.id) !== k.at ? [{ id: k.id, from: from.get(k.id)!, to: k.at }] : [])), met: !!t.meet, over: left(t) <= 0 };
 }
@@ -91,7 +98,7 @@ function raise(g: Game, e: NonNullable<Effect['work']>, fine: boolean): string[]
 export const canStep = (t: Trip, id: number) => { const c = t.cells[id]; return !!c && t.meet === null && near(here(t), c) && (!c.block || c.block.open); };
 export interface Step { flips: number[]; trap: Trap | null; met: boolean; notes: Note[]; slide: number | null; warped: boolean }
 export function step(g: Game, id: number): Step {
-  const t = g.trip!; const from = here(t); if (!t.cells[id]!.been) gain(g, 1); const flips = arrive(t, id); const c = here(t); const k = tokenAt(t, id); if (k) engage(t, k); const ride = riding(t); const fly = flies(ride?.fig); const out: Step = { flips, trap: null, met: !!k, notes: [], slide: null, warped: false }; if (k) return out;
+  const t = g.trip!; const from = here(t); if (!t.cells[id]!.been) gain(g, 1); const flips = arrive(t, id); const met = joinUp(t); const c = here(t); const k = tokenAt(t, id); if (k) engage(t, k); const ride = riding(t); const fly = flies(ride?.fig); const out: Step = { flips, trap: null, met: !!k, notes: [], slide: null, warped: false }; if (met) out.notes.push(note(`${met.map(nameOf).join('と')}と合流した。`, 'good')); if (k) return out;
   if (c.trap?.live && !fly && chance((c.trap.known ? 0.35 : 0.62) * (ride ? 0.55 : 1))) { if (spendBoon(t, 'guard')) { c.trap.live = false; out.notes.push(note(`お守りが砕け、${TRAP_NAME[c.trap.type]}がそれた。`, 'good')); } else out.trap = c.trap; }
   const lv = c.lv; const all = (n: number) => { for (const m of alive(g)) m.hp = Math.max(1, Math.round(m.hp - n)); };
   if (c.kind === 'mire' && !ride) { t.turn += 1; out.notes.push(note('ぬかるみに足を取られた。1ターンよけいにすぎた。', 'bad')); }
@@ -100,7 +107,7 @@ export function step(g: Game, id: number): Step {
     else if (c.kind === 'burn') { const n = 4 + lv * 4; all(n); out.notes.push(note(`足もとが燃えている。全員のHP-${n}`, 'bad')); }
     else { const n = 3 + lv * 4; all(n); const weak = alive(g).filter((m) => m.lp > 2).sort((x, y) => x.hp - y.hp)[0]; const deep = weak && chance(0.06 * lv); if (deep) weak.lp -= 1; out.notes.push(note(`瘴気を吸った。全員のHP-${n}${deep ? `　${nm(weak)} LP-1` : ''}`, 'bad')); }
   } else if (c.kind === 'ice' && !ride) { const to = t.cells.find((x) => x.q === c.q * 2 - from.q && x.r === c.r * 2 - from.r && (!x.block || x.block.open)); if (to) out.slide = to.id; }
-  else if (c.kind === 'warp' && !c.done) { c.done = true; const d = steps(t.cells, 0); const o = t.cells.filter((x) => x.id !== c.id && x.kind !== 'goal' && x.kind !== 'block' && x.kind !== 'warp' && d.has(x.id) && !t.tokens.some((y) => y.at === x.id)); if (o.length) { out.flips.push(...arrive(t, pick(o).id)); out.warped = true; out.trap = null; out.notes.push(note('景色がねじれた。気がつくと、別の札に立っていた。', 'info')); } }
+  else if (c.kind === 'warp' && !c.done) { c.done = true; const d = steps(t.cells, 0); const o = t.cells.filter((x) => x.id !== c.id && x.kind !== 'goal' && x.kind !== 'block' && x.kind !== 'warp' && d.has(x.id) && !t.tokens.some((y) => y.at === x.id)); if (o.length) { out.flips.push(...arrive(t, pick(o).id)); joinUp(t); out.warped = true; out.trap = null; out.notes.push(note('景色がねじれた。気がつくと、別の札に立っていた。', 'info')); } }
   else if (c.kind === 'nest' && !c.done) { c.done = true; spawn(t, c); out.met = true; out.trap = null; out.notes.push(note('巣だ。何かがとび出してきた！', 'bad')); }
   return out;
 }
@@ -164,7 +171,7 @@ export function got(g: Game, w: Weapon): string { const it = own(g, w); found.pu
 /* ───── 出会い ───── */
 export const talkative = (k: Token) => k.foes.some((f) => FOES[f]!.sort === 'man' || FOES[f]!.sort === 'beast');
 export const meetDiff = (g: Game, k: Token) => Math.min(5, 1 + Math.floor(Math.max(...k.foes.map((f) => FOES[f]!.rank)) * 0.7) + (g.trip!.tale.floor ? Math.floor(g.trip!.tale.floor / 45) : 0) + (here(g.trip!).kind === 'cover' || hasBoon(g.trip!, 'hide') ? -2 : 0) - (riding(g.trip!) ? 1 : 0));
-export function drop(t: Trip, id: number) { t.tokens = t.tokens.filter((k) => k.id !== id); if (t.meet === id) { t.meet = null; t.split = null; } }
+export function drop(t: Trip, id: number) { t.tokens = t.tokens.filter((k) => k.id !== id); if (t.meet === id) { t.meet = null; t.split = null; delete t.rally; } }
 export function slip(g: Game, how: 'sneak' | 'talk', grade: Grade, who: string): Note & { gone: boolean } {
   const t = g.trip!; const k = meeting(t)!; mark(g.members[who]!, how, grade); if (isOk(grade)) { drop(t, k.id); gain(g, 3); if (how === 'talk' && (grade === 'great' || chance(0.35))) { g.gold += 30; return { ...note('話が通じた。別れぎわに、路銀までわけてくれた。お金+30', 'good'), gone: true }; } return { ...note(how === 'talk' ? '相手は道をゆずり、去っていった。' : '息をひそめて、やりすごした。', 'good'), gone: true }; }
   t.edge = grade === 'bomb' ? 'foe' : null; return { ...note(grade === 'bomb' ? '気づかれた！ 敵が先に動く。' : how === 'talk' ? '話は通じなかった。' : '見つかった。', 'bad'), gone: false };
@@ -172,6 +179,8 @@ export function slip(g: Game, how: 'sneak' | 'talk', grade: Grade, who: string):
 
 /* ───── 出来事と自由な行動 ───── */
 export function choiceCheck(g: Game, c: Choice, who?: string): Check {
+  // 敵を前にした話し合いには、話す者の特性と、力の差がきく
+  const foe = g.trip && meeting(g.trip); if (foe && c.kind === 'talk' && !c.need?.lv) return talkCheck(g, foe, c.diff, c.label, who);
   if (!c.need?.lv) return check(g, isArms(c.kind) ? bestArms(g, c.kind, c.diff) : c.kind, c.diff, c.label, who);
   // 技能の要る行い。心得のある者を選ぶ。誰にもなければ、まず成功しない
   const has = (id: string) => sheetOf(g.members[id]!).skills[c.kind] ?? 0; const best = bestSkill(g, c.kind).id; const m = who && g.members[who] ? who : alive(g).map((x) => x.id).sort((a, b) => has(b) - has(a) || Number(b === best) - Number(a === best))[0]!; const lv = has(m); const k = check(g, c.kind, clamp(c.diff + Math.max(0, c.need.lv - lv), 1, 6), c.label, m);
@@ -211,7 +220,7 @@ export function effect(g: Game, e: Effect | undefined, who: string, rate = 1): O
   // 川だけは、渡り方を選んで渡る。ほかの行いのついでには越えられない
   if (e.block) { const o = neighbors(t.cells, here(t)).filter((c) => c.seen && c.block && !c.block.open); const b = o.find((c) => c.block!.type !== 'water'); if (b) { b.block!.open = true; bits.push('道がひらけた'); } else if (o.length) bits.push('ただし、川は渡り方を選ばないと越えられない'); }
   if (e.cell) { const c = here(t); if (usable(c)) { morph(t, c, e.cell); if (e.cell !== 'plain') bits.push(`札が「${CELL[e.cell].name}」に変わった`); } else if (e.cell !== 'plain') { g.gold += 40; bits.push('お金+40'); } }
-  if (e.leap && t.meet === null) { const d = steps(t.cells, t.cells.find((c) => c.kind === 'goal')!.id); let at = here(t); const from = at.id; for (let i = 0; i < Math.round(e.leap * rate); i++) { const n = neighbors(t.cells, at).filter((c) => (!c.block || c.block.open) && c.kind !== 'goal' && (d.get(c.id) ?? 99) < (d.get(at.id) ?? 99) && !t.tokens.some((k) => k.at === c.id))[0]; if (!n) break; at = n; out.flips.push(...arrive(t, n.id)); } out.moved = at.id !== from; bits.push(out.moved ? '奥へ大きく進んだ' : 'これ以上は進めなかった'); }
+  if (e.leap && t.meet === null) { const d = steps(t.cells, t.cells.find((c) => c.kind === 'goal')!.id); let at = here(t); const from = at.id; for (let i = 0; i < Math.round(e.leap * rate); i++) { const n = neighbors(t.cells, at).filter((c) => (!c.block || c.block.open) && c.kind !== 'goal' && (d.get(c.id) ?? 99) < (d.get(at.id) ?? 99) && !t.tokens.some((k) => k.at === c.id))[0]; if (!n) break; at = n; out.flips.push(...arrive(t, n.id)); } joinUp(t); out.moved = at.id !== from; bits.push(out.moved ? '奥へ大きく進んだ' : 'これ以上は進めなかった'); }
   const k = meeting(t);
   if (e.ail && k) { k.ail = e.ail; bits.push('敵の様子がおかしい'); }
   if (e.fell && k) { if (k.boss) { k.weak = true; t.edge = 'ally'; out.fight = true; bits.push('敵に深手を負わせた。こちらが先に動く'); } else { const n = Math.min(k.foes.length, e.fell + (rate > 1 ? 1 : 0)); k.foes = k.foes.slice(n); if (!k.foes.length) { drop(t, k.id); t.wins += 1; bits.push('敵は1体も残っていない'); } else { t.edge = 'ally'; out.fight = true; bits.push(`敵が${n}体減った。こちらが先に動く`); } } }
@@ -256,5 +265,6 @@ export function useItem(g: Game, id: ItemId, who: string, weapon?: number): Note
 export function reached(t: Trip): boolean {
   const goal = t.tale.goal; const clear = !t.tokens.some((k) => k.boss);
   if (goal.kind === 'boss') return clear; // 主を倒したら、どこにいても達成
-  return here(t).kind === 'goal' && (goal.kind === 'reach' || (clear && t.got >= (goal.need ?? 0)));
+  // 2つに分かれているときは、どちらの隊が着いてもよい
+  return (here(t).kind === 'goal' || (!!t.band && t.cells[t.band.at]!.kind === 'goal')) && (goal.kind === 'reach' || (clear && t.got >= (goal.need ?? 0)));
 }

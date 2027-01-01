@@ -58,14 +58,16 @@ export { weaponName, weaponPower };
 export const spare = (g: Game) => g.weapons.filter((w) => !Object.values(g.members).some((m) => m.arms.includes(w.id)));
 /** 誰も身につけていない防具と飾り */
 export const spareWear = (g: Game, slot?: 0 | 1) => g.wears.filter((w) => (slot === undefined || WEAR[w.def]!.slot === slot) && !Object.values(g.members).some((m) => m.wear.includes(w.id)));
+/** その武器を持てるか。獣は、爪に着ける武器だけ */
+export const canHold = (id: string, w: Weapon) => isWear(w) || !PERSON[id]?.claw || WEAPON[w.def]!.kind === 'fist';
 /** その人が持ったときの良さ。武器は得意なほど、振るう時の効果も数える */
 export function fitOf(m: Member, w: Weapon): number {
-  if (isWear(w)) return own2(m, modsOf(w)) + 0.1; const k = WEAPON[w.def]!.kind; const s = sheetOf(m); const loc = localMods(w); return (weaponPower(w) + s.stats[KINDS[k].stat] * 1.15) * (1 + (s.skills[k] ?? 0) * 0.12 + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 0.12 : 0)) * (1 + modWorth(loc) / 90) + own2(m, w.mods.filter((x) => !loc.includes(x)));
+  if (isWear(w)) return own2(m, modsOf(w)) + 0.1; if (!canHold(m.id, w)) return 0; const k = WEAPON[w.def]!.kind; const s = sheetOf(m); const loc = localMods(w); return (weaponPower(w) + s.stats[KINDS[k].stat] * 1.15) * (1 + (s.skills[k] ?? 0) * 0.12 + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 0.12 : 0)) * (1 + modWorth(loc) / 90) + own2(m, w.mods.filter((x) => !loc.includes(x)));
 }
 const own2 = (m: Member, ms: Mod[]) => ms.reduce((v, x) => { const k = x.id.startsWith('k:') ? (x.id.slice(2) as Kind) : null; if (k && isArms(k)) return v + (PERSON[m.id]!.arms.some((a) => WEAPON[a]!.kind === k) ? 6 : 0) * x.n; const st = STATS.find((q) => q === x.id); return v + modWorth([x]) * (st ? 0.4 + PERSON[m.id]!.apt[st] * 0.22 : 1); }, 0);
 /** 持ち物の中から、いちばん合う装備を選んで身につける。変わった数を返す */
 export function dressUp(g: Game, m: Member): number {
-  let n = 0; const mine = [...spare(g), ...g.weapons.filter((w) => m.arms.includes(w.id))].filter((w) => w.dur > 0).sort((a, b) => fitOf(m, b) - fitOf(m, a)); const a = mine[0]; const b = mine.find((w) => a && WEAPON[w.def]!.kind !== WEAPON[a.def]!.kind && fitOf(m, w) > fitOf(m, a) * 0.55) ?? mine[1]; const arms: Member['arms'] = [a?.id ?? null, b?.id ?? null];
+  let n = 0; const mine = [...spare(g), ...g.weapons.filter((w) => m.arms.includes(w.id))].filter((w) => w.dur > 0 && canHold(m.id, w)).sort((a, b) => fitOf(m, b) - fitOf(m, a)); const a = mine[0]; const b = mine.find((w) => a && WEAPON[w.def]!.kind !== WEAPON[a.def]!.kind && fitOf(m, w) > fitOf(m, a) * 0.55) ?? mine[1]; const arms: Member['arms'] = [a?.id ?? null, b?.id ?? null];
   if (arms.some((x, i) => x !== null && !m.arms.includes(x) && i < 2)) { n += arms.filter((x) => x !== null && !m.arms.includes(x)).length; m.arms = arms; }
   for (const s of [0, 1] as const) { const o = [...spareWear(g, s), ...g.wears.filter((w) => w.id === m.wear[s])].sort((x, y) => fitOf(m, y) - fitOf(m, x))[0]; if (o && o.id !== m.wear[s]) { m.wear[s] = o.id; n++; } } refit(g, m); return n;
 }
