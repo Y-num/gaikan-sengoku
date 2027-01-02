@@ -1,12 +1,13 @@
 /** 話や遊びや冒険のあとで、手に入るもの。受け取りは、すべてここを通る */
 import type { Boon, BoonId, Elem, Game, Tale } from './types';
 import type { Deal } from './yarn';
-import { FAR_MAX, FAR_TOWN, REGION, farName, farOpen, farReady, hear, knows, regionOpen, siteOf, sitesOf, type Site } from './sites';
+import { FAR_MAX, REGION, farName, farOpen, farReady, hear, knows, regionOpen, siteOf, type Site } from './sites';
 import { TOWN, WARE } from './wares';
 import { giveWare, trust } from './towns';
 import { PLACES } from './places';
-import { TELL, tipSite, type News, type Topic } from './tavern';
-import { roadTips, unheard } from './folk';
+import { TELL, type News, type Topic } from './tavern';
+import { wildAhead } from './folk';
+import { rumor } from './trails';
 import { RARITY, find, own, weaponName } from './gear';
 import { ELEM, ELEMS, KINDS } from './kinds';
 import { ITEMS } from './goods';
@@ -27,8 +28,6 @@ export function openTown(g: Game, id: string): Got { const land = landOf(g, id);
 /** まだ見ぬ果ての地が、1つ先まで見える */
 export function openFar(g: Game): Got | null { const n = farOpen(g); if (!farReady(g) || n >= FAR_MAX) return null; const id = `far:${n + 1}`; hear(g, id); const name = farName(g, n + 1); return { tag: '地図の端', name, show: id }; }
 const place = (g: Game, x: Site): Got => { hear(g, x.id); return { tag: '新しい場所', name: x.name, text: x.desc, show: x.id }; };
-/** 街から行ける、すべての道 */
-export const openRoads = (g: Game, at: string, rank: number): Got[] => [...roadTips(g, at, rank).map((id) => openTown(g, id)), ...(at === FAR_TOWN ? [openFar(g)].flatMap((x) => (x ? [x] : [])) : [])];
 const told = (n: News): Got => ({ tag: n.open?.tag ?? '聞いた話', name: n.open?.name ?? '', text: [...n.lines, n.open?.text ?? ''].filter(Boolean).join('\n'), ...(n.show ? { show: n.show.id } : {}) });
 export const tell = (g: Game, t: Topic, v: number, main?: Tale): Got => told(TELL[t](g, v, main));
 export const canTrade = (g: Game) => Object.keys(TOWN).some((id) => id !== g.at && knows(g, id));
@@ -37,9 +36,8 @@ const cash = (n: number, at: string) => Math.round((n * (0.8 + TOWN[at]!.level *
 /** まとめて受け取る */
 export function giveGift(g: Game, at: string, x: Deal, rank: number, main?: Tale): Got[] {
   const out: Got[] = [];
-  if (x.road) { const to = roadTips(g, at, rank)[0]; if (to) out.push(openTown(g, to)); else { const far = at === FAR_TOWN ? openFar(g) : null; const old = TOWN[at]!.roads.find((id) => knows(g, id)); if (far) out.push(far); else if (canTrade(g)) out.push({ ...tell(g, 'trade', 3), tag: old ? `${PLACES[old]!.name}に着いた` : '相場が動いた' }); else x = { ...x, gold: (x.gold ?? 0) + 60 }; } }
-  if (x.see) { const o = sitesOf(at).filter((s) => !knows(g, s.id) && !g.sites[s.id]); if (o.length > 1 || (o[0] && o[0] !== sitesOf(at)[0])) for (const s of o.filter((s) => s !== sitesOf(at)[0])) out.push(place(g, s)); else { const s = [...sitesOf(at)].sort((a, b) => (g.tips[a.id] ?? 0) - (g.tips[b.id] ?? 0))[0]!; tipSite(g, s.id, 3); out.push({ tag: '下調べ', name: s.name, show: s.id }); } }
-  if (x.wild) for (const s of unheard(g, at, 60).filter((s) => s.n !== undefined).slice(0, x.wild)) out.push(place(g, siteOf(s.id)!));
+  if (x.lead) { const y = rumor(g, at, rank, (r) => r.to === x.lead); if (y) out.push({ tag: '気になる話', name: `「${y.say}」` }); else x = { ...x, gold: (x.gold ?? 0) + 60 }; }
+  if (x.wild) for (const s of wildAhead(g, at, x.wild)) out.push(place(g, siteOf(s.id)!));
   if (x.tip) out.push(tell(g, 'scout', x.tip, main)); if (x.hunt) out.push(tell(g, 'hunt', 3)); if (x.lair) out.push(tell(g, 'lair', 3)); if (x.clue) out.push(tell(g, 'myth', 3)); if (x.trade && canTrade(g)) out.push(tell(g, 'trade', 3));
   if (x.gold) { const n = cash(x.gold, at); g.gold += n; out.push({ tag: 'お金', name: `+${n}` }); }
   if (x.item) { const [id, n] = x.item; g.bag[id] += n; out.push({ tag: '持ち物', name: `${ITEMS[id].name}×${n}` }); }

@@ -39,6 +39,7 @@ import { GearRow } from './Gear';
 import { XpBar } from './River';
 import { CurioRow } from './Curio';
 import { present } from '../saga/crew';
+import { trace } from '../play/fame';
 import { known } from '../play/unveil';
 
 interface Deed { small?: boolean; id: string; name: string; check?: T.Check; note?: string; hot?: boolean; run: () => void }
@@ -90,6 +91,7 @@ export function Field({ onMenu }: { onMenu: () => void }) {
   useInset(top, foot, (a, b) => views.board?.inset(a, b));
   const aiming = !!st.cast || st.toss || st.snipe; useEffect(() => { if (aiming) { views.board?.setWide(0.55); setWide(false); } else views.board?.setWide(0); }, [aiming]);
   const meet = T.meeting(t); const free = !st.busy && !st.event && !st.over && !st.propose && !st.river && !st.squad && !st.parley && !t.draft; useEffect(() => { views.board?.setPicks(st.cast && free ? M.aims(g, st.cast.el, st.cast.only).map((a) => a.cell) : st.snipe && free ? Z.marks(g).map((k) => k.at) : st.toss && free ? N.targets(g) : free && !meet ? neighbors(t.cells, T.here(t)).filter((c) => c.seen).map((c) => c.id) : [], st.cast ? M.SPELL_COLOR[st.cast.el][0] : st.snipe ? '#ff9a7a' : st.toss ? '#8fd0ff' : undefined); });
+  useEffect(() => { if (free && !meet) void trace(); }, [free, meet, t.turn]);
   const left = T.left(t); const need = t.tale.goal.need;
   return (
     <div className="screen field" ref={root}><div className="tags" ref={tags} />

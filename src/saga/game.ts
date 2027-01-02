@@ -1,7 +1,8 @@
 /** 街と物語の進み。冒険への出発、成功と失敗、買い物、保存 */
 import { LORE } from './lore';
 import { isLaw, lawEnd } from './laws';
-import { giveGift, openFar, openRoads, type Got } from './gift';
+import { giveGift, openFar, openTown, type Got } from './gift';
+import { VIEW, hides } from './trails';
 import { isFindKey } from './finds';
 import { fairOf } from './fair';
 import type { Elem, DoorId, Thanks, Quest, Game, ItemId, Kind, Kit, Look, Made, Mate, Member, Mod, Panel, Run, Rune, Tale, Trip, Weapon } from './types';
@@ -35,8 +36,8 @@ import { CORE, ORB_MAX, RANK_TOP, SLOTS, earn, pathKeys } from './rank';
 import { JOBS } from './squad';
 import { makeTrip } from './board';
 import { clamp, irand, pick, shuffle } from './rng';
-import { SITE, SITE_TOP, sitesOf, brand, brandCost, clearSite, forgeLift, lvOf, openTowns, passDay, siteOf, smithOff, townOff, dropWare, profit, trust } from './towns';
-import { hear, knows, recall, regionOpen, REGION } from './sites';
+import { SITE, SITE_TOP, brand, brandCost, clearSite, forgeLift, lvOf, openTowns, passDay, siteOf, smithOff, townOff, dropWare, profit, trust } from './towns';
+import { hear, recall } from './sites';
 import { addBoon } from './trip';
 import { FOLKS, stumble } from './folk';
 import { CLUES, spoil, tipKey, tipOf } from './tavern';
@@ -111,18 +112,18 @@ export function finish(g: Game): Fin {
   const t = g.trip!; const tale = t.tale; const stars = starCount(taleStars(g)); lawEnd(t);
   if (g.party.some((id) => g.members[id]!.lp < sheetOf(g.members[id]!).maxLp)) (t.did ??= {}).lp = 1; const medals = awardMedals(g, t); const site = tale.site ? clearSite(g, tale, stars, t.cells.filter((c) => c.seen).length / t.cells.length) : undefined;
   const mote = gather(g, t.elems, 2 + Math.ceil(tale.rank / 2)); delete g.tips[tipKey(tale)]; const prize = site?.fresh && tale.lv === 1 ? spoil(g, siteOf(tale.site!)!) : null;
-  const wide = tale.site && site?.fresh && t.cells.filter((c) => c.seen).length >= t.cells.length * 0.8; const lands = wide ? Object.keys(REGION).filter((k) => regionOpen(g, k)) : []; const found = wide ? stumble(g, siteOf(tale.site!)!, rankNow(g)) : null; const land = found?.t === 'town' ? REGION[TOWN[found.id]!.land]! : null;
+  const wide = tale.site && site?.fresh && t.cells.filter((c) => c.seen).length >= t.cells.length * 0.8; const found = wide ? stumble(g, siteOf(tale.site!)!) : null;
   const gots = tale.site ? reapSite(g, tale.site, !!site?.fresh && tale.lv === 1) : [];
   /* 冒険を果たすほど、商会の名が通る。物語の舞台では、街の荷も動く */ if (tale.main) { profit(g, 18 + tale.rank * 9); trust(g, g.at, 14); } else profit(g, 6 + tale.rank * 2);
   const deeds = tripDeeds(g, t); g.trip = null; g.gold += tale.gold; g.record.tales += 1; if (!tale.echo && !tale.site) g.done.push(tale.title); const last = tale.main && g.chapter === heroOf(g).tales.length - 1; grow(g); earn(g, (tale.main ? 2 : 1) + Math.round(tale.rank)); if (tale.main && g.chapter % 2 === 1) g.bag.orb += 1; if (tale.main) g.chapter += 1; if (last) g.ended = true; reap(g, tale.main ? tale.rank : Math.max(1, tale.rank - 0.4) + (tale.echo ? Math.max(0, (tale.power ?? 1) - 1) : 0), deeds);
   if (tale.main || tale.echo || tale.path || site?.fresh) g.reward!.thanks = thanksFor(g, tale.rank, tale.rank, stars);
   const grewUp = tale.path && advance(g, tale); const up = grewUp ? trust(g, tale.place, PATH_TRUST) : null; const path = grewUp ? { path: { ...tale.path!, ...(up ? { up } : {}) } } : {}; if (tale.path) for (const m of Object.values(g.members)) refit(g, m);
-  const joined = (tale.join ?? []).filter((id) => join(g, id)); restore(g); restock(g); return { tale, joined, last, stars, medals, mote, gots, ...path, ...(site ? { site } : {}), ...(prize ? { spoil: prize } : {}), ...(found ? { found: { ...found, ...(land && !lands.includes(land.id) ? { land: { name: land.name, say: land.say } } : {}) } } : {}) };
+  const joined = (tale.join ?? []).filter((id) => join(g, id)); restore(g); restock(g); return { tale, joined, last, stars, medals, mote, gots, ...path, ...(site ? { site } : {}), ...(prize ? { spoil: prize } : {}), ...(found ? { found } : {}) };
 }
-/** 場所を果たすと、まわりが動く。はじめてなら、そこだけのほうび。街の鍵となる場所なら、よその街への道がひらく */
+/** はじめてなら、そこだけのほうび。奥まで行く場所では、そこからしか見えない街が見つかる */
 function reapSite(g: Game, id: string, first: boolean): Got[] {
-  const x = siteOf(id)!; if (x.far) return [openFar(g)].flatMap((o) => (o ? [o] : [])); if (!SITE[id]) return []; const out: Got[] = []; const rank = rankNow(g); const mates = sitesOf(x.at); for (const s of mates) if (!knows(g, s.id) && !g.sites[s.id]) { hear(g, s.id); out.push({ tag: '新しい場所', name: s.name, text: s.desc, show: s.id }); }
-  if (first) out.push(...giveGift(g, x.at, LORE[id]!.gift, rank)); if (mates.some((s) => s.kind === 'reach' && (g.sites[s.id]?.lv ?? 0) > 0)) out.push(...openRoads(g, x.at, rank)); return out;
+  const x = siteOf(id)!; if (x.far) return [openFar(g)].flatMap((o) => (o ? [o] : [])); if (!SITE[id]) return []; const rank = rankNow(g); const see = (VIEW[id] ?? []).filter((to) => hides(g, to, rank)).flatMap((to): Got[] => (TOWN[to] ? [openTown(g, to)] : [openFar(g)].flatMap((o) => (o ? [o] : []))));
+  return [...see, ...(first ? giveGift(g, x.at, LORE[id]!.gift, rank) : [])];
 }
 /** 生き方を選ぶ。街にいれば、いつでも選びなおせる */
 export function choosePath(g: Game, id: string, i: number, k: number): boolean { const m = g.members[id]; if (!m || m.path.ch <= i || i < 0 || i > 1 || (k !== 0 && k !== 1)) return false; m.path.pick[i] = k; refit(g, m); const s = sheetOf(m); if (!g.trip && !g.dive) { m.hp = s.max; m.lp = s.maxLp; } else { m.hp = Math.min(m.hp, s.max); m.lp = Math.min(m.lp, s.maxLp); } return true; }

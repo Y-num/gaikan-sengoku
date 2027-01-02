@@ -7,6 +7,7 @@ import { BRAND_WARES, GUILD_AT, GUILD_TOP, PERKS, SITE_TOP, WARE_TOP, brandMods,
 import { restage } from '../saga/shop';
 import { FAR_GIFT, FAR_SITES, FAR_TOWN, baseSites, cleared, farDone, farHeld, farName, farOpen, farSites, secretsOf, siteOf, wildsOf, type Site } from '../saga/sites';
 import { waiting } from '../saga/folk';
+import { rumors } from '../saga/trails';
 import { prizeText } from '../saga/tavern';
 import { SHOP_TOP, TOWN, TRUST_AT, WARE, WARES, wareTier } from '../saga/wares';
 import { QUEST_MAX, dropQuest, giftText, haveOf, ready, report, sagaNow, siteOfQuest, taken, takeQuest, takeSaga, SAGAS } from '../saga/quests';
@@ -58,6 +59,7 @@ function Around({ g, at, main, row, all, setAll, look, setLook, busy }: { g: Gam
   const q = TOWN[at]!; const friends = known(g, 'path') ? callsAt(g, at) : []; const spire = TOWERS.find((x) => x.at === at); const ware = WARE[q.ware]!; const wilds = wildsOf(g, at).reverse(); const secrets = secretsOf(g, at); const told = heroOf(g).tales.slice(0, g.chapter).map((t, i) => ({ t, i })).filter((x) => x.t.place === at);
   return <><div className="town-card"><header><b>{townName(at)}</b>{known(g, 'invest') && <Level n={lvOf(g, at)} />}{g.at === at ? <em>いまいる街</em> : <button className="btn" onClick={() => { if (moveTo(g, at)) { sfx('march'); done(); toast(`${townName(at)}に着いた`); } }}>この街へ移る</button>}</header><p>{q.trait}。名産は{ware.name}。</p>{spire && <p className="spire-line" style={{ '--c': spire.color } as React.CSSProperties}><Pic n="orb" size={18} /><b>{spire.name}</b>{spire.els.map((e) => ELEM[e].name).join('・')}の魔素</p>}{friends.length > 0 && <p className="friend-line">{friends.map((m) => <Face key={m.id} id={m.id} size={28} />)}<span>仲間の物語</span></p>}</div>
     {main?.place === at && <Trek t={main} main busy={busy} />}
+    {rumors(g, at).length > 0 && <><h3>気になる話</h3><ul className="rumor">{rumors(g, at).map((x) => <li key={x.id}>「{x.say}」</li>)}</ul></>}
     {secrets.length > 0 && <><h3>酒場で聞いた場所　<small>{secrets.length}か所</small></h3>{secrets.map(row)}</>}
     <h3>冒険地</h3>{baseSites(g, at).map(row)}
     <h3>見つけた場所　<small>{wilds.length}か所</small></h3>{(all ? wilds : wilds.slice(0, SHOW)).map(row)}{!all && wilds.length > SHOW && <button className="btn" onClick={() => { sfx('tap'); setAll(true); }}>ほかの{wilds.length - SHOW}か所も見る</button>}

@@ -6,6 +6,7 @@ import { isGlass } from '../saga/dark';
 import { known, learned, knownAll, nextVeil, reveal, type Veil } from '../saga/unveil';
 import { sfx } from '../audio/sfx';
 import { bump, keep, talk, toast, ui } from './store';
+import { trace } from './fame';
 
 interface Scene { title: string; lines: (g: Game) => Line[]; /** そのあとに出す知らせ */ tell: string }
 const n = (text: string): Line => [null, text]; const shop = (g: Game) => KEEPERS[g.at]![0].name; const smith = (g: Game) => KEEPERS[g.at]![1].name; const host = (g: Game) => INNS[g.at]!.host;
@@ -29,7 +30,7 @@ const SCENES: Partial<Record<Veil, Scene>> = {
 };
 /** 街に着いた。新しい出会いがあれば、見せる */
 export async function greet() {
-  const g = ui.game; if (!g || g.trip || g.run || ui.busy || ui.talk || ui.fin || ui.rite || isGlass(g, g.at)) return; const id = nextVeil(g); const x = id && SCENES[id]; if (!id || !x) return;
+  const g = ui.game; if (!g || g.trip || g.run || ui.busy || ui.talk || ui.fin || ui.rite || isGlass(g, g.at)) return; if (await trace()) return; const id = nextVeil(g); const x = id && SCENES[id]; if (!id || !x) return;
   const lines = x.lines(g); reveal(g, id); keep(); sfx('page'); await talk(lines, x.title); if (ui.game !== g) return; sfx('capture'); toast(x.tell); bump();
 }
 /** 話や行いの中で、先に出会った */

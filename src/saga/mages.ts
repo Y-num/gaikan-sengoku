@@ -3,7 +3,7 @@ import type { Game, Grade, Member } from './types';
 import { ELEM } from './kinds';
 import { skillOf } from './grow';
 import { addMote } from './lab';
-import { regionOpen, hear, knows } from './sites';
+import { knows } from './sites';
 import { MAGES, mageKey, towerOf, type Mage, type Tower } from './spire';
 import { leadTo } from './tower';
 import { talkOf } from './tavern';
@@ -37,8 +37,8 @@ export function present(g: Game, ware?: string): Word {
 export const penLack = (g: Game): string | null => (bondOf(g) < BOND ? 'もっと親しくなってから' : didToday(g, 'pen') ? 'きょうは書いてもらった' : (g.letters[towerOfMage(mageOf(g)).id] ?? 0) >= LETTER_MAX ? 'もう持ちきれない' : null);
 /** 紹介状は1通で1人ぶん。塔への道も教えてくれる */
 export function pen(g: Game): Word { const x = mageOf(g); const t = towerOfMage(x); if (penLack(g)) return { ok: false, lines: [`「${t.name}への紹介状か。もう少し、あんたを知ってからだな」`] }; did(g, 'pen'); g.letters[t.id] = (g.letters[t.id] ?? 0) + 1; const was = knows(g, t.at); const { land } = leadTo(g, t.id); return { ok: true, letter: t, lines: [x.pen, `「${t.name}は、${t.way}」`], ...(was ? {} : { got: t.at }), ...(land ? { land } : {}) }; }
-/** 塔のありかを聞く。もう行ける土地なら、その場で教えてくれる */
-export function whereIs(g: Game): Word { const t = towerOfMage(mageOf(g)); const open = regionOpen(g, TOWN[t.at]!.land); const was = knows(g, t.at); if (open) hear(g, t.at); return { ok: true, lines: [`「${t.name}は、${t.way}」`, ...(open ? [] : ['「行き方は、紹介状に書きそえるよ」'])], ...(open && !was ? { got: t.at } : {}) }; }
+/** 塔のことを聞く。道は、紹介状といっしょでないと教えてくれない */
+export function whereIs(g: Game): Word { const t = towerOfMage(mageOf(g)); return { ok: true, lines: [`「${t.name}は、${t.way}」`, ...(knows(g, t.at) ? [] : ['「行き方は、紹介状に書きそえるよ」'])] }; }
 
 /** 自由に書いた言葉を読む */
 export function readMage(s: string): Did | 'where' | 'motes' | null {

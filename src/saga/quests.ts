@@ -36,7 +36,7 @@ const FORMS: Form[] = [
   { id: 'floor', from: 1, w: 5, make: (_g, _a, r) => { const n = 1 + Math.floor(r / 2); return { stat: 'floors', need: n, title: '百層のたより', text: `百層の迷宮で、層を${n}つ踏破する`, who: '迷宮の番人', pay: 1.15 }; } },
   { id: 'ware', from: 1, w: 9, make: (g, at, r) => { const q = TOWN[at]!; const known = knownTowns(g).map((t) => t.ware).filter((id) => id !== q.ware); const want = q.wants.filter((id) => known.includes(id)); const x = WARE[want.length && chance(0.65) ? pick(want) : pick(known)]!; const n = 2 + Math.floor(r / 3); return { stat: 'ware', need: n, ware: x.id, title: `${x.name}がほしい`, text: `${x.name}を${n}つ届ける（${PLACES[x.town]!.name}の名産）`, who: pick(['市場の女主人', '旅籠の料理番', '仕立て屋']), pay: 0.5 + (x.price * n) / 90 }; } },
   { id: 'sway', from: 2, w: 3, make: () => ({ stat: 'sway', need: 1, title: '話せばわかる', text: '敵を1組、仲間に引き入れる', who: '物しずかな修道士', pay: 1.2 }) },
-  { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '話や冒険の中で、新しい場所を1つ見つける', who: '測量士の親方', pay: 1.35 }) },
+  { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '地図に載っていない場所を1つ見つける', who: '測量士の親方', pay: 1.35 }) },
   { id: 'chat', from: 1, w: 5, make: () => ({ stat: 'chat', need: 3, title: '街の声を聞く', text: '街の人の話に、3度つきあう', who: 'うわさ好きの床屋' }) },
   { id: 'study', from: 1, w: 4, make: (g) => (inTower(g) ? { stat: 'study', need: 1, title: '実験の手伝い', text: '魔術師塔で、研究を1つ成功させる', who: 'こげくさい助手', pay: 1.2 } : { stat: 'letter', need: 1, title: '塔からの手紙', text: '街の術士と仲良くなり、魔術師塔への紹介状を1通書いてもらう', who: 'とんがり帽子の使い', pay: 1.4 }) },
   { id: 'brew', from: 1, w: 4, make: (g) => (inTower(g) ? { stat: 'brew', need: 2, title: '釜の火を絶やすな', text: '魔術師塔で、錬金を2つ成功させる', who: 'すすけた釜番', pay: 1.3 } : null) },
@@ -61,11 +61,7 @@ export function takeQuest(g: Game, id: string): boolean { if (taken(g) >= QUEST_
 export const dropQuest = (g: Game, id: string) => { g.quests = g.quests.filter((q) => q.id !== id); };
 /** 出来事を数える。果たしたクエストを返す */
 export function questStep(g: Game, stat: string, n = 1): Quest[] { const out: Quest[] = []; for (const q of g.quests) { if (q.stat !== stat || q.have >= q.need) continue; q.have = Math.min(q.need, q.have + n); if (q.have >= q.need) out.push(q); } return out; }
-/** 新しい土地への道を教わるための頼みごと。受けられる数には入らない */
-const ROAD_JOB: Record<string, [title: string, stat: string, need: number, text: string]> = { north: ['海図の切れはし', 'chest', 2, '海図の切れはしが、どこかの箱に入っている。宝箱を2つ開けて、さがしてほしい'], east: ['隊商の道', 'wins', 4, '隊商の道が荒れている。戦いに4回勝って、静かにしてほしい'], south: ['船の灯', 'lamp', 2, '夜の船が、灯を見失って困っている。消えた灯か装置を、2つともしてほしい'], high: ['空をふさぐもの', 'boss', 1, '雲の道に、大きな影が居すわっている。名のある敵を1体、たおしてほしい'] };
-export const roadQuest = (g: Game, to: string) => g.quests.find((q) => q.road === to);
-export function addRoad(g: Game, at: string, to: string, who: string): Quest { const [title, stat, need, text] = ROAD_JOB[TOWN[to]!.land]!; g.seq += 1; const q: Quest = { id: `q${g.seq}`, form: 'road', at, stat, need, have: 0, title, text, who, gold: 40, trust: 10, fame: 2, road: to }; g.quests.push(q); return q; }
-/** 受けている数。道の頼みは数えない */
+/** 受けている数。前の版で受けた、道の頼みは数えない */
 export const taken = (g: Game) => g.quests.filter((q) => !q.road).length;
 /** 品を届けるクエストは、手もとの数で決まる */
 export const haveOf = (g: Game, q: Quest) => (q.ware ? Math.min(q.need, g.goods[q.ware] ?? 0) : q.have);
