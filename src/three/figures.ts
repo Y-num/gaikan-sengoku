@@ -7,6 +7,7 @@ import { Builder, ball, blades, box, coat, cone, drape, hairCap, hoodShell, horn
 import { HY, animeFace, bangs, cowl, helm, scarf, shade, type Helm } from './headgear';
 import { GRAIN, Sculpt } from './sculpt';
 import { MONSTERS } from './monsters';
+import { buildPixelSpriteMesh, hasPixelSprite } from './pixelSprite';
 import { figOf } from '../saga/people';
 import { DYES, PAINTS, TINTS } from '../saga/make';
 import type { Look } from '../saga/types';
@@ -563,11 +564,27 @@ function plinth(b: B, c: string, r = 0.5) { b.add(turned([[0, -0.11], [r, -0.11]
 
 export interface FigureOpt { plinth?: string; /** またがった姿 */ ride?: boolean; /** 大写し用の細かい彫り */ fine?: boolean; /** 遠くに小さく立つとき用の、軽い彫り */ far?: boolean }
 const cache = new Map<string, Parts>();
+const plinthCache = new Map<string, Parts>();
+function plinthGroup(color: string): THREE.Group {
+  let p = plinthCache.get(color);
+  if (!p) {
+    const b = new Builder(0.34); b.base = 'cloth'; b.mute = 0.16; b.dim = 0.84;
+    plinth(b, color);
+    p = b.merged();
+    plinthCache.set(color, p);
+  }
+  return toGroup(p);
+}
 /** 自作の姿は組み合わせが多いので、古いものから手放す */
 function trim() { const o = [...cache.keys()].filter((k) => k.startsWith('look:')); for (const k of o.slice(0, Math.max(0, o.length - 24))) { Object.values(cache.get(k)!).forEach((g) => g.dispose()); cache.delete(k); } }
 /** key: 人物ID / look:自作の見た目 / mon:魔物 / mob:勢力:兵種。color は一般兵の旗の色 */
 export function figure(who: string, color: string, opt: FigureOpt = {}): THREE.Group {
   const key = figOf(who);
+  if (hasPixelSprite(key)) {
+    const g = opt.plinth ? plinthGroup(opt.plinth) : new THREE.Group();
+    g.add(buildPixelSpriteMesh(key));
+    return g;
+  }
   const id = `${key}@${key in FIGURES ? '' : color}@${opt.plinth ?? ''}${opt.ride ? 'r' : ''}${opt.fine ? 'f' : opt.far ? 'l' : ''}`; let parts = cache.get(id);
   if (!parts) {
     const b = new Builder(0.34); b.base = 'cloth'; b.mute = 0.16; b.dim = 0.84; riding = !!opt.ride; GRAIN.k = opt.fine ? 1 : opt.far ? 2.6 : 1.5; GRAIN.sharp = !!opt.far;

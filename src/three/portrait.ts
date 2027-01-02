@@ -234,7 +234,8 @@ function ensureImage(key: string): HTMLImageElement | null {
 /** 2D立ち絵の読み込み完了を購読する（読み込み前に描画されたキャンバスの再転写用） */
 export function onPortraitReady(who: string, fn: () => void): () => void {
   const raw = FOES[who]?.fig ?? figOf(who);
-  const key = raw.startsWith('look:') ? MADE_KEY : raw;
+  const isMade = raw.startsWith('look:') && readLook(raw).mask !== 'human';
+  const key = isMade ? MADE_KEY : raw;
   if (key !== MADE_KEY && !Object.hasOwn(CHARACTER_ART, key)) return () => {};
   const img = ensureImage(key);
   if (img?.complete && img.naturalWidth > 0) return () => {};
@@ -275,7 +276,7 @@ export function portrait(who: string, shot: Shot): HTMLCanvasElement {
     return out;
   }
 
-  if (key.startsWith('look:')) {
+  if (key.startsWith('look:') && readLook(key).mask !== 'human') {
     const img = ensureImage(MADE_KEY);
     if (img?.complete && img.naturalWidth > 0) {
       const tinted = buildTintedMade(img, readLook(key));
