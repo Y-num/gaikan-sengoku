@@ -21,8 +21,8 @@ const near: [string, Wish][] = [['近くの場所', { t: 'place' }], ['強い敵
 const MENU: Record<Folk['know'], [string, Wish][]> = { place: near, road: [road], both: [near[0]!, road, near[2]!] };
 type Said = Reply & { q: string };
 
-export function Voices({ g, busy, show }: { g: Game; busy: boolean; show: (id: string) => void }) {
-  const [who, setWho] = useState<string | null>(null); const [said, setSaid] = useState<Record<string, Said>>({}); const wait = waiting(g, g.at);
+export function Voices({ g, busy, show, first = null }: { g: Game; busy: boolean; show: (id: string) => void; /** はじめから話しかけている人 */ first?: string | null }) {
+  const [who, setWho] = useState<string | null>(first); const [said, setSaid] = useState<Record<string, Said>>({}); const wait = waiting(g, g.at);
   const tell = (id: string, q: string, r: Reply) => { setSaid((x) => ({ ...x, [id]: { ...r, q } })); if (r.got) { sfx(r.land ? 'victory' : 'capture'); tally('chat'); pursue('found'); } else sfx('page'); keep(); bump(); honors(); };
   return <>
     <h3>{townName(g.at)}の人々　<small>{wait.length ? `聞いたまま行っていない場所 ${wait.length}か所` : ''}</small></h3>

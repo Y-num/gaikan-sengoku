@@ -37,6 +37,8 @@ let camp = '';
 const SHOW = 5;
 /** 会話で聞いた所を、地図で開く */
 let aim = ''; export const aimAt = (id: string) => { aim = id; };
+/** 地図で見たい場所が決まっているか */
+export const aimed = () => !!aim;
 export function MapTab({ g, busy }: { g: Game; busy: boolean }) {
   const [goal] = useState(() => { const id = aim; const x = siteOf(id); return { at: x ? (x.far ? `far:${x.far}` : x.at) : id, look: x ? id : null }; }); useEffect(() => { aim = ''; }, []);
   const [at, setAt] = useState(() => goal.at || (camp && g.at === FAR_TOWN && Number(camp.slice(4)) <= farOpen(g) ? camp : g.at)); const [look, setLook] = useState<string | null>(goal.look); const [all, setAll] = useState(!!goal.look); const open = townsOpen(g); const far = at.startsWith('far:') ? Number(at.slice(4)) : 0; const main = mainTale(g); const n = cleared(g); const fresh = open.reduce((a, id) => a + waiting(g, id).length, 0);

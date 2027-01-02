@@ -7,7 +7,8 @@ import { partsOn } from '../saga/shop';
 import { PART, ROADS } from '../saga/parts';
 import { weaponName } from '../saga/grow';
 import { stage } from '../three/stage';
-import { TownView } from '../three/townView';
+import { TownView, type Hit, type SpotId } from '../three/townView';
+import { findsOf, pickUp } from '../saga/finds';
 import { hashStr } from '../saga/rng';
 import { HOUR, KEEPERS, fairOf, hourOf, type Keeper } from '../saga/fair';
 import { bump, keep, set, toast, ui, useUI } from '../play/store';
@@ -21,7 +22,7 @@ import { Depths } from './Depths';
 import { MenuButton } from './Menu';
 import { townName } from '../saga/towns';
 import { came } from './Trek';
-import { Market, Board, MapTab, TownShop, aimAt } from './World';
+import { Market, Board, MapTab, TownShop, aimAt, aimed } from './World';
 import { Voices } from './Voices';
 import { Tavern } from './Tavern';
 import { Lab, desk } from './Lab';
@@ -31,7 +32,7 @@ import { nameOf } from '../saga/people';
 import { towerAt } from '../saga/tower';
 import { askedToday, canDeep, folkOf, hasRoad } from '../saga/folk';
 
-type Tab = 'go' | 'inn' | 'shop' | 'forge' | 'lab';
+type Tab = SpotId;
 /** 街のメニュー。同じ系統のものは1つの場所にまとめ、中で切り替える。塔の立つ街だけ、塔が加わる */
 const TABS: [Tab, string, string][] = [['go', '旅立つ', 'road'], ['inn', '酒場', 'talk'], ['shop', '店', 'chest'], ['forge', '鍛冶', 'heavy']];
 const WAYS = ['地図', '百層の迷宮'] as const; const ROOMS = ['酒場の客', '街の人', '掲示板'] as const;
@@ -42,22 +43,31 @@ const deal = (ok: boolean, text: string) => { if (ok) { sfx('capture'); keep(); 
 
 /** 店や鍛冶場の主人 */
 const Host = ({ k }: { k: Keeper }) => <div className="host"><b>{k.sign}</b><small>{k.name}</small><p>「{k.hi}」</p></div>;
-/** 街。左に街のメニュー、上にメインメニューへの入口 */
+/** 街。はじめは通りを歩いて回り、建物に入ると店やメニューが開く。上にメインメニューへの入口 */
 export function Town({ onMenu }: { onMenu: (page?: 'quest') => void }) {
-  const [tab, setTab] = useState<Tab>(() => { const t = desk.back; desk.back = false; return t ? 'lab' : 'go'; }); const [way, setWay] = useState(() => (came.floor && ui.game!.deep > 0 ? 1 : 0)); const [room, setRoom] = useState(0); const onMap = (id: string) => { aimAt(id); setWay(0); setTab('go'); }; const [goods, setGoods] = useState<(typeof GOODS)[number]>('道具');
-  const { game, busy } = useUI(); const g = game!; const box = useRef<HTMLDivElement>(null); const place = townPlace(g); const h = heroOf(g); const main = mainTale(g); const crowd = g.party.join(); const spire = towerAt(g); const tabs = spire ? [...TABS, ['lab', spire.name, 'orb'] as (typeof TABS)[number]] : TABS; if (tab === 'lab' && !spire) setTab('go'); const chat = folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g))));
+  const [tab, setTab] = useState<Tab>(() => { return desk.back ? 'lab' : 'go'; }); const [open, setOpen] = useState(() => desk.back || aimed() || (came.floor && ui.game!.deep > 0)); const [talk, setTalk] = useState<string | null>(null); useEffect(() => { desk.back = false; }, []); const [way, setWay] = useState(() => (came.floor && ui.game!.deep > 0 ? 1 : 0)); const [room, setRoom] = useState(0); const onMap = (id: string) => { aimAt(id); setWay(0); setTab('go'); setOpen(true); }; const [goods, setGoods] = useState<(typeof GOODS)[number]>('道具');
+  const { game, busy } = useUI(); const g = game!; const box = useRef<HTMLDivElement>(null); const place = townPlace(g); const h = heroOf(g); const main = mainTale(g); const crowd = g.party.join(); const people = folkOf(g.at); const finds = findsOf(g); const left = useRef(finds); left.current = finds; const spire = towerAt(g); const tabs = spire ? [...TABS, ['lab', spire.name, 'orb'] as (typeof TABS)[number]] : TABS; if (tab === 'lab' && !spire) setTab('go'); const chat = folkOf(g.at).some((f) => canDeep(g, f.id) || (f.know !== 'place' && !askedToday(g, f.id) && hasRoad(g, g.at, rankNow(g))));
   const calls = callsAt(g); const hour = hourOf(g); const fair = fairOf(g); const view = useRef<TownView | null>(null); const shown = tab === 'lab' && !spire ? 'go' : tab; const color = spire?.color; const fairId = fair?.id ?? null; const seed = hashStr(g.seed) % 1000 + g.day * 13;
-  useEffect(() => { const v = new TownView({ place: place.id, hour, fair: fairId, party: crowd.split(','), spire: color, seed }); view.current = v; stage.show(box.current!, v); return () => { view.current = null; stage.hide(v); }; }, [place.id, crowd, hour, fairId, color, seed]);
-  useEffect(() => { view.current?.focus(shown); }, [shown, place.id, crowd, hour, fairId, color, seed]);
-  const tap = (e: React.MouseEvent<HTMLDivElement>) => { if ((e.target as HTMLElement).closest('button')) return; const r = e.currentTarget.getBoundingClientRect(); const id = view.current?.hit(e.clientX - r.left, e.clientY - r.top); if (!id || id === tab) return; sfx('tap'); setTab(id); };
+  const pins = useRef<Record<string, HTMLElement | null>>({}); const enter = (k: Tab) => { setTalk(null); setTab(k); setOpen(true); }; const pick = (i: number) => { const got = pickUp(ui.game!, i); if (!got) return; view.current?.take(i); sfx('capture'); keep(); bump(); toast(got); };
+  const meet = (i: number) => { const f = people[i]; if (!f) return; setRoom(1); setTalk(f.id); setTab('inn'); setOpen(true); }; const call = (h: Hit) => { const v = view.current; if (!v) return; if (h.t === 'ground') { sfx('tap'); v.goTo(h.at); return; } sfx('tap'); v.visit(h, () => (h.t === 'spot' ? enter(h.id) : meet(h.i))); }; const arrive = useRef(pick); arrive.current = pick;
+  useEffect(() => { const v = new TownView({ place: place.id, hour, fair: fairId, party: crowd.split(','), spire: color, seed, finds: left.current, onFind: (i) => arrive.current(i) }); v.pins = pins.current; view.current = v; stage.show(box.current!, v); return () => { view.current = null; stage.hide(v); }; }, [place.id, crowd, hour, fairId, color, seed]);
+  useEffect(() => { view.current?.focus(open ? shown : null, open && shown === 'inn' && talk ? people.findIndex((f) => f.id === talk) : -1); }, [open, shown, talk, place.id, crowd, hour, fairId, color, seed]);
+  const was = useRef(g.at); useEffect(() => { if (was.current !== g.at) { was.current = g.at; setOpen(false); setTalk(null); } }, [g.at]);
+  /* 1本の指で街を動かし、2本で寄り引きする。動かさずに離すと、そこへ歩く */
+  const touch = useRef<{ at: Map<number, { x: number; y: number }>; far: number; x: number; y: number }>({ at: new Map(), far: 0, x: 0, y: 0 });
+  const down = (e: React.PointerEvent<HTMLDivElement>) => { if ((e.target as HTMLElement).closest('button')) return; const q = touch.current; if (!q.at.size) { q.far = 0; q.x = e.clientX; q.y = e.clientY; } else q.far = 99; q.at.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成された操作 */ } };
+  const move = (e: React.PointerEvent<HTMLDivElement>) => { const q = touch.current; const p = q.at.get(e.pointerId); const v = view.current; if (!p || !v) return; const o = [...q.at.entries()].find(([k]) => k !== e.pointerId)?.[1]; const dx = e.clientX - p.x; const dy = e.clientY - p.y; q.far = Math.max(q.far, Math.hypot(e.clientX - q.x, e.clientY - q.y)); if (!open && q.far > 7) { if (o) v.pinch(Math.hypot(e.clientX - o.x, e.clientY - o.y) / Math.max(20, Math.hypot(p.x - o.x, p.y - o.y))); v.drag(o ? dx / 2 : dx, o ? dy / 2 : dy); } p.x = e.clientX; p.y = e.clientY; };
+  const up = (e: React.PointerEvent<HTMLDivElement>, off = false) => { const q = touch.current; if (!q.at.delete(e.pointerId) || q.at.size || off || q.far > 7) return; const r = e.currentTarget.getBoundingClientRect(); const h = view.current?.hit(e.clientX - r.left, e.clientY - r.top); if (!h) return; if (!open) { call(h); return; } sfx('tap'); if (h.t === 'spot' && h.id !== tab) enter(h.id); else setOpen(false); };
+  const news = (i: number) => { const f = people[i]!; return canDeep(g, f.id) || !askedToday(g, f.id); };
   return (
-    <div className="screen town">
-      <div className="view town-view" ref={box} onClick={tap}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}</h2><p className="town-day">{HOUR[hour]}{fair && <b>{fair.name}<i>{fair.what}</i></b>}</p></div><span className="gold"><small>お金</small>{g.gold}</span><MenuButton g={g} onClick={() => onMenu()} /></header></div>
+    <div className={`screen town ${open ? 'open' : 'walk'}`}>
+      <div className="view town-view" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e)} onPointerCancel={(e) => up(e, true)} onWheel={(e) => { if (!open) view.current?.pinch(Math.exp(-e.deltaY * 0.0016)); }}><header className="hud"><div><small>{h.title}　{main ? `第${g.chapter + 1}話` : '結びのあと'}</small><h2>{place.name}</h2><p className="town-day">{HOUR[hour]}{fair && <b>{fair.name}<i>{fair.what}</i></b>}</p></div><span className="gold"><small>お金</small>{g.gold}</span><MenuButton g={g} onClick={() => onMenu()} /></header>
+        {!open && <div className="town-pins">{tabs.map(([k, n, pic]) => <button key={k} ref={(el) => { pins.current[k] = el; }} className="town-pin" onClick={() => call({ t: 'spot', id: k })}><Pic n={pic} size={16} /><span>{n}</span>{k === 'inn' && calls.length > 0 && <i className="news-dot" />}</button>)}{people.map((f, i) => <button key={f.id} ref={(el) => { pins.current[`folk${i}`] = el; }} className={`town-pin who ${news(i) ? 'new' : ''}`} onClick={() => call({ t: 'folk', i })}>{news(i) && <Pic n="talk" size={15} />}<span>{f.name}</span></button>)}</div>}</div>
       <div className="town-main">
-      <nav className="rail" aria-label="街のメニュー">{tabs.map(([k, n, pic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { sfx('tap'); setTab(k); }}><Pic n={pic} size={24} /><span>{n}</span>{k === 'inn' && (chat || calls.length > 0) && <i className="news-dot" />}</button>)}</nav>
-      <div className="town-body" key={tab}>
-        {tab === 'go' && <><Seg list={WAYS} at={way} set={setWay} />{way === 0 ? <><MapTab key={g.at} g={g} busy={busy} />{main && main.place !== g.at && <button className="row call" onClick={() => onMenu('quest')}><span><small>メインクエスト　{townName(main.place)}</small><b>{main.title}</b></span><em>見る</em></button>}{calls.length > 0 && <button className="row call" onClick={() => { sfx('tap'); setTab('inn'); }}><span><small>仲間の物語</small><b>{calls.map((m) => nameOf(m.id)).join('・')}に話がある</b></span><em>聞く</em></button>}</> : <Depths g={g} busy={busy} />}</>}
-        {tab === 'inn' && <><Calls g={g} busy={busy} /><Seg list={ROOMS} at={room} set={setRoom} dot={[false, chat]} />{room === 0 && <Tavern key={g.at} g={g} busy={busy} show={onMap} />}{room === 1 && <Voices key={g.at} g={g} busy={busy} show={onMap} />}{room === 2 && <Board g={g} busy={busy} open={() => onMenu('quest')} />}</>}
+      <nav className="rail" aria-label="街のメニュー"><button className={open ? '' : 'on'} onClick={() => { sfx('tap'); setOpen(false); view.current?.focus(null); }}><Pic n="build" size={24} /><span>街</span></button>{tabs.map(([k, n, pic]) => <button key={k} className={open && tab === k ? 'on' : ''} onClick={() => { sfx('tap'); enter(k); }}><Pic n={pic} size={24} /><span>{n}</span>{k === 'inn' && (chat || calls.length > 0) && <i className="news-dot" />}</button>)}</nav>
+      {open && <div className="town-body" key={tab}>
+        {tab === 'go' && <><Seg list={WAYS} at={way} set={setWay} />{way === 0 ? <><MapTab key={g.at} g={g} busy={busy} />{main && main.place !== g.at && <button className="row call" onClick={() => onMenu('quest')}><span><small>メインクエスト　{townName(main.place)}</small><b>{main.title}</b></span><em>見る</em></button>}{calls.length > 0 && <button className="row call" onClick={() => { sfx('tap'); enter('inn'); }}><span><small>仲間の物語</small><b>{calls.map((m) => nameOf(m.id)).join('・')}に話がある</b></span><em>聞く</em></button>}</> : <Depths g={g} busy={busy} />}</>}
+        {tab === 'inn' && <><Calls g={g} busy={busy} /><Seg list={ROOMS} at={room} set={(i) => { setRoom(i); setTalk(null); }} dot={[false, chat]} />{room === 0 && <Tavern key={g.at} g={g} busy={busy} show={onMap} />}{room === 1 && <Voices key={`${g.at}${talk ?? ''}`} first={talk} g={g} busy={busy} show={onMap} />}{room === 2 && <Board g={g} busy={busy} open={() => onMenu('quest')} />}</>}
         {tab === 'shop' && <><Host k={KEEPERS[g.at]![0]} /><div className="seg">{GOODS.map((x) => <button key={x} className={goods === x ? 'on' : ''} onClick={() => { sfx('tap'); setGoods(x); }}>{x}</button>)}</div>{goods === '特産品' && <Market g={g} />}{goods === '出資' && <TownShop g={g} />}
           {discount(g) < 1 && goods !== '特産品' && goods !== '出資' && <p className="hint">いま{Math.round((1 - discount(g)) * 100)}%引き</p>}
           {goods === '道具' && ITEM_IDS.map((id) => <button key={id} className="row" onClick={() => deal(buy(g, id), `${ITEMS[id].name}を買った`)}><span><b>{ITEMS[id].name}</b><small>{ITEMS[id].desc}　所持{g.bag[id]}</small></span><em className={g.gold < price(g, id) ? 'no' : ''}>{price(g, id)}</em></button>)}
@@ -68,7 +78,7 @@ export function Town({ onMenu }: { onMenu: (page?: 'quest') => void }) {
         </>}
         {tab === 'forge' && <><Host k={KEEPERS[g.at]![1]} /><Smithy key={g.at} g={g} busy={busy} /></>}
         {tab === 'lab' && spire && <Lab key={g.at} g={g} busy={busy} />}
-      </div>
+      </div>}
       </div>
     </div>
   );
