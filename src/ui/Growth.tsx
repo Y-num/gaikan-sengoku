@@ -6,14 +6,14 @@ import { honors, jot } from '../play/fame';
 import { ALL_KINDS, GROUP, KINDS, STAT, STATS } from '../saga/kinds';
 import { PERSON } from '../saga/people';
 import { heroOf, takeThanks, reroll, rerollCost, setPanel } from '../saga/game';
-import { GIFT_MAX, keepGift } from '../saga/gifts';
+import { PROOF_MAX, canTake, carve } from '../saga/proofs';
 import { modText } from '../saga/gear';
 import { bump, goOn, keep, toTitle, toast, useUI } from '../play/store';
 import { afterGrowth } from '../play/field';
 import { sfx } from '../audio/sfx';
-import { Bust, Chains, HexBoard, Mark, bonusText, slotName, type Omen } from './bits';
+import { Bust, Face, Chains, HexBoard, Mark, bonusText, slotName, type Omen } from './bits';
 import { Pic } from './glyph';
-import { GearMark, GearText, GiftCard } from './Gear';
+import { GearMark, GearText, ProofCard } from './Gear';
 import { Mastery } from './Learn';
 
 /** 冒険のあとの成長。4枚から1枚を選び、開いているスロットのどこかにはめる。辞退はできない */
@@ -50,12 +50,15 @@ function Thank() {
     <div className="growth-body"><div className="thanks">{list.map((x, k) => <button key={k} className={`row gear ${i === k ? 'on' : ''}`} aria-pressed={i === k} onClick={() => { sfx('tap'); setI(k); }}>{x.t === 'gear' ? <><GearMark w={x.w} /><GearText w={x.w} /></> : x.t === 'book' ? <><Mark k={x.k} size={30} /><span className="gear-text"><b>「{KINDS[x.k].name}」のスキルブック</b><small>{KINDS[x.k].desc}　読んだ者が身につける</small></span></> : <><span className="wear-mark" style={{ width: 30, height: 30 }}><Pic n="tool" size={24} /></span><span className="gear-text"><b>お金{x.gold}と旅の荷</b><small>ポーション{x.salve}つ、砥石{x.whet}つ{x.orb ? '、拡張の宝珠1つ' : ''}</small></span></>}</button>)}</div></div>
     <footer className="solo"><button className="btn main" disabled={i === null} onClick={take}><b>{i === null ? '1つを選ぶ' : '受け取る'}</b></button></footer></div>;
 }
-/** 旅で得たタレントから、1つだけを身に刻む */
+/** 旅の証を、仲間のひとりに刻む。いっぱいなら、入れかえるものを選ぶ */
 function Engrave() {
-  const g = useUI().game!; const list = g.reward!.keep; const [i, setI] = useState<number | null>(null); const c = i === null ? null : list[i]!; const m = c ? g.members[c.who] : null; const old = m && m.gifts.length >= GIFT_MAX ? m.gifts[0]! : null; const end = (k: number | null) => { sfx(k === null ? 'cancel' : 'panel'); keepGift(g, k); keep(); bump(); };
-  return <div className="screen growth"><header className="growth-head plain"><div><small>旅の終わりに</small><h1>身に刻む</h1><p>この旅で得たタレントから、{(g.reward!.keepN ?? 1) > 1 ? `あと${g.reward!.keepN}つ` : '1つだけ'}残せる</p></div></header>
-    <div className="growth-body"><div className="gifts">{list.map((x, k) => <GiftCard key={k} gift={x.gift} who={x.who} on={i === k} onClick={() => { sfx('tap'); setI(k); }} />)}</div><p className="offer-desc">{old ? `${PERSON[c!.who]!.name}はもう${GIFT_MAX}つ刻んでいます。いちばん古い「${old.name}」が消えます。` : c ? `${PERSON[c.who]!.name}の身に残ります（いま${m!.gifts.length}/${GIFT_MAX}）。` : ''}</p></div>
-    <footer className="row"><button className="btn" onClick={() => end(null)}>何も刻まない</button><button className="btn main" disabled={i === null} onClick={() => end(i)}><b>{i === null ? '1つを選ぶ' : '身に刻む'}</b></button></footer></div>;
+  const g = useUI().game!; const list = g.reward!.keep; const [i, setI] = useState<number | null>(null); const [who, setWho] = useState<string | null>(null); const [off, setOff] = useState<number | null>(null); const c = i === null ? null : list[i]!; const m = who ? g.members[who]! : null; const full = !!m && m.gifts.length >= PROOF_MAX; const ready = !!c && !!m && canTake(g, who!, c.id) && (!full || off !== null);
+  const end = (k: number | null) => { if (!carve(g, k, who ?? '', off ?? 0)) return; sfx(k === null ? 'cancel' : 'panel'); keep(); bump(); }; const take = (k: number) => { sfx('tap'); setI(k); if (who && !canTake(g, who, list[k]!.id)) { setWho(null); setOff(null); } };
+  return <div className="screen growth"><header className="growth-head plain"><div><small>旅の終わりに</small><h1>証を刻む{(g.reward!.keepN ?? 1) > 1 && <small>　あと{g.reward!.keepN}つ</small>}</h1></div></header>
+    <div className="growth-body"><div className="gifts">{list.map((x, k) => <ProofCard key={x.id} gift={x} why on={i === k} onClick={() => take(k)} />)}</div>
+      {c && <div className="carve-who">{g.party.map((id) => <button key={id} className={who === id ? 'on' : ''} aria-pressed={who === id} disabled={!canTake(g, id, c.id)} onClick={() => { sfx('tap'); setWho(id); setOff(null); }}><Face id={id} size={52} /><b>{PERSON[id]!.name}</b><small>{g.members[id]!.gifts.length}/{PROOF_MAX}</small></button>)}</div>}
+      {c && full && <><h3>入れかえる</h3><div className="gifts">{m!.gifts.map((x, k) => <ProofCard key={k} gift={x} on={off === k} onClick={() => { sfx('tap'); setOff(k); }} />)}</div></>}</div>
+    <footer className="row"><button className="btn" onClick={() => end(null)}>何も刻まない</button><button className="btn main" disabled={!ready} onClick={() => end(i)}><b>{c ? '刻む' : '1つを選ぶ'}</b></button></footer></div>;
 }
 export function Ending() {
   const g = useUI().game!; const h = heroOf(g); const r = g.record;

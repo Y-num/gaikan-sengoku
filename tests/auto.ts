@@ -12,7 +12,8 @@ import * as Q from '../src/saga/squad';
 import * as H from '../src/saga/hands';
 import * as L from '../src/saga/parley';
 import * as N from '../src/saga/noise';
-import { giftWorth, keepGift, openDraft, ripe, takeCard } from '../src/saga/gifts';
+import { giftWorth, openDraft, ripe, takeCard } from '../src/saga/gifts';
+import { PROOF_MAX, canTake, carve } from '../src/saga/proofs';
 import { bestPupil, readBook } from '../src/saga/learn';
 import { WEAR, isWear, stepFor } from '../src/saga/gear';
 import { pick, rnd } from '../src/saga/rng';
@@ -85,7 +86,7 @@ export function run(g: Game, tale: Tale, on = false): 'ok' | 'dead' | 'time' {
 export function town(g: Game) {
   if (g.reward?.thanks) takeThanks(g, 0);
   gains.n += g.reward?.mastery?.got.length ?? 0; gains.books += g.books.length; gains.trips++; for (const k of [...g.books]) if (!readBook(g, k, bestPupil(g, k).id)) g.books.splice(g.books.indexOf(k), 1);
-  while (g.reward) { const id = g.reward.queue[0]; if (!id) { const o = g.reward.keep.map((c, i) => ({ i, v: giftWorth(g, { who: c.who, gift: c.gift }) })).sort((a, b) => b.v - a.v)[0]!; keepGift(g, o.i); break; } const o = g.reward.offers[id]!; const b = bestFit(g.members[id]!, o); setPanel(g, id, o[b.panel]!, b.slot); }
+  while (g.reward) { const id = g.reward.queue[0]; if (!id) { const i = g.reward.keep.findIndex((c) => g.party.some((w) => canTake(g, w, c.id) && g.members[w]!.gifts.length < PROOF_MAX)); const c = g.reward.keep[i]; carve(g, c ? i : null, c && g.party.find((w) => canTake(g, w, c.id) && g.members[w]!.gifts.length < PROOF_MAX)); continue; } const o = g.reward.offers[id]!; const b = bestFit(g.members[id]!, o); setPanel(g, id, o[b.panel]!, b.slot); }
   for (const id of g.party) { const m = g.members[id]!; dressUp(g, m); for (const w of [...g.stock]) { if (gearPrice(g, w) * 1.4 > g.gold) continue; const now = isWear(w) ? g.wears.filter((x) => m.wear.includes(x.id) && WEAR[x.def]!.slot === WEAR[w.def]!.slot)[0] : g.weapons.filter((x) => m.arms.includes(x.id)).sort((x, y) => fitOf(m, y) - fitOf(m, x))[0]; if (fitOf(m, w) > (now ? fitOf(m, now) * (isWear(w) ? 1.3 : 1.12) : 0)) { buyGear(g, w); dressUp(g, m); } } }
   for (const w of [...spare(g), ...spareWear(g)]) if (w.shop || w.rar < 1 || !melt(g, w)) sell(g, w.id); for (const id of g.party) { const m = g.members[id]!; while (rankUp(g, m)); while (useOrb(g, m)); while (keysOf(m)) openSlot(m, bestOpen(m, PERSON[id]!.apt)); } for (const w of g.weapons) if (repairCost(g, w.id) > 0) repair(g, w.id);
   for (const id of g.party) { const m = g.members[id]!; if (m.arms[0] === null && g.weapons.length) arm(g, m, 0, null); for (const wid of [...m.arms, ...m.wear]) { const w = [...g.weapons, ...g.wears].find((x) => x.id === wid); if (!w || forgeLack(g, w)) continue; for (const p of partsOn(g)) while ((g.parts[p] ?? 0) < 3 && partPrice(g, p) * 4 < g.gold) buyPart(g, p);

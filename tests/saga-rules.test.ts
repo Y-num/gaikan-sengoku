@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Game, Tale } from '../src/saga/types';
 import { depart, equip, finish, mainTale, newGame, repair, repairCost, retreat, revive, rewind, setPanel } from '../src/saga/game';
+import { carve } from '../src/saga/proofs';
 import { HEROES } from '../src/saga/tales';
 import { mulberry32, setRandom } from '../src/saga/rng';
 import { EYES, battleEyes, fieldEyes, okRate } from '../src/saga/reel';
@@ -34,7 +35,7 @@ describe('成長の盤', () => {
   it('札をはめると前の札は消え、全員が選び終えると成長が終わる', () => {
     const g = setOut(); const went = [...g.party]; const r = finish(g); expect(g.reward!.queue).toEqual(went); expect(g.party).toEqual([...went, ...r.joined]);
     for (const id of went) { const o = g.reward!.offers[id]!; expect(o).toHaveLength(4); expect(new Set(o.map((x) => x.kind)).size).toBe(4); setPanel(g, id, o[0]!, 4); expect(g.members[id]!.board[4]).toEqual(o[0]); }
-    expect(g.reward).toBeNull();
+    expect(g.reward!.keep).toHaveLength(3); expect(carve(g, null)).toBe(true); expect(g.reward).toBeNull();
   });
 });
 

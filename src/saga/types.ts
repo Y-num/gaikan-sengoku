@@ -67,7 +67,7 @@ export interface Member {
   wear: [number | null, number | null];
   /** 身につけている物の効果をまとめた控え。refit で作り直す */
   gear: Mod[];
-  /** 身に刻んだタレント / この旅のあいだだけのタレント */
+  /** 身に刻んだ旅の証 / この旅のあいだだけのタレント */
   gifts: Gift[]; boost: Gift[];
 }
 
@@ -242,7 +242,7 @@ export interface Game {
   /** 主の物語をどこまで進めたか */
   chapter: number; done: string[]; subs: Tale[]; trip: Trip | null;
   /** 冒険のあと、まだ選んでいない成長のパネル */
-  reward: { queue: string[]; offers: Record<string, Panel[]>; /** パネルを引き直した回数 */ re: number; /** 身に刻むタレントの候補 */ keep: { who: string; gift: Gift }[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についたスキルと、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
+  reward: { queue: string[]; offers: Record<string, Panel[]>; /** パネルを引き直した回数 */ re: number; /** 身に刻む証の候補 */ keep: Gift[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についたスキルと、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
   camp: string | null; ended: boolean; told: Record<string, boolean>; stock: Weapon[];
   /** まだ使っていないスキルブック / 街に並ぶスキルブック */

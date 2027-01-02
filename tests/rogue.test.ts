@@ -7,7 +7,8 @@ import { mulberry32, setRandom } from '../src/saga/rng';
 import { sheetOf } from '../src/saga/grow';
 import { makeTrip } from '../src/saga/board';
 import { MOD, RAR_MAX, craft, find, isWear, modText, own } from '../src/saga/gear';
-import { GIFT_MAX, keepGift, needXp, openDraft, redeal, ripe, takeCard } from '../src/saga/gifts';
+import { needXp, openDraft, redeal, ripe, takeCard } from '../src/saga/gifts';
+import { PROOFS, PROOF_MAX, canTake, carve, isProof, offerProofs } from '../src/saga/proofs';
 import * as R from '../src/saga/ways';
 import * as T from '../src/saga/trip';
 import * as F from '../src/saga/fight';
@@ -34,13 +35,24 @@ describe('装備', () => {
   it('買って、鍛えて、打ち直して、別の者へ渡す', () => { const g = newGame('noa'); g.gold = 1e6; const w = buyGear(g, g.stock.find((x) => !isWear(x))!)!; expect(g.weapons).toContain(w); expect(w).toMatchObject({ shop: true, mods: [], rar: 0, q: 1 }); w.used = 999; g.bag.iron = 9; expect(forge(g, w.id, 'iron')).toBe(true); expect(w.plus).toBe(1); expect(reforge(g, w.id)).toBe(true); expect([w.plus, w.steps]).toEqual([0, undefined]); const [a, b] = g.party.map((id) => g.members[id]!); if (b) { arm(g, a!, 0, w.id); expect(a!.arms).toContain(w.id); } });
 });
 describe('天賦', () => {
-  it('経験がたまると3枚が出て、旅が終わると消え、1つだけ刻める', () => {
+  it('経験がたまると3枚が出て、旅が終わると消える', () => {
     const g = newGame('noa'); depart(g, mainTale(g)!); const t = g.trip!; expect(ripe(t)).toBe(false); t.xp = needXp(t); expect(ripe(t)).toBe(true); openDraft(g); expect(t.draft!.cards.length).toBe(3); expect(revive(JSON.parse(JSON.stringify(g)))).toEqual(g); expect(redeal(g)).toBe(true); expect(redeal(g)).toBe(false); takeCard(g, 0); expect(t.draft).toBeNull(); expect(g.party.some((id) => g.members[id]!.boost.length === 1)).toBe(true);
-    finish(g); expect(Object.values(g.members).every((m) => m.boost.length === 0)).toBe(true); expect(g.reward!.keep.length).toBeGreaterThan(0); const who = g.reward!.keep[0]!.who; g.reward!.queue = []; keepGift(g, 0); expect(g.members[who]!.gifts.length).toBe(1); expect(g.reward).toBeNull();
+    finish(g); expect(Object.values(g.members).every((m) => m.boost.length === 0)).toBe(true); expect(Object.values(g.members).every((m) => !m.gifts.length)).toBe(true); expect(g.reward!.keep.every(isProof)).toBe(true);
   });
-  it('逃げ帰ると何も残らず、刻めるのは上限まで', () => { const g = newGame('noa'); depart(g, mainTale(g)!); g.trip!.xp = 99; openDraft(g); takeCard(g, 0); retreat(g); expect(Object.values(g.members).every((m) => !m.boost.length && !m.gifts.length)).toBe(true); for (let i = 0; i < GIFT_MAX + 2; i++) { g.reward = { queue: [], offers: {}, re: 0, rank: 1, keep: [{ who: 'noa', gift: { id: `x${i}`, name: `力${i}`, rar: 0, mods: [{ id: 'str', n: 1 }] } }] }; keepGift(g, 0); } expect(g.members.noa!.gifts.map((x) => x.id)).toEqual(['x2', 'x3', 'x4']); });
+  it('逃げ帰ると何も残らない', () => { const g = newGame('noa'); depart(g, mainTale(g)!); g.trip!.xp = 99; openDraft(g); takeCard(g, 0); retreat(g); expect(Object.values(g.members).every((m) => !m.boost.length && !m.gifts.length)).toBe(true); expect(g.reward).toBeNull(); });
   it('札の引き直しは、1回目だけ無料', () => { const g = newGame('noa'); depart(g, mainTale(g)!); finish(g); g.gold = 50; const id = g.reward!.queue[0]!; expect(rerollCost(g)).toBe(0); expect(reroll(g, id)).toBe(true); expect(g.reward!.offers[id]!.length).toBe(4); expect(rerollCost(g)).toBe(40); expect(reroll(g, id)).toBe(true); expect(g.gold).toBe(10); expect(reroll(g, id)).toBe(false); });
 });
 describe('前の版のセーブ', () => {
   it('装備・店・旅の新しい項目を補って読みこむ', () => { const g = newGame('noa'); depart(g, mainTale(g)!); const x = JSON.parse(JSON.stringify(g)); delete x.wears; x.stock = ['longsword']; x.bag = { salve: 3, elixir: 0, whet: 0, smoke: 0 }; x.weapons = x.weapons.map((w: { id: number; def: string }) => ({ id: w.id, def: w.def, dur: 9, plus: 1 })); for (const m of Object.values(x.members) as Record<string, unknown>[]) for (const k of ['wear', 'gear', 'gifts', 'boost']) delete m[k]; for (const k of ['xp', 'lv', 'draft', 'split']) delete x.trip[k]; x.trip.cells[1].kind = 'chest'; x.trip.cells[1].chest = { diff: 1, locked: false, trap: null, read: false, open: false, loot: { t: 'weapon', def: 'longsword' } }; const r = revive(x)!; expect(r).toBeTruthy(); expect(r.weapons[0]!.top).toBeGreaterThan(0); expect(r.stock.length).toBeGreaterThan(3); expect(r.bag.salve).toBe(3); expect(Number.isFinite(r.bag.log)).toBe(true); expect(r.trip!.lv).toBe(0); expect(r.members.noa!.wear).toEqual([null, null]); expect((r.trip!.cells[1]!.chest!.loot as { it: { def: string } }).it.def).toBe('longsword'); });
+});
+
+describe('旅の証', () => {
+  const none = { n: () => 0, wins: 2, lv: 0, early: false, hale: false, wide: false };
+  it('戦いの傷を増やす力は入っていない', () => { const ng = ['dmg', 'crit', 'drain', 'twin', 'rage', 'grit', 'link', 'lp', 'first', 'end', 'spell', 'hpp', 'ward', 'dodge', 'aim']; for (const x of PROOFS) for (const m of x.mods) expect(ng, x.name).not.toContain(m.id); expect(new Set(PROOFS.map((x) => x.id)).size).toBe(PROOFS.length); });
+  it('旅でしたことが候補になる', () => { const g = newGame('noa'); expect(offerProofs(g, none)).toHaveLength(3); expect(offerProofs(g, none).some((x) => x.id === 'pf:ford')).toBe(false); expect(offerProofs(g, { ...none, n: (k) => (k === 'cross' ? 1 : 0) })[0]!.id).toBe('pf:ford'); });
+  it('同じ証は重ねて刻めず、いっぱいなら選んだものと入れかわる', () => {
+    const g = newGame('noa'); const all = PROOFS.slice(0, PROOF_MAX + 1).map((x) => ({ id: x.id, name: x.name, rar: 0, mods: x.mods })); const put = (k: number, off = 0) => { g.reward = { queue: [], offers: {}, re: 0, rank: 1, keep: [all[k]!] }; return carve(g, 0, 'noa', off); };
+    for (let k = 0; k < PROOF_MAX; k++) { expect(put(k)).toBe(true); expect(g.reward).toBeNull(); } expect(put(0)).toBe(false); expect(canTake(g, 'noa', all[0]!.id)).toBe(false); expect(put(PROOF_MAX, 1)).toBe(true); expect(g.members.noa!.gifts.map((x) => x.id)).toEqual([all[0]!.id, all[3]!.id, all[2]!.id]);
+  });
+  it('前の版のセーブは、刻む途中でも開け、刻んであった力は残る', () => { const g = newGame('noa'); const gift = { id: 'arm', name: '剛腕', rar: 0, mods: [{ id: 'str', n: 4 }] }; g.members.noa!.gifts = [gift]; const old = JSON.parse(JSON.stringify(g)); old.reward = { queue: [], offers: {}, re: 0, rank: 1, keep: [{ who: 'noa', gift }], keepN: 2 }; const r = revive(old)!; expect(r.reward).toBeNull(); expect(r.members.noa!.gifts).toEqual([gift]); });
 });

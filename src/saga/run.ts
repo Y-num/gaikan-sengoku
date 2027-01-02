@@ -103,13 +103,13 @@ export function rise(g: Game): boolean { const r = g.run; const t = g.trip; if (
 
 /* ───── 終わり ───── */
 export interface End { g: Game; up: boolean; fame: number; gold: number; n: number; floor: number; curios: string[]; log: Record<string, number>; /** いっしょに地上へ出た、行きずりの者 */ joined: string[]; prizes: string[] }
-/** 潜行を終えて、物語の隊にもどる。地上へ帰れば、品を1つと、刻めるタレントも持ち帰れる */
+/** 潜行を終えて、物語の隊にもどる。地上へ帰れば、品を1つと、身に刻む証も持ち帰れる */
 export function emerge(g: Game, up: boolean): End {
   const r = g.run!; const c = g.dive!; /* 顔ぶれを入れかえる前に、迷宮の隊で数える */ const k = up ? 1 : salvageRate(g); const home = readBack(r.home) ?? newGame(g.hero); register(home); if (g.perks) home.perks = g.perks; const gold = Math.round(c.gold * k); const fame = Math.floor(c.fame * k); home.gold += gold; profit(home, gold / 25); home.deep = Math.max(home.deep, c.n ? c.floor : 0); home.feats = [...new Set([...home.feats, ...g.feats])]; home.told = { ...home.told, ...g.told };
   home.record = { tales: home.record.tales + c.n, wins: home.record.wins + g.record.wins, chain: Math.max(home.record.chain, g.record.chain), arts: home.record.arts + g.record.arts }; home.bag.orb += r.trove.orb; for (const w of r.trove.gear) own(home, w); const joined: string[] = [];
   const met = up ? g.made.filter((m) => g.party.includes(m.id) && !home.made.some((h) => h.uid === m.uid)) : [];
   if (up && c.n) {
-    reap(home, rewardRank(c.floor) + (c.n - 1) * 0.15, 1 + Math.floor(c.n / 4)); home.reward!.keep = g.party.filter((id) => home.members[id]).flatMap((who) => g.members[who]!.boost.map((gift) => ({ who, gift }))).filter((x, i, a) => a.findIndex((y) => y.gift.id === x.gift.id && y.gift.name === x.gift.name) === i).sort((a, b) => b.gift.rar - a.gift.rar).slice(0, 12);
+    reap(home, rewardRank(c.floor) + (c.n - 1) * 0.15, { n: (x) => r.log[x] ?? 0, wins: g.record.wins, lv: c.lv, early: false, hale: false, wide: false }, c.n >= 5 ? 2 : 1);
     const best = [...g.weapons, ...g.wears].filter((w) => w.rar >= 1 && !w.shop).sort((a, b) => valueOf(b) - valueOf(a)).slice(0, 3); home.reward!.thanks = [...best.map((w) => ({ t: 'gear' as const, w })), thanksFor(home, rewardRank(c.floor), 1 + c.floor / 11, Math.min(3, Math.floor(c.n / 3)))[2]!];
     for (const m of met) { if (home.made.length >= MADE_MAX) break; const id = `my:${1 + Math.max(0, ...home.made.map((q) => Number(q.id.slice(3))))}`; home.made.push({ ...m, id }); register(home); home.members[id] = newMember(home, id, Math.max(home.chapter, Math.min(6, Math.floor(c.floor / 16)))); joined.push(id); }
   } else restore(home);

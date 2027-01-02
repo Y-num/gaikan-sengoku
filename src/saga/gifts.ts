@@ -1,4 +1,4 @@
-/** タレント。旅の経験がたまるたびに3枚が示され、1枚を選ぶ。旅が終わると消えるが、1つだけ身に刻める */
+/** タレント。旅の経験がたまるたびに3枚が示され、1枚を選ぶ。効くのはその旅のあいだだけ。帰ったあとも残る力は、別に proofs.ts の「旅の証」がある */
 import type { Draft, Game, Gift, Kind, Member, Mod, Trip } from './types';
 import { CRAFTS, ELEMS, KINDS } from './kinds';
 import { RAR_MAX, addUp, modWorth } from './gear';
@@ -19,10 +19,8 @@ export const GIFTS: GiftDef[] = [
   g('crown', '骸の王冠の声', 4, 'dmg=42 crit=18 drain=8 hpp=-12'), g('star', '七つ星', 4, 'dmg=14 ward=9 hp=20*', all), g('immortal', '死なずの隊', 4, 'grit=1 regen=2', all),
 ];
 const parse = (s: string, hard: number): Mod[] => s.split(' ').filter(Boolean).map((x) => { const i = x.lastIndexOf('='); const v = x.slice(i + 1); const n = parseFloat(v); return { id: x.slice(0, i), n: v.endsWith('*') ? Math.round(n * (1 + (hard - 1) * 0.16)) : n }; });
-/** 身に刻めるタレントの数 */
-export const GIFT_MAX = 3;
-/** つぎのタレントまでに要る経験 */
-export const needXp = (t: Pick<Trip, 'lv'>) => 11 + t.lv * 7;
+/** つぎのタレントまでに要る経験。百層のほかの旅は、1回が短いぶん早くたまる */
+export const needXp = (t: Pick<Trip, 'lv'> & { tale?: { floor?: number } }) => (!t.tale || t.tale.floor ? 11 + t.lv * 7 : 8 + t.lv * 5);
 export const bestMod = (x: Game, id: string) => Math.max(0, ...x.party.map((p) => x.members[p]!).filter((m) => m.lp > 0).map((m) => sheetOf(m).mod[id] ?? 0));
 export function gain(x: Game, n: number) { const t = x.trip; if (t) t.xp += n * (1 + bestMod(x, 'learn') / 100); }
 export const ripe = (t: Trip) => !t.draft && t.xp >= needXp(t);
@@ -46,10 +44,8 @@ export function openDraft(x: Game) { const t = x.trip!; t.xp -= needXp(t); t.lv 
 /** 引き直す。1回だけ */
 export function redeal(x: Game): boolean { const d = x.trip!.draft; if (!d || d.again <= 0) return false; d.again -= 1; d.cards = deal(x); return true; }
 /** 得たタレントを身につける。最大HPが伸びた分は、いまのHPにも足す */
-export function bestow(m: Member, list: 'boost' | 'gifts', gift: Gift) { const was = sheetOf(m).max; m[list].push(gift); const now = sheetOf(m).max; m.hp = clamp(m.hp + Math.max(0, now - was), 0, now); }
-export function takeCard(x: Game, i: number) { const t = x.trip!; const c = t.draft?.cards[i]; if (!c) return; const to = c.who ? [c.who] : [...x.party]; if (c.who && hasCurio(x, 'brush')) { const o = names(x).filter((m) => m.id !== c.who); if (o.length) to.push(pick(o).id); } for (const id of to) { const m = x.members[id]!; bestow(m, 'boost', { ...c.gift, mods: c.gift.mods.map((q) => ({ ...q })) }); } if (hasCurio(x, 'chalice')) for (const m of names(x)) { const top = sheetOf(m).max; m.hp = Math.min(top, Math.round(m.hp + top * 0.2)); } t.draft = null; }
-/** 冒険のあとに1つだけ刻む。いっぱいなら、いちばん古いものと入れかわる */
-export function keepGift(x: Game, i: number | null) { const r = x.reward; if (!r) return; const c = i === null ? undefined : r.keep[i]; if (c) { const m = x.members[c.who]; if (m) { if (m.gifts.length >= GIFT_MAX) m.gifts.shift(); bestow(m, 'gifts', c.gift); m.hp = sheetOf(m).max; } r.keep = r.keep.filter((k) => k !== c); r.keepN = (r.keepN ?? 1) - 1; } if (!c || r.keepN! <= 0) r.keep = []; if (r.keep.length) return; if (!r.queue.length) x.reward = null; }
+export function bestow(m: Member, gift: Gift) { const was = sheetOf(m).max; m.boost.push(gift); const now = sheetOf(m).max; m.hp = clamp(m.hp + Math.max(0, now - was), 0, now); }
+export function takeCard(x: Game, i: number) { const t = x.trip!; const c = t.draft?.cards[i]; if (!c) return; const to = c.who ? [c.who] : [...x.party]; if (c.who && hasCurio(x, 'brush')) { const o = names(x).filter((m) => m.id !== c.who); if (o.length) to.push(pick(o).id); } for (const id of to) { const m = x.members[id]!; bestow(m, { ...c.gift, mods: c.gift.mods.map((q) => ({ ...q })) }); } if (hasCurio(x, 'chalice')) for (const m of names(x)) { const top = sheetOf(m).max; m.hp = Math.min(top, Math.round(m.hp + top * 0.2)); } t.draft = null; }
 /** タレントの値打ち。自動プレイと、おすすめのめやす */
 export function giftWorth(x: Game, c: { who: string | null; gift: Gift }): number { const n = c.who ? 1 : x.party.length * 0.8; const hpp = c.gift.mods.find((m) => m.id === 'hpp')?.n ?? 0; return (modWorth(c.gift.mods) + hpp * 0.1) * n; }
 /** セーブから読んだタレントを確かめる */
