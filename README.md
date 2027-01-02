@@ -44,6 +44,8 @@ npm test         # ルールとGMの単体テスト + 3人の物語の自動プ�
 
 盤・街・戦場は three.js の3Dで、プログラムで組み立てる。コマはドット絵で、立体の場面に1枚の板として立てる（HD-2D）。名のある人物と自作の仲間は手描きの絵（`src/assets/sprites`）、街の人はその頭と服の組みかえ（`scripts/folk.py` で作る `src/assets/folk`）、敵と獣は3Dの型をその場でドット絵に焼いたもの（`pixelBake.ts`）。獣に乗ると、乗り手と獣を1枚に重ねる（`pixelSprite.ts` の `SEATS` が腰の位置）。遊ぶには WebGL が必要。
 
+コマは待機・歩き・攻撃・のけぞりで動く。手描きの絵は、1枚を脚・腕と得物・なびく布に切り分けてコマを作る（分け方は `src/three/pixelRig.ts`）。敵と獣は、3Dの型の点をずらしてコマごとに焼く（`src/three/gait.ts`）。コマは画面が止まらないよう少しずつ作り、できるまでは立ち姿を出す。
+
 ## AI-GM（任意）
 既定は通信不要の内蔵GM。設定から Gemini / OpenAI互換（Ollama・LM Studio など）/ Claude に切り替えられる。
 キーはこのブラウザの localStorage に平文で保存され、指定したエンドポイントにだけ送られる。ブラウザから直接APIを呼ぶため、キーを入れた状態で他人に端末を渡したり、キーを埋め込んで公開したりしないこと。通信に失敗した手は内蔵GMが引き継ぐ。
@@ -79,5 +81,5 @@ npm test         # ルールとGMの単体テスト + 3人の物語の自動プ�
 | 成長の計算 / 街・保存 | `src/saga/grow.ts` / `game.ts` |
 | 進行（行動 → リール → 結果 → ターン） | `src/play/field.ts` / `battle.ts` |
 | GMの裁定、AIへの指示、返事の検証 | `src/gm/gm.ts` |
-| コマ / 魔物 / マス / 戦場の動き | `src/three/figures.ts`・`pixelSprite.ts`・`pixelBake.ts` / `monsters.ts` / `tiles.ts` / `battleView.ts` |
+| コマ / 魔物 / マス / 戦場の動き | `src/three/figures.ts`・`pixelSprite.ts`・`pixelRig.ts`・`gait.ts`・`pixelBake.ts` / `monsters.ts` / `tiles.ts` / `battleView.ts` |
 | 画面の色・文字・余白 | `src/styles.css` |

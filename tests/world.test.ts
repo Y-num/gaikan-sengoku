@@ -8,7 +8,9 @@ import { FOES } from '../src/saga/foes';
 import { MEDALS, medalsOf } from '../src/saga/medals';
 import { BONDS, bondsNow } from '../src/saga/bonds';
 import { NAMES, PEOPLE, PERSON } from '../src/saga/people';
-import { DRAPE, FOLK_SPRITES, PIXEL_SPRITES, SEATS } from '../src/three/pixelSprite';
+import { DRAPE, FOLK_SPRITES, MADE_SPRITE, PIXEL_SPRITES, SEATS } from '../src/three/pixelSprite';
+import { ACT_FRAMES, rigOf, type Act } from '../src/three/pixelRig';
+import { warpOf } from '../src/three/gait';
 import { MONSTERS, SEAT } from '../src/three/monsters';
 import { BEASTS } from '../src/saga/cells';
 import { CHARACTER_ART } from '../src/three/portrait';
@@ -86,5 +88,25 @@ describe('前の版のセーブ', () => {
     for (const b of BEASTS) { expect(MONSTERS[b.fig.slice(4)], b.id).toBeTruthy(); expect(SEAT[b.fig.slice(4)], b.id).toBeTruthy(); expect(DRAPE[b.fig.slice(4)], b.id).toBeGreaterThan(0); }
     for (const p of PEOPLE) { const s = SEATS[p.id]; const spec = PIXEL_SPRITES[p.id]!; expect(s, p.id).toBeTruthy(); expect(s!.seat[0]).toBeLessThan(spec.w); expect(s!.seat[1]).toBeGreaterThan(spec.h * 0.6); expect(s!.seat[1]).toBeLessThan(spec.h * 0.85); }
     const files = import.meta.glob('../src/assets/folk/*.png'); expect(Object.keys(files)).toHaveLength(Object.keys(FOLK_SPRITES).length); for (const [k, s] of Object.entries(FOLK_SPRITES)) expect(s.url, k).toBeTruthy();
+  });
+});
+
+describe('動くコマ', () => {
+  it('手描きの絵は全部、脚の分け方が絵の中に収まる', () => {
+    const all = { ...PIXEL_SPRITES, ...FOLK_SPRITES, 'look:{}': MADE_SPRITE };
+    expect(Object.keys(all).length).toBeGreaterThanOrEqual(29);
+    for (const [id, s] of Object.entries(all)) {
+      const r = rigOf(id, s.w, s.h)!; expect(r, id).toBeTruthy();
+      expect(r.hip, id).toBeGreaterThan(s.h * 0.5); expect(r.hip, id).toBeLessThan(s.h); expect(r.split, id).toBeGreaterThan(s.w * 0.2); expect(r.split, id).toBeLessThan(s.w * 0.8); if (r.hem) expect(r.hem, id).toBeLessThan(s.h);
+      if (r.arm) { expect(r.arm.at[0], id).toBeLessThan(s.w); expect(r.arm.at[1], id).toBeLessThan(s.h); expect(r.arm.poly.length, id).toBeGreaterThan(2); }
+    }
+  });
+  it('敵と獣は、どの動作でも形が飛ばず、歩きと攻撃で動く', () => {
+    const keys = [...Object.keys(MONSTERS).map((k) => `mon:${k}`), ...Object.values(FOES).map((f) => f.fig).filter((f) => f.startsWith('mob:'))];
+    const pts: [number, number, number][] = []; for (const x of [-0.5, -0.2, 0.1, 0.3, 0.5]) for (const y of [0.02, 0.3, 0.7, 1.1, 1.6]) for (const z of [-0.6, -0.2, 0.2, 0.6]) pts.push([x, y, z]);
+    for (const k of keys) for (const act of Object.keys(ACT_FRAMES) as Act[]) {
+      let most = 0; for (let i = 0; i < ACT_FRAMES[act]; i++) { const f = warpOf(k, act, i); for (const q of pts) { const p: [number, number, number] = [...q]; f(p); const d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); expect(Number.isFinite(d), `${k} ${act}`).toBe(true); most = Math.max(most, d); } }
+      expect(most, `${k} ${act}`).toBeLessThan(1.9); if (act === 'walk' || act === 'attack') expect(most, `${k} ${act}`).toBeGreaterThan(0.03);
+    }
   });
 });

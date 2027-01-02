@@ -7,8 +7,9 @@ import { Builder, ball, blades, box, coat, cone, drape, hairCap, hoodShell, horn
 import { HY, animeFace, bangs, cowl, helm, scarf, shade, type Helm } from './headgear';
 import { GRAIN, Sculpt } from './sculpt';
 import { MONSTERS, SEAT } from './monsters';
-import { bake, type BakeOpt, type Baked } from './pixelBake';
-import { bakedMesh, buildPixelSpriteMesh, hasPixelSprite, mountedMesh } from './pixelSprite';
+import { warpOf } from './gait';
+import { bake } from './pixelBake';
+import { bakedMesh, buildPixelSpriteMesh, hasPixelSprite, mountedMesh, type Model } from './pixelSprite';
 import { figOf } from '../saga/people';
 import { DYES, PAINTS, TINTS } from '../saga/make';
 import type { Look } from '../saga/types';
@@ -582,15 +583,18 @@ function trim() { const o = [...cache.keys()].filter((k) => k.startsWith('look:'
 export function figure(who: string, color: string, opt: FigureOpt = {}): THREE.Group {
   const key = figOf(who);
   const g = opt.plinth ? plinthGroup(opt.plinth) : new THREE.Group(); const hand = hasPixelSprite(key);
-  const mesh = opt.mount && hand ? mountedMesh(key, opt.mount, SEAT[opt.mount.slice(4)] ?? [0.8, -0.1], (o) => baking(opt.mount!, color, o)) : hand ? buildPixelSpriteMesh(key) : bakedMesh(key, () => baking(key, color));
+  const mesh = opt.mount && hand ? mountedMesh(key, opt.mount, SEAT[opt.mount.slice(4)] ?? [0.8, -0.1], () => model(opt.mount!, color)) : hand ? buildPixelSpriteMesh(key) : bakedMesh(key, () => model(key, color));
   if (mesh) g.add(mesh); return g;
 }
 /** 勢力ごとの布の色 */
 const CLOTH: Record<string, string> = { crimson: '#a8342a', banquet: '#6d4688', coffin: '#4a6a72', fang: '#8a5a34', free: '#3f6ea3' };
-/** 3Dの型を組み、ドット絵に焼いて、型は手放す。獣や魔物は横顔が見える向き、人は正面寄り */
-function baking(key: string, color: string, o: Partial<BakeOpt> = {}): Baked | null {
-  const mon = key.startsWith('mon:'); const man = sculpt(key, color, { fine: true }); const out = bake(man, { yaw: mon ? (UPRIGHT.has(key.slice(4)) ? 0.5 : 0.95) : 0.45, unit: 66, chibi: !mon, ...o });
-  man.traverse((q) => { (q as THREE.Mesh).geometry?.dispose(); }); for (const k of [...cache.keys()]) if (k.startsWith(`${key}@`)) cache.delete(k); return out;
+/** 3Dの型を組み、動作のコマごとにドット絵に焼く。獣や魔物は横顔が見える向き、人は正面寄り。焼き終えたら型は手放す */
+function model(key: string, color: string): Model {
+  const mon = key.startsWith('mon:'); let man: THREE.Group | null = null;
+  return {
+    shot: (act, i, o = {}) => { man ??= sculpt(key, color, { fine: true }); return bake(man, { yaw: mon ? (UPRIGHT.has(key.slice(4)) ? 0.5 : 0.95) : 0.45, unit: 66, chibi: !mon, ...(act ? { warp: warpOf(key, act, i) } : {}), ...o }); },
+    free: () => { man?.traverse((q) => { (q as THREE.Mesh).geometry?.dispose(); }); man = null; for (const k of [...cache.keys()]) if (k.startsWith(`${key}@`)) cache.delete(k); },
+  };
 }
 const UPRIGHT = new Set(['golem', 'maw', 'shade', 'slime', 'treant', 'wisp']);
 /** 3Dの型 */
