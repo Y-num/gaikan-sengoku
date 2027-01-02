@@ -36,12 +36,12 @@ const FORMS: Form[] = [
   { id: 'floor', from: 1, w: 5, make: (_g, _a, r) => { const n = 1 + Math.floor(r / 2); return { stat: 'floors', need: n, title: '百層のたより', text: `百層の迷宮で、層を${n}つ踏破する`, who: '迷宮の番人', pay: 1.15 }; } },
   { id: 'ware', from: 1, w: 9, make: (g, at, r) => { const q = TOWN[at]!; const known = knownTowns(g).map((t) => t.ware).filter((id) => id !== q.ware); const want = q.wants.filter((id) => known.includes(id)); const x = WARE[want.length && chance(0.65) ? pick(want) : pick(known)]!; const n = 2 + Math.floor(r / 3); return { stat: 'ware', need: n, ware: x.id, title: `${x.name}がほしい`, text: `${x.name}を${n}つ届ける（${PLACES[x.town]!.name}の名産）`, who: pick(['市場の女主人', '旅籠の料理番', '仕立て屋']), pay: 0.5 + (x.price * n) / 90 }; } },
   { id: 'sway', from: 2, w: 3, make: () => ({ stat: 'sway', need: 1, title: '話せばわかる', text: '敵を1組、仲間に引き入れる', who: '物しずかな修道士', pay: 1.2 }) },
-  { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '街の人に聞くか、道で見つけて、新しい場所を1つ地図に足す', who: '測量士の親方', pay: 1.35 }) },
-  { id: 'chat', from: 1, w: 5, make: () => ({ stat: 'chat', need: 3, title: '街の声を聞く', text: '街の人から、話を3つ聞き出す', who: 'うわさ好きの床屋' }) },
+  { id: 'find', from: 1, w: 6, make: () => ({ stat: 'found', need: 1, title: '地図にない場所', text: '話や冒険の中で、新しい場所を1つ見つける', who: '測量士の親方', pay: 1.35 }) },
+  { id: 'chat', from: 1, w: 5, make: () => ({ stat: 'chat', need: 3, title: '街の声を聞く', text: '街の人の話に、3度つきあう', who: 'うわさ好きの床屋' }) },
   { id: 'study', from: 1, w: 4, make: (g) => (inTower(g) ? { stat: 'study', need: 1, title: '実験の手伝い', text: '魔術師塔で、研究を1つ成功させる', who: 'こげくさい助手', pay: 1.2 } : { stat: 'letter', need: 1, title: '塔からの手紙', text: '街の術士と仲良くなり、魔術師塔への紹介状を1通書いてもらう', who: 'とんがり帽子の使い', pay: 1.4 }) },
   { id: 'brew', from: 1, w: 4, make: (g) => (inTower(g) ? { stat: 'brew', need: 2, title: '釜の火を絶やすな', text: '魔術師塔で、錬金を2つ成功させる', who: 'すすけた釜番', pay: 1.3 } : null) },
   { id: 'imbue', from: 1, w: 4, make: (g) => (Object.keys(g.lab.made).length ? { stat: 'imbue', need: 1, title: '魔法の品を見たい', text: '鍛冶で、品に魔法を1つ付ける', who: '目のない収集家', pay: 1.2 } : null) },
-  { id: 'inn', from: 1, w: 5, make: () => ({ stat: 'inn', need: 2, title: '酒場の耳', text: '酒場の客から、話を2つ聞き出す', who: 'あぶれた新聞書き', pay: 1.1 }) },
+  { id: 'inn', from: 1, w: 5, make: () => ({ stat: 'inn', need: 2, title: '酒場の耳', text: '酒場の遊びに、2度勝つ', who: 'あぶれた新聞書き', pay: 1.1 }) },
   { id: 'star', from: 1, w: 4, make: () => ({ stat: 'perfect', need: 1, title: '見事な仕事', text: '物語か冒険地を、星3つで果たす', who: 'ギルドの長', pay: 1.2 }) },
 ];
 /** まだ出会っていない仕組みの仕事は、貼り出さない */

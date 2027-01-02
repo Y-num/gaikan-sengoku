@@ -1,4 +1,5 @@
 /** 冒険の盤をつくる。六角のマスが、入口から奥へつながる */
+import { layLaw } from './laws';
 import { mightBe } from './elites';
 import type { BlockType, BoonId, Cell, CellKind, Chest, ItemId, Loot, Tale, Token, Trap, Trip } from './types';
 import { PLACES } from './places';
@@ -53,7 +54,7 @@ export function makeTrip(tale: Tale, luck = 0): Trip {
   if (tale.goal.foes) put(last.id, tale.goal.foes, 'guard', true);
   const party = poolOf(tale); const n = Math.max(1, 2 + Math.floor(tale.size / 3) + (tw?.foes ?? 0));
   shuffle(cells.filter((c) => !c.block && c.kind !== 'goal' && c.kind !== 'event' && c.kind !== 'nest' && c.kind !== 'shop' && (from.get(c.id) ?? 0) >= 3)).slice(0, n).forEach((c, i) => put(c.id, group(party, tale.rank), i === 0 ? 'hunt' : chance(0.3) ? 'guard' : 'roam'));
-  const trip: Trip = { tale: { ...tale }, turn: 0, cells, at: 0, tokens, elems: { ...place.elems }, got: 0, seq: seq.n, wins: 0, meet: null, edge: null, log: [], boons: [], stride: 0, xp: 0, lv: 0, draft: null, split: null, works: [], did: {}, ...(need0 ? { door: { need: Math.min(need0, set.length), lit: 0 } } : {}) }; if (tale.bright) for (const c of cells) if (c.kind === 'lamp' || c.kind === 'engine' || c.kind === 'chest') c.seen = true; if (tale.tip) forewarn(trip, tale.tip, worth, hard, luck); arrive(trip, 0); return trip;
+  const trip: Trip = { tale: { ...tale }, turn: 0, cells, at: 0, tokens, elems: { ...place.elems }, got: 0, seq: seq.n, wins: 0, meet: null, edge: null, log: [], boons: [], stride: 0, xp: 0, lv: 0, draft: null, split: null, works: [], did: {}, ...(need0 ? { door: { need: Math.min(need0, set.length), lit: 0 } } : {}) }; if (tale.bright) for (const c of cells) if (c.kind === 'lamp' || c.kind === 'engine' || c.kind === 'chest') c.seen = true; if (tale.tip) forewarn(trip, tale.tip, worth, hard, luck); layLaw(trip); arrive(trip, 0); return trip;
 }
 /** 下調べのぶんだけ、はじめから盤がわかっている。1宝箱 2灯と目的地 3罠 4主の弱み 5隠し宝 */
 function forewarn(t: Trip, n: number, worth: number, hard: number, luck: number) {

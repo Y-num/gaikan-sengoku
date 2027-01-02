@@ -1,5 +1,6 @@
 /** ゲーム全体で共有する型。Game は常に JSON にできるただのデータに保つ */
 import type { TowerId } from './spire';
+import type { Law, LawState } from './laws';
 
 export type Stat = 'str' | 'skl' | 'spd' | 'mnd' | 'mag' | 'vit';
 export type Elem = 'fire' | 'earth' | 'metal' | 'water' | 'wood';
@@ -156,7 +157,7 @@ export interface Tale {
   id: string; title: string; place: string; rank: number;
   /** 盤の長さと、期限のターン数 */
   size: number; turns: number;
-  brief: string; open: Line[]; events: Happening[];
+  brief: string; open: Line[]; events: Happening[]; /** その場所だけの決まり / はじめて果たしたあとの話 */ law?: Law; after?: string;
   goal: { kind: 'boss' | 'reach' | 'gather'; text: string; foes?: string[]; lines?: Line[]; need?: number };
   close: Line[]; join?: string[]; gold: number; /** 仲間の物語の、だれの何話目か */ path?: { who: string; ch: number };
   main: boolean;
@@ -174,7 +175,7 @@ export type Twist = 'wood' | 'storm' | 'flood' | 'dark' | 'fog' | 'swarm' | 'hoa
 /* ───── 盤 ───── */
 export type BlockType = 'water' | 'cliff' | 'thorn' | 'ward' | 'gate';
 export interface Trap { type: 'spike' | 'gas' | 'alarm' | 'pit'; diff: number; known: boolean; live: boolean }
-export interface Chest { diff: number; locked: boolean; trap: Trap['type'] | null; read: boolean; open: boolean; loot: Loot }
+export interface Chest { /** 払うか、持って逃げるか */ price?: number; diff: number; locked: boolean; trap: Trap['type'] | null; read: boolean; open: boolean; loot: Loot }
 export type Loot = { t: 'gold'; n: number } | { t: 'item'; id: ItemId } | { t: 'weapon'; it: Weapon } | { t: 'book'; k: Kind } | { t: 'quest' };
 /** 障害の越え方。ways.ts に並ぶ */
 export type WayId = string;
@@ -200,7 +201,7 @@ export interface Cell { id: number; q: number; r: number; h: number; kind: CellK
 export interface Token { id: number; at: number; foes: string[]; mode: 'guard' | 'roam' | 'hunt'; boss: boolean; weak: boolean; ail?: Ail; /** 重ねて仕込んだ不調 / 盤の上で負わせた傷の割合 */ more?: Ail[]; hurt?: number; /** エリートの敵の性質 */ elite?: string; /** もう誘いの話をした */ spoke?: boolean; /** 魔法で足を止められている、のこりターン */ hold?: number }
 export interface Trip {
   tale: Tale; turn: number; cells: Cell[]; at: number; tokens: Token[]; elems: Record<Elem, number>;
-  got: number; seq: number; wins: number;
+  got: number; seq: number; wins: number; /** 決まりの、いまの様子 */ law?: LawState;
   /** 出会っている敵のコマ */
   meet: number | null;
   /** 戦いで先に動く側 */
@@ -273,6 +274,7 @@ export interface Game {
   /** 冒険のあと、まだ選んでいない成長のパネル */
   reward: { queue: string[]; offers: Record<string, Panel[]>; /** パネルを引き直した回数 */ re: number; /** 身に刻む証の候補 */ keep: Gift[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についたスキルと、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
+  /** 次の旅へ持っていく効き目 */ flask?: Boon[];
   camp: string | null; ended: boolean; told: Record<string, boolean>; /** 新しい仕組みに出会った、最後の日と街 */ greet?: string; stock: Weapon[];
   /** まだ使っていないスキルブック / 街に並ぶスキルブック */
   books: Kind[]; shelf: Kind[];

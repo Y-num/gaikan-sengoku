@@ -11,6 +11,7 @@ import { FOES } from './foes';
 import { ITEMS, MATS, WEAPON } from './goods';
 import { WORKS, WORK_LV, WORK_MAX, pace, workAt } from './works';
 import { fieldEyes, isOk, okRate } from './reel';
+import { lawStep, lawTurn } from './laws';
 import { arrive, hasBoon, lootFor, near, neighbors, pack, revealNear, steps } from './board';
 import { BEASTS, BOON, CELL, hardOf } from './cells';
 import { present } from './crew';
@@ -82,6 +83,7 @@ export function tick(g: Game, n = 1): Tick {
       else if ((k.mode === 'hunt' ? far <= 4 : far <= 1) && chance(k.mode === 'hunt' ? 0.7 : 0.45)) to = free.find((x) => reach(x.id) < far); else if (chance(0.55)) { const o = free.filter((x) => !spots.some((s) => s.hid && s.at === x.id)); if (o.length) to = pick(o); }
       if (to) { k.at = to.id; if (k.at === t.at) engage(t, k); else if (k.at === t.band?.at) { swap(g); engage(t, k); } }
     }
+    const law = lawTurn(g, t); if (law) { if (law.text) news.push({ at: law.at ?? t.at, text: law.text, bad: !!law.bad }); if (law.meet && t.meet === null) engage(t, law.meet); }
     if (t.noise && --t.noise.left <= 0) delete t.noise; const dark = dusk(g); if (dark) { news.push({ at: t.at, text: dark, bad: true }); if (g.members[g.hero]!.lp <= 0) break; }
   }
   return { news, moves: t.tokens.flatMap((k) => (from.get(k.id) !== k.at ? [{ id: k.id, from: from.get(k.id)!, to: k.at }] : [])), met: !!t.meet, over: left(t) <= 0 };
@@ -117,6 +119,7 @@ export function step(g: Game, id: number): Step {
   } else if (c.kind === 'ice' && !ride) { const to = t.cells.find((x) => x.q === c.q * 2 - from.q && x.r === c.r * 2 - from.r && (!x.block || x.block.open)); if (to) out.slide = to.id; }
   else if (c.kind === 'warp' && !c.done) { c.done = true; const d = steps(t.cells, 0); const o = t.cells.filter((x) => x.id !== c.id && x.kind !== 'goal' && x.kind !== 'block' && x.kind !== 'warp' && d.has(x.id) && !t.tokens.some((y) => y.at === x.id)); if (o.length) { out.flips.push(...arrive(t, pick(o).id)); joinUp(t); out.warped = true; out.trap = null; out.notes.push(note('景色がねじれた。気がつくと、別のマスに立っていた。', 'info')); } }
   else if (c.kind === 'nest' && !c.done) { c.done = true; spawn(t, c); out.met = true; out.trap = null; out.notes.push(note('巣だ。何かがとび出してきた！', 'bad')); }
+  const law = out.met || out.warped ? null : lawStep(t, from.id); if (law) out.notes.push(note(law.text, law.bad ? 'bad' : 'info'));
   return out;
 }
 /** 立っているマスに敵が現れる */
@@ -134,7 +137,7 @@ export function trapHit(g: Game, trap: Trap, grade: Grade, who: string, how: { k
   return note(`${TRAP_NAME[trap.type]}が刺さった。${hurt(m, base)}`, 'bad');
 }
 /** 近くの敵がこちらを追い始める */
-export function call(t: Trip, reach: number) { const d = steps(t.cells, t.at, true); const o = t.tokens.filter((k) => !k.boss && (d.get(k.at) ?? 99) <= reach); o.forEach((k) => { k.mode = 'hunt'; }); return o.length; }
+export function call(t: Trip, reach: number) { did(t, 'loud'); const d = steps(t.cells, t.at, true); const o = t.tokens.filter((k) => !k.boss && (d.get(k.at) ?? 99) <= reach); o.forEach((k) => { k.mode = 'hunt'; }); return o.length; }
 
 /* ───── その場の行動 ───── */
 export function rest(g: Game): Note {
@@ -172,6 +175,14 @@ export const disarmCheck = (g: Game, trap: Trap) => check(g, 'trap', trap.diff, 
 export function disarm(g: Game, trap: Trap, grade: Grade, who: string): Note { mark(g.members[who]!, 'trap', grade); if (isOk(grade)) { trap.live = false; const n = 15 + trap.diff * 8; g.gold += n; return note(`罠を外した。部品が売れそうだ。お金+${n}`, 'good'); } if (grade === 'bomb') return trapHit(g, trap, 'miss', who); return note('罠は外れなかった。', 'info'); }
 
 /* ───── 宝箱 ───── */
+/** 値のついた箱。払うか、持って逃げる */
+export function buyBox(g: Game): Note | null { const b = here(g.trip!).chest!; if (g.gold < (b.price ?? 0)) return null; g.gold -= b.price ?? 0; const n = b.price; delete b.price; did(g.trip!, 'paid'); const r = chest(g, 'open', 'good', g.hero); return { ...r, text: `お金-${n}\n${r.text}` }; }
+export const nabCheck = (g: Game) => check(g, 'sneak', Math.min(5, 2 + Math.floor(g.trip!.tale.rank / 2)), '箱ごと、かっぱらう');
+export function nabBox(g: Game, grade: Grade, who: string): Note {
+  const t = g.trip!; const b = here(t).chest!; mark(g.members[who]!, 'sneak', grade); if (isOk(grade)) { delete b.price; did(t, 'nab'); const r = chest(g, 'open', 'good', g.hero); return { ...r, text: `だれも見ていない。箱をかかえて走った。\n${r.text}` }; }
+  if (grade === 'miss') { b.price = Math.round((b.price! * 1.3) / 5) * 5; call(t, 4); return note(`「お客さん、お会計」。値段が、少し上がった。${b.price}`, 'bad'); }
+  spawn(t); return note('「どろぼう！」。店の奥から、用心棒が出てきた。', 'bad');
+}
 export function chestCheck(g: Game, how: Exclude<ChestHow, 'open'>): Check { const b = here(g.trip!).chest!; return how === 'look' ? check(g, 'eye', b.diff - 1, '宝箱を見きわめる') : how === 'trap' ? check(g, 'trap', b.diff, '宝箱の罠を外す') : how === 'lock' ? check(g, 'lock', b.diff, '錠を開ける') : check(g, 'heavy', b.diff - 1, '宝箱をたたき割る'); }
 export function chest(g: Game, how: ChestHow, grade: Grade, who: string): Note {
   const t = g.trip!; const b = here(t).chest!; const m = g.members[who]; if (m && how !== 'open') mark(m, how === 'look' ? 'eye' : how === 'trap' ? 'trap' : how === 'lock' ? 'lock' : 'heavy', grade);

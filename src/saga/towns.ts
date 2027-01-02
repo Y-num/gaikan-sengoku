@@ -1,4 +1,6 @@
 /** 地図と街。移動、特産品の売り買い、信用と流通、商会、刻印、何度でも行ける冒険地 */
+import { LORE } from './lore';
+import { LAW_TIME, wildLaw } from './laws';
 import { fairOf } from './fair';
 import { forgeKin } from './life';
 import type { Game, Mod, Tale, Weapon } from './types';
@@ -77,7 +79,7 @@ export const landName = (x: Site) => (x.far ? farName({ sites: {}, seed: x.id.sp
 /** 冒険地の1回ぶん。段が上がるほど広く、敵が強く、お礼も多い。盤は行くたびに変わる */
 export function siteTale(id: string, lv: number): Tale {
   const x = siteOf(id)!; const q = TOWN[x.at]!; const place = x.place ?? x.at; const p = PLACES[place]!; const rank = clamp(q.level + Math.floor((lv - 1) * 0.75), 1, 6); const size = Math.min(11, x.size + Math.floor((lv - 1) / 3)); const lead = x.lead ?? pick(p.foes); const mate = pick(p.foes.filter((f) => f !== lead && FOES[f])); const k = x.kind === 'gather' ? 1.25 : x.kind === 'reach' ? 1.02 : 1.12;
-  const need = lv >= 5 ? 3 : 2; return { id: `site:${id}`, site: id, lv, title: `${x.name}　${lv}段`, place, land: landName(x), rank, size, turns: Math.round((size * 6.6 + 12) * k), brief: x.desc, open: [], close: [], events: shuffle(HAPPENINGS).slice(0, 1), goal: { kind: x.kind, text: x.what, ...(x.kind === 'gather' ? { need } : {}), ...(x.kind === 'boss' ? { foes: lv >= 6 ? [lead, mate, mate, lead] : lv >= 3 ? [lead, mate, lead] : [lead, mate] } : {}) }, main: false, gold: Math.round((50 + rank * 30 + lv * 14) * (x.kind === 'gather' ? 1.1 : 1)), power: 1 + (lv - 1) * 0.13 + (x.far ? 0.1 + x.far * 0.12 : 0) + (x.inn === 'myth' ? 0.3 : x.v ? x.v * 0.04 : 0), ...(x.twist ? { twist: x.twist } : {}), ...(lv >= 7 || x.inn === 'myth' ? { fierce: true } : {}) };
+  const need = lv >= 5 ? 3 : 2; const lore = LORE[id]; const law = lore?.law ?? wildLaw(x); return { id: `site:${id}`, site: id, lv, title: `${x.name}　${lv}段`, place, land: landName(x), rank, size, turns: Math.round((size * 6.6 + 12) * k * (LAW_TIME[law.id] ?? 1)), brief: x.desc, open: lore && lv === 1 ? [[null, lore.open]] : [], close: [], events: lore && lv % 3 === 1 ? [lore.event] : shuffle(HAPPENINGS).slice(0, 1), law, ...(lore && lv === 1 ? { after: lore.after } : {}), goal: { kind: x.kind, text: x.what, ...(x.kind === 'gather' ? { need } : {}), ...(x.kind === 'boss' ? { foes: lv >= 6 ? [lead, mate, mate, lead] : lv >= 3 ? [lead, mate, lead] : [lead, mate] } : {}) }, main: false, gold: Math.round((50 + rank * 30 + lv * 14) * (x.kind === 'gather' ? 1.1 : 1)), power: 1 + (lv - 1) * 0.13 + (x.far ? 0.1 + x.far * 0.12 : 0) + (x.inn === 'myth' ? 0.3 : x.v ? x.v * 0.04 : 0), ...(x.twist ? { twist: x.twist } : {}), ...(lv >= 7 || x.inn === 'myth' ? { fierce: true } : {}) };
 }
 /** 冒険地を果たした。はじめての段なら、特産品が多くもらえる */
 export function clearSite(g: Game, tale: Tale, stars: number, seen: number): { ware: string; n: number; fresh: boolean; up: number | null } {

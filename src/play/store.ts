@@ -1,4 +1,5 @@
 /** 画面の状態。Game はその場で書きかえ、bump() で描き直す */
+import type { Got } from '../saga/gift';
 import { useSyncExternalStore } from 'react';
 import type { Battle, Choice, Elem, Eye, Game, Happening, Kind, JobId, Line, Plan, Trap, WayId, Weapon } from '../saga/types';
 import type { Check, Note } from '../saga/trip';
@@ -15,7 +16,7 @@ import type { BattleView } from '../three/battleView';
 
 export type Screen = 'title' | 'pick' | 'town' | 'field' | 'battle' | 'growth' | 'ending' | 'dive';
 /** 冒険を果たした、または引き返したときの報せ */
-export interface Fin { title: string; sub: string; /** 進んだ仲間の物語 */ path?: { who: string; ch: number }; stars?: { on: boolean; text: string }[]; /** 潜行で持っていた遺物 */ curios?: string[]; rows: [string, string][]; /** 追加の目標と、果たしたか */ medals?: { text: string; on: boolean; fresh: boolean }[]; relic?: { id: string; stars: number; fresh: boolean; up: number }; /** 新しくひらけた土地 */ lands?: { name: string; say: string }[]; honors: { name: string; text: string; fame: number }[] }
+export interface Fin { title: string; sub: string; /** 進んだ仲間の物語 */ path?: { who: string; ch: number }; stars?: { on: boolean; text: string }[]; /** 潜行で持っていた遺物 */ curios?: string[]; rows: [string, string][]; /** 追加の目標と、果たしたか */ medals?: { text: string; on: boolean; fresh: boolean }[]; relic?: { id: string; stars: number; fresh: boolean; up: number }; /** この場所を果たして、手に入ったもの */ gots?: Got[]; /** 新しくひらけた土地 */ lands?: { name: string; say: string }[]; honors: { name: string; text: string; fame: number }[] }
 export interface ReelAsk { key: number; mode: 'field' | 'battle'; eyes: Eye[]; title: string; who: string; kind: Kind; rate: number; next: string | null; danger: number; held: number }
 /** cell が null のものは、自由な行動から続いた出来事 */
 export interface EventUI { cell: number | null; it: Happening; result: (Note & { next?: string | null }) | null }
