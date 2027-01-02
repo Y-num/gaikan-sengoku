@@ -1,6 +1,7 @@
 /** 百層の迷宮の潜行。物語の隊はしまっておき、素の状態から、その場で手に入れたものだけで隊を組み上げていく。
  *  層・道・主・遺物・出会う者は、潜るたびに変わる。主人公が倒れるか、地上へ帰れば終わり、迷宮の中の力はすべて消える */
 import type { DoorId, Game, Kit, Made, Mate, Member, Tale, Way2, Weapon } from './types';
+import { packBento } from './bento';
 import { FLOORS, ZONE, floorTale, isLord, rewardRank, rivalsAt, zoneOf } from './depths';
 import { dealCurios, hasCurio } from './curios';
 import { bringDark, lendDark } from './gem';
@@ -50,7 +51,7 @@ function dealKits(g: Game): Kit[] {
 export function plunge(home: Game, who: string[], from: number, trial = 0, seed = irand(1, 2 ** 30)): Game {
   const crew = [home.hero, ...who.filter((id) => id !== home.hero && home.members[id])].slice(0, CREW); const keep = JSON.stringify({ ...home, perks: undefined }); const g = newGame(home.hero);
   Object.assign(g, { party: [], members: {}, weapons: [], wears: [], seq: 0, gold: 120 + from * 4, made: home.made.map((m) => ({ ...m, look: { ...m.look } })), feats: [...home.feats], told: { ...home.told }, lab: JSON.parse(JSON.stringify(home.lab)) as Game['lab'], quests: [], posts: {}, subs: [], stock: [], shelf: [], deep: from - 1, ended: false, after: false, ...(home.perks ? { perks: home.perks } : {}) } satisfies Partial<Game>);
-  for (const k of Object.keys(g.lab.motes) as (keyof Game['lab']['motes'])[]) g.lab.motes[k] = 2; register(g); g.run = { seed, from, know: home.deep, curios: [], spent: [], lost: [], log: {}, trove: { orb: 0, gear: [] }, home: keep }; const dark = lendDark(home); if (dark) g.dark = dark; g.dive = { n: 0, floor: from - 1, trial, gold: 0, fame: 0, xp: 0, lv: 0, prizes: [] };
+  for (const k of Object.keys(g.lab.motes) as (keyof Game['lab']['motes'])[]) g.lab.motes[k] = 2; register(g); g.run = { seed, from, know: home.deep, curios: [], spent: [], lost: [], log: {}, trove: { orb: 0, gear: [] }, home: keep }; const dark = lendDark(home); if (dark) g.dark = dark; const meal = packBento(home); if (meal) g.bento = meal; g.dive = { n: 0, floor: from - 1, trial, gold: 0, fame: 0, xp: 0, lv: 0, prizes: [] };
   for (const id of crew) { raise(g, recruit(g, id, home.members[id]), from - 1); g.party.push(id); } for (let i = 0; i < Math.floor((from - 1) / ZONE); i++) g.run.curios.push(...dealCurios(g.run, 1)); refitAll(g); g.run.kits = dealKits(g); return g;
 }
 /** 支度を1つ選んで、最初の層へ */

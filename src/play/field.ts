@@ -33,6 +33,7 @@ import { empower, honors, jot, pursue, tally } from './fame';
 import { count, earn, keepRelic, peak } from '../saga/meta';
 import { starCount, taleStars, winners } from '../saga/game';
 import { clearFloor, descend, emerge, plunge, rise, takeCurio, takeKit, takeMate } from '../saga/run';
+import { eatBento, fresh as uneaten, giveNote, meansBento } from '../saga/bento';
 import { CURIO } from '../saga/curios';
 import { isLord, slabAt } from '../saga/depths';
 
@@ -67,7 +68,7 @@ export async function look() {
 export async function resume() { while (ui.busy) await sleep(40); if (!ui.game?.trip || ui.screen !== 'field' || ui.event || ui.over) return; await act(look); }
 
 /* ───── 旅立ち ───── */
-export const setOut = (tale: Tale) => act(async () => { const g = G(); T.found.length = taught.length = grasped.length = 0; await talk(tale.open, tale.title); for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; depart(g, tale); keep(); sfx('gong'); set({ screen: 'field', note: null }); });
+export const setOut = (tale: Tale) => act(async () => { const g = G(); T.found.length = taught.length = grasped.length = 0; await talk(tale.open, tale.title); for (const k of Object.keys(g.told)) if (k.startsWith('goal:')) delete g.told[k]; depart(g, tale); keep(); sfx('gong'); set({ screen: 'field', note: null }); if (g.bento) say(giveNote(g.bento)); });
 
 /* ───── 移動 ───── */
 /** めくれたマスだけを通る道順 */
@@ -219,7 +220,7 @@ function steer(s: string): boolean {
 function chant(s: string): boolean { const g = G(); if (trip().meet !== null) { if (!T.meeting(trip())?.boss || !/引き返|下がる|退く|退こう|戻ろう|出直/.test(s)) return false; void stepBack(); return true; } if (/狙い撃|ねらい撃|射る|射ぬ|射抜|矢を(放|撃|は)|(弓|矢|短剣|槍).{0,6}(撃|投げ|ねら|狙)/.test(s) && Z.marks(g).length) { startSnipe(); return true; } const m = M.spoken(g, s); if (!m) return false; startCast(m.el, m.only); return true; }
 export const ponder = (text: string) => act(async () => {
   const words = text.trim().slice(0, 120); if (!words) return;
-  if (!ui.event && (chant(words) || steer(words))) return; set({ thinking: true }); try { const r = await interpret(G(), words, ui.event?.it ?? null, ui.llm); if (r.trouble) toast(r.trouble); sfx('page'); set({ propose: proposal(words, r) }); } finally { set({ thinking: false }); }
+  if (!ui.event && uneaten(G()) && meansBento(words)) { const n = eatBento(G())!; sfx('heal'); tally('bento'); honors(); say(n); keep(); bump(); return; } if (!ui.event && (chant(words) || steer(words))) return; set({ thinking: true }); try { const r = await interpret(G(), words, ui.event?.it ?? null, ui.llm); if (r.trouble) toast(r.trouble); sfx('page'); set({ propose: proposal(words, r) }); } finally { set({ thinking: false }); }
 });
 /** マスにちなんだ行動。書かなくても、押すだけで内蔵GMが裁く */
 export interface Quick { name: string; choice: Choice; check: T.Check }
@@ -254,7 +255,9 @@ const fresh = (g: Game) => { T.found.length = taught.length = grasped.length = 0
 const found = (id: string) => { jot((m) => count(m, `cu:${id}`)); toast(`「${CURIO[id]!.name}」を手に入れた`); };
 /** 物語の隊をしまって、迷宮へ */
 export const plungeIn = (who: string[], from: number, trial: number) => act(() => { const g = plunge(G(), who, from, trial); fresh(g); jot((m) => count(m, 'plunge')); open(g); keep(); sfx('gong'); });
-export const chooseKit = (i: number) => act(() => { const g = G(); const id = g.run?.kits?.[i]?.curio; if (!id || !takeKit(g, i)) return; found(id); honors(); keep(); sfx('gong'); set({ screen: 'field', note: null }); });
+export const chooseKit = (i: number) => act(() => { const g = G(); const id = g.run?.kits?.[i]?.curio; if (!id || !takeKit(g, i)) return; found(id); honors(); keep(); sfx('gong'); set({ screen: 'field', note: null }); if (g.bento) say(giveNote(g.bento)); });
+/** 伴侶のお弁当を食べる。ターンは進まない */
+export const eatMeal = () => act(() => { const n = eatBento(G()); if (!n) return; sfx('heal'); tally('bento'); honors(); say(n); keep(); bump(); });
 export const chooseCurio = (i: number) => act(() => { const id = takeCurio(G(), i); if (!id) return; sfx('spark'); found(id); honors(); keep(); bump(); });
 export const chooseMate = (i: number | null) => act(async () => { const id = takeMate(G(), i); keep(); bump(); if (!id) return; sfx('victory'); await talk([[id, PERSON[id]!.say.join]], '仲間が加わった'); });
 export const descendBy = (i: number) => act(() => { const g = G(); const door = g.run?.ways?.[i]?.door; fresh(g); if (!door || !descend(g, i)) return; tally(`go:${door}`); if (g.dive?.word) { toast(g.dive.word); delete g.dive.word; } keep(); sfx('gong'); set({ screen: 'field', note: null }); });

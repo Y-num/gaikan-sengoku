@@ -19,6 +19,7 @@ import { FOES } from '../saga/foes';
 import { BOON, CELL } from '../saga/cells';
 import { WORKS } from '../saga/works';
 import { gearPrice, price } from '../saga/game';
+import { MEAL, fresh as uneaten, perkText } from '../saga/bento';
 import { ideas } from '../gm/deeds';
 import { Books } from './Learn';
 import { ITEMS, ITEM_IDS, MATS, MAT_FROM } from '../saga/goods';
@@ -72,7 +73,7 @@ function Ideas({ g, off }: { g: Game; off: boolean }) {
   return <div className="ideas"><button className="more" onClick={() => { sfx('tap'); setN(n + 1); }} aria-label="ほかの例を見る">ほかの例</button>{list.map((s) => <button key={s} disabled={off} onClick={() => void P.ponder(s)}>{s}</button>)}</div>;
 }
 /** 続いている効き目 */
-const Boons = ({ g }: { g: Game }) => { const b = g.trip!.boons; const works = g.trip!.works ?? []; return b.length + works.length ? <ul className="boons">{works.map((w) => <li key={`w${w.at}`} style={{ '--c': w.lv ? WORKS[w.id].color : '#6a6472' } as React.CSSProperties} title={WORKS[w.id].desc}><b>{w.name}</b>{w.lv > 1 && `${w.lv}段`}<em>あと{w.wait}</em></li>)}{b.map((x) => <li key={x.id} style={{ '--c': BOON[x.id].color } as React.CSSProperties} title={BOON[x.id].desc}><b>{BOON[x.id].name}</b>{x.name !== BOON[x.id].name && x.name}<em>{x.left}{BOON[x.id].unit}</em></li>)}</ul> : null; };
+const Boons = ({ g }: { g: Game }) => { const b = g.trip!.boons; const works = g.trip!.works ?? []; const meal = g.bento?.eaten && g.bento.left > 0 ? g.bento : null; return b.length + works.length || meal ? <ul className="boons">{meal && <li style={{ '--c': '#f08aa4' } as React.CSSProperties} title={perkText(meal)}><b>お弁当</b><em>{meal.left}回</em></li>}{works.map((w) => <li key={`w${w.at}`} style={{ '--c': w.lv ? WORKS[w.id].color : '#6a6472' } as React.CSSProperties} title={WORKS[w.id].desc}><b>{w.name}</b>{w.lv > 1 && `${w.lv}段`}<em>あと{w.wait}</em></li>)}{b.map((x) => <li key={x.id} style={{ '--c': BOON[x.id].color } as React.CSSProperties} title={BOON[x.id].desc}><b>{BOON[x.id].name}</b>{x.name !== BOON[x.id].name && x.name}<em>{x.left}{BOON[x.id].unit}</em></li>)}</ul> : null; };
 /** いま立っているマス */
 function Where({ g }: { g: Game }) { const c = T.here(g.trip!); const d = CELL[c.kind]; const plain = c.done && c.kind !== 'start'; return <p className={`where ${plain ? '' : d.tone}`}><b>{d.name}</b>{c.kind !== 'start' && <Level n={c.lv} />}<small>{plain ? 'もう済んだ' : d.desc}</small></p>; }
 function Shop({ g, onClose }: { g: Game; onClose: () => void }) {
@@ -81,7 +82,7 @@ function Shop({ g, onClose }: { g: Game; onClose: () => void }) {
 }
 
 export function Field({ onMenu }: { onMenu: () => void }) {
-  const st = useUI(); const g = st.game!; const t = g.trip!; const root = useRef<HTMLDivElement>(null); const tags = useRef<HTMLDivElement>(null); const top = useRef<HTMLDivElement>(null); const foot = useRef<HTMLDivElement>(null); const [wide, setWide] = useState(false); const [bag, setBag] = useState(false); const [who, setWho] = useState<string | null>(null); const [shop, setShop] = useState(false);
+  const st = useUI(); const g = st.game!; const t = g.trip!; const root = useRef<HTMLDivElement>(null); const tags = useRef<HTMLDivElement>(null); const top = useRef<HTMLDivElement>(null); const foot = useRef<HTMLDivElement>(null); const [wide, setWide] = useState(false); const [bag, setBag] = useState(false); const [who, setWho] = useState<string | null>(null); const [shop, setShop] = useState(false); const [meal, setMeal] = useState(false);
   useEffect(() => { const v = new BoardView(tags.current!, root.current!); views.board = v; v.onTap = (id) => { setWide(false); v.setWide(0); P.tapCell(id); }; v.sync(g.trip!, ...P.leads(g)); stage.show(root.current!, v); void P.resume(); return () => { views.board = null; stage.hide(v); }; }, []); // eslint-disable-line
   useInset(top, foot, (a, b) => views.board?.inset(a, b));
   const aiming = !!st.cast || st.toss || st.snipe; useEffect(() => { if (aiming) { views.board?.setWide(0.55); setWide(false); } else views.board?.setWide(0); }, [aiming]);
@@ -94,11 +95,11 @@ export function Field({ onMenu }: { onMenu: () => void }) {
       <div className="foot" ref={foot}>
         
         {st.note && <p key={st.note.key} className={`note ${st.note.tone}`} role="status">{st.note.text}</p>}
-        <div className="crewline">{g.party.map((id) => <Who key={id} m={g.members[id]!} away={!present(t, id)} onClick={() => { sfx('tap'); setWho(id); }} />)}<button className="bagbtn" onClick={() => { sfx('tap'); setBag(true); }}>道具<small>{ITEM_IDS.reduce((s, i) => s + g.bag[i], 0)}</small></button></div>
+        <div className="crewline">{g.party.map((id) => <Who key={id} m={g.members[id]!} away={!present(t, id)} onClick={() => { sfx('tap'); setWho(id); }} />)}<div className={`packs ${uneaten(g) ? 'two' : ''}`}>{uneaten(g) && <button className="bagbtn meal" onClick={() => { sfx('tap'); setMeal(true); }}>お弁当</button>}<button className="bagbtn" onClick={() => { sfx('tap'); setBag(true); }}>道具<small>{ITEM_IDS.reduce((s, i) => s + g.bag[i], 0)}</small></button></div></div>
         {t.band && !meet && <Bands g={g} off={!free} />}
         {st.cast && !meet ? <Casting g={g} off={!free} /> : st.snipe && !meet ? <div className="tossing"><p><b>どの敵をねらいますか</b></p><button className="btn" onClick={P.stopSnipe}>やめる</button></div> : st.toss ? <div className="tossing"><p><b>どのマスへ投げますか</b></p><button className="btn" onClick={P.stopToss}>やめる</button></div> : meet ? <Meet g={g} off={!free} /> : <><Where g={g} /><div className="deeds">{deeds(g, () => { sfx('page'); setShop(true); }).map((d) => <DeedButton key={d.id} d={d} off={!free} />)}</div><div className="deeds basics">{basics(g).map((d) => <DeedButton key={d.id} d={d} off={!free} />)}</div><Ideas g={g} off={!free} /><FreeText hint="思いついたことを何でも書く" off={!free} /></>}
       </div>
-      {shop && <Shop g={g} onClose={() => setShop(false)} />}{bag && <Bag g={g} onClose={() => setBag(false)} />}{who && <MemberSheet g={g} id={who} go={setWho} onClose={() => setWho(null)} />}
+      {shop && <Shop g={g} onClose={() => setShop(false)} />}{bag && <Bag g={g} onClose={() => setBag(false)} />}{meal && <Lunch g={g} off={!free} onClose={() => setMeal(false)} />}{who && <MemberSheet g={g} id={who} go={setWho} onClose={() => setWho(null)} />}
     </div>
   );
 }
@@ -114,7 +115,7 @@ function Bands({ g, off }: { g: Game; off: boolean }) {
   const b = g.trip!.band!; const line = (ids: string[]) => ids.map(nameOf).join('・'); return <div className="bands"><span><small>いま動かす隊</small><b>{line(crewNow(g))}</b></span><button className="btn" disabled={off} onClick={P.switchBand}><small>{b.hold ? '待っている' : b.owe > 0 ? `あと${b.owe}ターン動けない` : '入れかえる'}</small>{line(b.who)}</button><button className={`btn ${b.hold ? 'on' : ''}`} disabled={off} aria-pressed={!!b.hold} onClick={P.holdBand}>{b.hold ? '待たせ中' : '待たせる'}</button></div>;
 }
 function Meet({ g, off }: { g: Game; off: boolean }) {
-  const t = g.trip!; const k = T.meeting(t)!; const d = T.meetDiff(g, k); const ahead = t.split; const names = [...new Set(k.foes)].map((f) => { const n = k.foes.filter((x) => x === f).length; return FOES[f]!.name + (n > 1 ? `×${n}` : ''); }).join('、'); const more = tricks(g); const part = !ahead && T.alive(g).length > 1; const [all, setAll] = useState(false); const elite = k.elite ? ELITES[k.elite] : null; const show = all ? more : more.slice(0, part ? 3 : 4); const sneak = T.check(g, 'sneak', d, ''); const talk = L.talkCheck(g, k, d, ''); const pal = L.mark1(g, k); const deaf = L.deaf(g, k, pal); const woo = deaf ? null : L.pitches(g, k, pal)[0]; const see = useMemo(() => odds(g), [k.id, t.turn, k.hurt, t.away, t.split]); const cut = Math.round(hurtOf(k) * 100); const edge = [...(cut ? [`敵のHP-${cut}%`] : []), ...sapsOf(k).map((a) => `敵が${AIL[a].name}`), ...(aloft(t) ? ['空から襲う'] : []), ...(t.edge === 'ally' ? ['先手'] : t.edge === 'foe' ? ['敵が先手'] : [])]; const kinds = [...new Map(k.foes.flatMap(traitsOfFoe).map((x) => [x.id, x])).values()];
+  const t = g.trip!; const k = T.meeting(t)!; const d = T.meetDiff(g, k); const ahead = t.split; const names = [...new Set(k.foes)].map((f) => { const n = k.foes.filter((x) => x === f).length; return FOES[f]!.name + (n > 1 ? `×${n}` : ''); }).join('、'); const more = tricks(g); const part = !ahead && T.alive(g).length > 1; const [all, setAll] = useState(false); const elite = k.elite ? ELITES[k.elite] : null; const show = all ? more : more.slice(0, part ? 3 : 4); const sneak = T.check(g, 'sneak', d, ''); const talk = L.talkCheck(g, k, d, ''); const pal = L.mark1(g, k); const deaf = L.deaf(g, k, pal); const woo = deaf ? null : L.pitches(g, k, pal)[0]; const see = useMemo(() => odds(g), [k.id, t.turn, k.hurt, t.away, t.split, g.bento?.left]); const cut = Math.round(hurtOf(k) * 100); const edge = [...(cut ? [`敵のHP-${cut}%`] : []), ...sapsOf(k).map((a) => `敵が${AIL[a].name}`), ...(aloft(t) ? ['空から襲う'] : []), ...(t.edge === 'ally' ? ['先手'] : t.edge === 'foe' ? ['敵が先手'] : [])]; const kinds = [...new Map(k.foes.flatMap(traitsOfFoe).map((x) => [x.id, x])).values()];
   return (
     <div className="meet"><header>{[...new Set(k.foes)].slice(0, 3).map((f) => <Face key={f} id={f} size={44} />)}<div><small>{k.boss ? '目的の相手' : elite ? 'エリートの敵と出会った' : '敵と出会った'}</small><h2>{names}</h2>{elite && <small className="elite">{elite.name}の者が率いている：{elite.desc}。倒せば必ず良い品が手に入る</small>}</div><span className={`odds-tag ${see.tone}`}><small>勝算</small><b>{see.name}</b></span></header>
       {edge.length > 0 && <p className="edge-row">{edge.map((x) => <i key={x}>{x}</i>)}</p>}{kinds.length > 0 && <ul className="trait-row">{kinds.map((x) => <li key={x.id} className={answers(g, x) ? 'ok' : ''}><b>{x.name}</b><span>{x.what}</span><small>{x.how}</small></li>)}</ul>}
@@ -140,6 +141,13 @@ export function Parley() {
       
       <div className="go"><button className="btn main" disabled={st.busy} onClick={() => { sfx('confirm'); void P.persuade(foe, p, gift); }}><b>{nameOf(p.who)}が誘う</b><small>成功の目 {p.check.rate}%</small></button></div></>}
     <button className="btn ghost" onClick={P.closeParley}>やめておく</button></Sheet>;
+}
+/** 伴侶のお弁当 */
+function Lunch({ g, off, onClose }: { g: Game; off: boolean; onClose: () => void }) {
+  const b = uneaten(g); if (!b) return null;
+  return <Sheet title={<><small>{b.name}のお弁当</small>{b.dish}</>} onClose={onClose}><div className="said">{g.members[b.by] && <Face id={b.by} size={48} />}<p><b>{b.name}</b>「{b.say}」</p></div>
+    <dl className="defs"><div><dt>体力</dt><dd>全員のHPがすべてもどる。LP+{MEAL.lp}</dd></div><div><dt>{MEAL.fights}回の戦い</dt><dd>{perkText(b)}</dd></div></dl>
+    <button className="btn main wide" disabled={off} onClick={() => { onClose(); void P.eatMeal(); }}><b>みんなで食べる</b></button></Sheet>;
 }
 function Bag({ g, onClose }: { g: Game; onClose: () => void }) {
   const [it, setIt] = useState<ItemId>('salve'); const use = (id: string) => { const n = T.useItem(g, it, id); if (!n) { sfx('cancel'); toast('いまは使う必要がありません'); return; } sfx('heal'); say(n); toast(n.text); keep(); bump(); };

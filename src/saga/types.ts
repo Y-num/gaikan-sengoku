@@ -95,6 +95,8 @@ export interface Dark {
 /* ───── 町の人の暮らし ───── */
 /** その人との間がら。lover 恋人 wed 伴侶 soul 結晶になった */
 export interface Tie { love: number; fear: number; /** 夫婦のきずな。無ければ生まれつきの値 */ bond?: number; st?: 'lover' | 'wed' | 'soul'; /** きょうしたこと */ day?: number; acts?: string[]; /** 懐がふたたび暖まる日 */ purse?: number; /** 結晶になった日 */ lost?: number }
+/** 伴侶のお弁当。left は、食べたあと効き目が残る戦いの数 */
+export interface Bento { by: string; name: string; dish: string; stat: Stat; say: string; left: number; eaten?: true }
 export type HomeBy = 'buy' | 'con' | 'oust' | 'wed' | 'empty';
 export interface Life { ties: Record<string, Tie>; /** 街ごとの悪名 */ heat: Record<string, number>; /** 街ごとの自分の家。hh は何番目の家か */ homes: Record<string, { hh: number; by: HomeBy }>; /** 伴侶。町の人か、仲間 */ mate?: { id: string; name: string; stat: Stat }; /** 恋仲の仲間どうしが、もめはじめる日 */ row?: number }
 
@@ -283,7 +285,7 @@ export interface Game {
   /** はじめて果たした自由な行動 */
   feats: string[];
   /** 結晶の術と、その施設 / 町の人との暮らし */
-  dark?: Dark; life?: Life;
+  dark?: Dark; life?: Life; /** この旅に持ってきたお弁当 */ bento?: Bento;
   /** 連続踏破。果たした層の数と、まだ持ち帰っていない分け前。doors があれば、次の扉を選んでいるところ */
   dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; /** 扉をくぐった時の知らせ */ word?: string };
   /** 百層の迷宮の潜行。これがある Game は、迷宮の中だけの隊で、物語の隊は home にしまってある */
