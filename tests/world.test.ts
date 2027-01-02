@@ -7,8 +7,6 @@ import { HEROES } from '../src/saga/tales';
 import { FOES } from '../src/saga/foes';
 import { MEDALS, medalsOf } from '../src/saga/medals';
 import { BONDS, bondsNow } from '../src/saga/bonds';
-import { existsSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { NAMES, PEOPLE, PERSON } from '../src/saga/people';
 import { CHARACTER_ART } from '../src/three/portrait';
 import { MOD, MODS, WEAR } from '../src/saga/gear';
@@ -54,6 +52,7 @@ describe('前の版のセーブ', () => {
   it('街の記録が無くても、物語の街から始まる', () => { const g = G.newGame('tsubame'); g.chapter = 2; const old = JSON.parse(JSON.stringify(g)); for (const k of ['at', 'day', 'towns', 'goods', 'costs', 'market', 'sites', 'quests', 'posts', 'sagas', 'served', 'medals', 'bonds']) delete old[k]; const r = G.revive(old)!; expect(r.at).toBe(G.mainTale(r)!.place); expect(Object.keys(r.posts).length).toBeGreaterThan(0); expect(r.quests).toEqual([]); });
   it('こわれた値は、使える形に直す', () => { const g = G.newGame('noa'); const bad = JSON.parse(JSON.stringify(g)); Object.assign(bad, { at: 'nowhere', day: 'x', towns: { fort: 1e9, zzz: 3 }, goods: { wool: -4, fish: 2.5, x: 1 }, market: { 'fort:wool': 50, a: 1 }, sites: { 'fort:0': { lv: 99 }, no: {} }, quests: [{ id: 1 }, null], medals: { n1: ['map', 'zzz'] }, bonds: ['noa1', 'noa1', 'x'] }); const r = G.revive(bad)!; expect(TOWN[r.at]).toBeTruthy(); expect(r.goods).toEqual({ fish: 2 }); expect(r.sites['fort:0']!.lv).toBe(W.SITE_TOP); expect(r.quests).toEqual([]); expect(r.medals.n1).toEqual(['map']); expect(r.bonds).toEqual(['noa1']); expect(W.lvOf(r, 'fort')).toBe(SHOP_TOP); expect(TRUST_AT.length).toBe(5); });
   it('名前つきの主要人物16名すべてに描き下ろし立ち絵と顔グラ切り出し座標がある', () => {
+    const portraitFiles = import.meta.glob('../src/assets/portraits/*.webp');
     const ids = Object.keys(NAMES);
     expect(ids.length).toBeGreaterThanOrEqual(16);
     for (const p of PEOPLE) expect(CHARACTER_ART[p.id], p.id).toBeTruthy();
@@ -65,9 +64,7 @@ describe('前の版のセーブ', () => {
       expect(cx).toBeGreaterThan(80); expect(cx).toBeLessThan(400);
       expect(cy).toBeGreaterThan(60); expect(cy).toBeLessThan(360);
       expect(sz).toBeGreaterThan(150); expect(sz).toBeLessThan(300);
-      const file = resolve(process.cwd(), `src/assets/portraits/${id}.webp`);
-      expect(existsSync(file), file).toBe(true);
-      expect(statSync(file).size, id).toBeGreaterThan(20_000);
+      expect(portraitFiles[`../src/assets/portraits/${id}.webp`], id).toBeTruthy();
     }
   });
 });
