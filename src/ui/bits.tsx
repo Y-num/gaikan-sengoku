@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { portrait, type Shot } from '../three/portrait';
+import { onPortraitReady, portrait, type Shot } from '../three/portrait';
 import { figOf } from '../saga/people';
 import { LV_COLOR } from '../saga/cells';
 import { FOES } from '../saga/foes';
@@ -13,7 +13,18 @@ import { modText } from '../saga/gear';
 
 function Photo({ id, shot, cls }: { id: string; shot: Shot; cls: string }) {
   const ref = useRef<HTMLCanvasElement>(null); const key = FOES[id]?.fig ?? figOf(id);
-  useEffect(() => { const c = ref.current; if (!c) return; const src = portrait(key, shot); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0); }, [key, shot]);
+  useEffect(() => {
+    const draw = () => {
+      const c = ref.current; if (!c) return;
+      const src = portrait(key, shot);
+      c.width = src.width; c.height = src.height;
+      const g = c.getContext('2d')!;
+      g.clearRect(0, 0, c.width, c.height);
+      g.drawImage(src, 0, 0);
+    };
+    draw();
+    return onPortraitReady(key, draw);
+  }, [key, shot]);
   return <canvas ref={ref} className={cls} aria-hidden />;
 }
 export const Face = ({ id, size = 44 }: { id: string; size?: number }) => <span className="face" style={{ width: size, height: size }} aria-hidden><Photo id={id} shot="face" cls="" /></span>;
