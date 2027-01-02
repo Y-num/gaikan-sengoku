@@ -1,4 +1,5 @@
 /** 1枚の立ち姿のドット絵を、脚・得物の腕・髪や外套に分けて動かし、コマ割りの絵にする。ドットの粗さはそのまま保つ */
+import folkInfo from '../assets/folk/folk.json';
 export type Act = 'idle' | 'walk' | 'attack' | 'hit';
 export const ACT_FRAMES: Record<Act, number> = { idle: 4, walk: 6, attack: 4, hit: 1 };
 type P = readonly [number, number];
@@ -7,7 +8,7 @@ type Poly = readonly P[];
 interface Arm { poly: Poly; at: P; wind: number; hit: number; /** 打つときに腕ごと動くドット */ reach?: P; /** 刃の残像 */ arc?: boolean; /** ふだんは体の後ろに回る */ under?: boolean; /** 体にかくれて見えない柄 */ shaft?: { a: P; b: P; c: string } }
 /** 風になびく所。at から遠いほど大きくゆれる */
 interface Flow { poly: Poly; at: P; k?: number }
-export interface Rig { /** 脚の付け根と、左右の脚の境 */ hip: number; split: number; /** 長い裾。hem より下の足だけが交互に出る */ hem?: number; dir: 1 | -1; /** 息で上がる高さ */ chest?: number; /** 得物の下に、かならず体がある範囲 */ solid?: Poly; arm?: Arm; flow?: readonly Flow[] }
+export interface Rig { /** 脚の付け根と、左右の脚の境 */ hip: number; split: number; /** 長い裾。hem より下の足だけが交互に出る */ hem?: number; dir: 1 | -1; /** 息で上がる高さ */ chest?: number; /** 得物の下に、かならず体がある範囲 */ solid?: Poly; /** 街の人。構えず、ゆっくり歩く */ calm?: boolean; arm?: Arm; flow?: readonly Flow[] }
 
 export const RIGS: Record<string, Rig> = {
   noa: { hip: 100, split: 43, dir: 1, solid: [[22, 86], [60, 86], [65, 100], [70, 121], [58, 127], [47, 122], [42, 112], [37, 127], [20, 122]], arm: { poly: [[16, 54], [33, 56], [33, 74], [27, 80], [26, 90], [33, 87], [36, 94], [87, 125], [85, 140], [36, 113], [24, 116], [17, 108], [20, 100], [12, 98], [3, 93], [3, 84], [13, 86], [13, 74]], at: [27, 62], wind: -150, hit: -30, arc: true } },
@@ -33,7 +34,8 @@ interface Pose { bob: number; breath: number; lean: number; legs: readonly [P, P
 const NONE: readonly [P, P] = [[0, 0], [0, 0]];
 function poseOf(r: Rig, act: Act, i: number): Pose {
   const a = r.arm; const ph = (i / ACT_FRAMES[act]) * Math.PI * 2; const d = r.dir;
-  if (act === 'idle') return { bob: 0, breath: i === 1 || i === 2 ? 1 : 0, lean: 0, legs: NONE, turn: [0, -1.5, -1.5, 0][i]! * d, reach: [0, 0], wave: ph, gust: 1 };
+  if (act === 'idle') return r.calm ? { bob: 0, breath: i === 1 || i === 2 ? 1 : 0, lean: 0, legs: NONE, turn: 0, reach: [0, 0], wave: ph, gust: 0.6 } : { bob: 0, breath: i === 1 || i === 2 ? 1 : 0, lean: 0, legs: NONE, turn: [0, -1.5, -1.5, 0][i]! * d, reach: [0, 0], wave: ph, gust: 1 };
+  if (act === 'walk' && r.calm) { const s = Math.sin(ph); const c = Math.cos(ph); const A = r.hem ? 3 : 5; return { bob: Math.abs(s) > 0.7 ? 0 : -1, breath: 0, lean: 0, legs: [[s * A * d, Math.max(0, c) * 2.4], [-s * A * d, Math.max(0, -c) * 2.4]], turn: -s * 13 * d, reach: [0, 0], wave: ph, gust: 1 }; }
   if (act === 'walk') { const s = Math.sin(ph); const c = Math.cos(ph); const A = r.hem ? 3 : 7; const L = r.hem ? 3 : 6; return { bob: Math.abs(s) > 0.7 ? 1 : -1, breath: 0, lean: 2, legs: [[s * A * d, Math.max(0, c) * L], [-s * A * d, Math.max(0, -c) * L]], turn: a?.arc && !a.under ? s * 7 : s * 2, reach: [0, 0], wave: ph, gust: 1.7 }; }
   if (act === 'hit') return { bob: 2, breath: 0, lean: -9, legs: [[2 * d, 0], [-3 * d, 0]], turn: a ? -Math.sign(a.hit - a.wind || 1) * 14 : 0, reach: [0, 0], wave: 1.6, gust: 2.4 };
   const k = a ?? { wind: 0, hit: 0, reach: undefined }; const g = k.reach ?? [0, 0]; const over = Math.sign(k.hit - k.wind || 1) * 9; const st: readonly [P, P] = r.hem ? NONE : d > 0 ? [[-5, 0], [6, 0]] : [[-6, 0], [5, 0]];
@@ -52,10 +54,10 @@ const hex = (c: string) => { const n = parseInt(c.slice(1), 16); return ((255 <<
 export const PAD = 56;
 export interface Cut { w: number; h: number; rig: Rig; body: Uint32Array; arm: Uint32Array | null; flow: Uint32Array[]; /** 得物の先までの長さと、向き */ tip: P }
 /** 絵を部品に切り分ける。抜いた跡は、まわりの布の色で埋める */
-export function cutUp(img: HTMLCanvasElement, rig: Rig): Cut {
+export function cutUp(img: HTMLCanvasElement, rig: Rig, hand?: HTMLCanvasElement): Cut {
   const w = img.width; const h = img.height; const src = new Uint32Array(img.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data.buffer.slice(0)); for (let i = 0; i < src.length; i++) if (src[i]! >>> 24 < 128) src[i] = 0;
   const body = src.slice(); const hole = new Uint8Array(w * h); const take = (p: Poly) => { const out = new Uint32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (body[i] && inside(p, x + 0.5, y + 0.5)) { out[i] = body[i]!; body[i] = 0; hole[i] = 1; } } return out; };
-  const arm = rig.arm ? take(rig.arm.poly) : null; const flow = (rig.flow ?? []).map((f) => take(f.poly)); const rest = body.slice();
+  const arm = hand ? new Uint32Array(hand.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data.buffer.slice(0)) : rig.arm ? take(rig.arm.poly) : null; const flow = (rig.flow ?? []).map((f) => take(f.poly)); const rest = body.slice();
   const side = (x: number, y: number, dx: number, dy: number) => { for (let k = 1; k <= 26; k++) { const X = x + dx * k; const Y = y + dy * k; if (X < 0 || Y < 0 || X >= w || Y >= h) return false; if (rest[Y * w + X]) return true; } return false; };
   const lum = (v: number) => (v & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + ((v >> 16) & 255) * 0.11;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!hole[i] || !(rig.solid && inside(rig.solid, x + 0.5, y + 0.5)) && !(side(x, y, -1, 0) && side(x, y, 1, 0) && side(x, y, 0, -1) && (!rig.solid || y < rig.hip - 4))) continue; let m = Infinity; let c = 0; for (let b = -12; b <= 12; b++) for (let a = -12; a <= 12; a++) { const X = x + a; const Y = y + b; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const v = rest[Y * w + X]!; if (!v) continue; const q = a * a * 1.5 + b * b + (lum(v) < 34 ? 60 : 0); if (q < m) { m = q; c = v; } } if (c) body[i] = shade(c, 0.86); }
@@ -94,11 +96,11 @@ export function drawPose(c: Cut, act: Act, i: number): HTMLCanvasElement {
   const cvs = document.createElement('canvas'); cvs.width = W - cut * 2; cvs.height = H - head; cvs.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(out.buffer), W, H), -cut, -head); return cvs;
 }
 
-/** 街の人。服のもとになった人物の分け方を、絵の位置に合わせてずらして使う（並びは scripts/folk.py と同じ） */
-const WORN: Record<string, { of: string; h: number; neck: number; flow: readonly number[] }> = { hunter: { of: 'shigure', h: 124, neck: 41, flow: [0] }, gown: { of: 'kohaku', h: 114, neck: 43, flow: [] }, robe: { of: 'balthazar', h: 121, neck: 45, flow: [0] }, bodice: { of: 'tsubame', h: 146, neck: 47, flow: [] }, mage: { of: 'melchi', h: 146, neck: 41, flow: [] }, coat: { of: 'oswald', h: 128, neck: 41, flow: [] } };
-const FOLK_WEAR = ['hunter', 'gown', 'robe', 'bodice', 'hunter', 'mage', 'robe', 'gown', 'coat', 'mage', 'coat', 'bodice'];
-export function rigOf(key: string, w: number, h: number): Rig | null {
+/** 街の人の絵の分け方。絵といっしょに scripts/folk.py が書き出す。絵は 体・下ろした腕・後ろ姿 の順に横へ並ぶ */
+export interface FolkInfo { w: number; h: number; dir: number; hip: number; split: number; hem: number; cape: string; off: number[]; at: number[] | null }
+export const FOLK_INFO: readonly FolkInfo[] = folkInfo;
+export function rigOf(key: string): Rig | null {
   if (key.startsWith('look:')) return MADE_RIG; if (!key.startsWith('folk:')) return RIGS[key] ?? null;
-  const q = WORN[FOLK_WEAR[Number(key.slice(5))]!]!; const r = RIGS[q.of]!; const dy = h - q.h; const dx = Math.round(w / 2) - q.neck; const go = (p: P): P => [p[0] + dx, p[1] + dy]; const flow = q.flow.map((i) => r.flow![i]!).map((f) => ({ ...f, poly: f.poly.map(go), at: go(f.at) }));
-  return { hip: r.hip + dy, split: r.split + dx, dir: r.dir, flow, ...(r.hem ? { hem: r.hem + dy } : {}) };
+  const q = FOLK_INFO[Number(key.slice(5))]!; const go = (p: P): P => [p[0] + q.off[0]!, p[1] + q.off[1]!]; const flow = (RIGS[q.cape]?.flow ?? []).slice(0, 1).map((f) => ({ ...f, poly: f.poly.map(go), at: go(f.at) }));
+  return { hip: q.hip, split: q.split, dir: q.dir as 1 | -1, flow, calm: true, ...(q.hem ? { hem: q.hem } : {}), ...(q.at ? { arm: { poly: [], at: [q.at[0]!, q.at[1]!] as P, wind: 0, hit: 0 } } : {}) };
 }

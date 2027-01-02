@@ -96,9 +96,10 @@ describe('動くコマ', () => {
     const all = { ...PIXEL_SPRITES, ...FOLK_SPRITES, 'look:{}': MADE_SPRITE };
     expect(Object.keys(all).length).toBeGreaterThanOrEqual(29);
     for (const [id, s] of Object.entries(all)) {
-      const r = rigOf(id, s.w, s.h)!; expect(r, id).toBeTruthy();
+      const r = rigOf(id)!; expect(r, id).toBeTruthy();
       expect(r.hip, id).toBeGreaterThan(s.h * 0.5); expect(r.hip, id).toBeLessThan(s.h); expect(r.split, id).toBeGreaterThan(s.w * 0.2); expect(r.split, id).toBeLessThan(s.w * 0.8); if (r.hem) expect(r.hem, id).toBeLessThan(s.h);
-      if (r.arm) { expect(r.arm.at[0], id).toBeLessThan(s.w); expect(r.arm.at[1], id).toBeLessThan(s.h); expect(r.arm.poly.length, id).toBeGreaterThan(2); }
+      if (r.arm) { expect(r.arm.at[0], id).toBeLessThan(s.w); expect(r.arm.at[1], id).toBeLessThan(s.h); if (!r.calm) expect(r.arm.poly.length, id).toBeGreaterThan(2); }
+      expect(!!r.calm, id).toBe(id.startsWith('folk:')); expect(r.dir, id).toBe(s.dir);
     }
   });
   it('敵と獣は、どの動作でも形が飛ばず、歩きと攻撃で動く', () => {

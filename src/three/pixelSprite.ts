@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { DYES, PAINTS, TINTS } from '../saga/make';
 import type { Look } from '../saga/types';
 import type { BakeOpt, Baked } from './pixelBake';
-import { ACT_FRAMES, cutUp, drawPose, rigOf, type Act } from './pixelRig';
+import { ACT_FRAMES, cutUp, drawPose, FOLK_INFO, rigOf, type Act } from './pixelRig';
 
 import noaPng from '../assets/sprites/noa.png';
 import garmPng from '../assets/sprites/garm.png';
@@ -63,9 +63,8 @@ export const MADE_SPRITE: SpriteSpec = { url: madePng, w: 87, h: 146, dir: 1, he
 
 /** 街の人。人物の絵の頭と服を組みかえて作る（scripts/folk.py） */
 const FOLK_URL = import.meta.glob<string>('../assets/folk/*.png', { eager: true, query: '?url', import: 'default' });
-const FOLK_SIZE = [[80, 132], [62, 103], [72, 113], [70, 130], [80, 122], [78, 117], [72, 126], [70, 119], [60, 120], [78, 113], [60, 116], [66, 118]] as const;
 export const FOLK_SPRITES: Record<string, SpriteSpec> = Object.fromEntries(
-  FOLK_SIZE.map(([w, h], i) => [`folk:${i}`, { url: FOLK_URL[`../assets/folk/folk${String(i).padStart(2, '0')}.png`]!, w, h, dir: 1, height: h / 66 }]),
+  FOLK_INFO.map((q, i) => [`folk:${i}`, { url: FOLK_URL[`../assets/folk/folk${String(i).padStart(2, '0')}.png`]!, w: q.w, h: q.h, dir: q.dir as 1 | -1, height: q.h / 66 }]),
 );
 const specOf = (key: string): SpriteSpec | undefined => PIXEL_SPRITES[key] ?? FOLK_SPRITES[key];
 
@@ -81,6 +80,8 @@ export interface Src {
   dir: 1 | -1;
   /** 動作ごとのコマ。できたものから使う */
   acts: Acts;
+  /** 奥へ向かうときの後ろ姿 */
+  rear?: Acts;
 }
 /** 1コマ。寸法は動作で変わる */
 interface Frame { tex: THREE.CanvasTexture; w: number; h: number; foot: number }
@@ -267,13 +268,15 @@ function namedTexture(id: string, spec: SpriteSpec): THREE.CanvasTexture {
   tex = pixelCanvasTexture(cvs);
   baseTextures.set(id, tex);
   loadRaw(id, spec.url, (img) => {
-    cvs.width = img.naturalWidth;
+    const folk = id.startsWith('folk:');
+    cvs.width = folk ? spec.w : img.naturalWidth;
     cvs.height = img.naturalHeight;
     const g = cvs.getContext('2d');
     if (g) {
       g.imageSmoothingEnabled = false;
       g.clearRect(0, 0, cvs.width, cvs.height);
       g.drawImage(img, 0, 0);
+      if (folk) g.drawImage(img, -spec.w, 0);
     }
     tex!.needsUpdate = true;
   });
@@ -317,6 +320,15 @@ export function hasPixelSprite(key: string): boolean {
 }
 
 const handActs = new WeakMap<THREE.Texture, Acts>();
+const rears = new Map<string, Acts>();
+/** 街の人の絵から、体・腕・後ろ姿の1つを切り出す */
+function folkCell(img: HTMLImageElement, w: number, n: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = img.naturalHeight;
+  c.getContext('2d', { willReadFrequently: true })!.drawImage(img, -w * n, 0);
+  return c;
+}
 /** 人物や自作の仲間の、手描きの絵 */
 function handSrc(key: string): Src {
   const named = specOf(key);
@@ -327,17 +339,25 @@ function handSrc(key: string): Src {
     const a: Acts = acts = {};
     handActs.set(tex, a);
     tex.addEventListener('dispose', () => { dropActs(a); handActs.delete(tex); });
-    loadRaw(named ? key : MADE_KEY, spec.url, () => {
+    const folk = key.startsWith('folk:');
+    const r: Acts = {};
+    if (folk) rears.set(key, r);
+    loadRaw(named ? key : MADE_KEY, spec.url, (img) => {
       let cut: ReturnType<typeof cutUp> | null = null;
-      const rig = rigOf(key, spec.w, spec.h);
-      if (rig) film(a, key.startsWith('folk:') ? ['idle', 'walk'] : ORDER, (act, i) => {
+      const rig = rigOf(key);
+      const frame = (c: HTMLCanvasElement): Frame => ({ tex: pixelCanvasTexture(c), w: c.width, h: c.height, foot: 2 });
+      if (rig && folk) for (const [to, n] of [[a, 0], [r, 2]] as const) {
+        let q: ReturnType<typeof cutUp> | null = null;
+        // 後ろ姿では、腕は体の向こうに見える
+        const as = n && rig.arm ? { ...rig, arm: { ...rig.arm, under: true } } : rig;
+        film(to, ['idle', 'walk'], (act, i) => { q ??= cutUp(folkCell(img, spec.w, n), as, folkCell(img, spec.w, 1)); return frame(drawPose(q, act, i)); }, () => { q = null; });
+      } else if (rig) film(a, ORDER, (act, i) => {
         cut ??= cutUp(tex.image as HTMLCanvasElement, rig);
-        const c = drawPose(cut, act, i);
-        return { tex: pixelCanvasTexture(c), w: c.width, h: c.height, foot: 2 };
+        return frame(drawPose(cut, act, i));
       }, () => { cut = null; });
     });
   }
-  return { tex, w: spec.w, h: spec.h, foot: 2, unit: spec.h / spec.height, dir: spec.dir, acts };
+  return { tex, w: spec.w, h: spec.h, foot: 2, unit: spec.h / spec.height, dir: spec.dir, acts, ...(rears.has(key) ? { rear: rears.get(key)! } : {}) };
 }
 
 const baked = new Map<string, Src>();
@@ -516,8 +536,9 @@ function stand(src: Src): THREE.Mesh {
   const depth = mesh.customDepthMaterial as THREE.MeshDepthMaterial;
   const late = mesh.id * 0.37;
   let now: Frame = src;
+  let away = false;
   const pick = (): Frame => {
-    const list = src.acts[show.act];
+    const list = (away && src.rear?.[show.act]) || src.acts[show.act];
     const n = ACT_FRAMES[show.act];
     const at = show.u === null ? Math.floor(performance.now() / 1000 * FPS[show.act] + late) % n : Math.min(n - 1, Math.floor(show.u * n));
     return list?.[at] ?? src.acts.idle?.[0] ?? src;
@@ -536,6 +557,12 @@ function stand(src: Src): THREE.Mesh {
   const turn = (camera: THREE.Camera, flat: boolean) => {
     const parent = mesh.parent;
     if (!parent || !(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
+    if (src.rear) {
+      const f = parent.matrixWorld.elements;
+      const c = camera.matrixWorld.elements;
+      const to = (f[8]! * c[8]! + f[10]! * c[10]!) / (Math.hypot(f[8]!, f[10]!) * Math.hypot(c[8]!, c[10]!) || 1);
+      away = to < (away ? -0.2 : -0.45);
+    }
     wear(pick());
     const tall = now.h / src.unit;
     mesh.scale.x = now.w / src.unit;
