@@ -32,7 +32,7 @@ export const NATURES: Nature[] = [
   { id: 'firm', name: 'がまん強い', stat: 'vit', say: { join: '……ついていく。どこまでも。', fight: '下がっていろ。', win: '……まだ立てる。' } },
 ];
 export const WEARS: [string, string][] = [['coat', '旅のコート'], ['plate', 'プレートメイル'], ['shinobi', '盗賊の服'], ['robe', 'ローブ'], ['gown', 'ドレス'], ['fur', '毛皮']];
-export const MASKS: [string, string][] = [['human', '襟巻き'], ['iron', '騎士の兜'], ['wolf', '狼の兜'], ['fox', 'キツネの兜'], ['cat', '猫の兜'], ['bird', '鳥の兜'], ['oni', '角の兜'], ['skull', '白い兜']];
+export const MASKS: [string, string][] = [['visor', '冒険者の兜'], ['iron', '騎士の兜'], ['wolf', '狼の兜'], ['fox', 'キツネの兜'], ['cat', '猫の兜'], ['bird', '鳥の兜'], ['oni', '角の兜'], ['skull', '白い兜']];
 export const HAIRS: [string, string][] = [['short', '短い髪'], ['long', '長い髪'], ['tail', 'ポニーテール'], ['wild', '逆立て'], ['hood', 'フード'], ['kasa', 'つば広帽子'], ['horned', '角つき兜'], ['witch', 'とんがり帽子']];
 /** 衣の色 / 髪とかぶり物の色 / 面と飾りの色 */
 export const TINTS = ['#2c4a74', '#8e2d35', '#3d7a5c', '#6a4b94', '#c0762f', '#3a3c4a', '#b8ac94', '#2f8a94'];

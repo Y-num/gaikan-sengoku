@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { Builder, ball, blades, box, coat, cone, drape, hairCap, hoodShell, horn, mixColor, plate, ring, rnd, rod, sleeve, toGroup, turned, type Finish, type Parts, type V3 } from './kit';
-import { HY, bangs, cowl, helm, scarf, shade, type Helm } from './headgear';
+import { HY, animeFace, bangs, cowl, helm, scarf, shade, type Helm } from './headgear';
 import { GRAIN, Sculpt } from './sculpt';
 import { MONSTERS } from './monsters';
 import { figOf } from '../saga/people';
@@ -83,8 +83,11 @@ function fur(b: B, c: string, o: { y?: number; r?: number; l?: number; n?: numbe
 
 /* ───── 頭 ───── */
 const HEAD = new THREE.Matrix4().makeTranslation(0, 1.648, 0.014).multiply(new THREE.Matrix4().makeScale(0.395, 0.43, 0.41)).multiply(new THREE.Matrix4().makeTranslation(0, -HY, 0));
+const ANIME_HEAD = new THREE.Matrix4().makeTranslation(0, 1.654, 0.018).multiply(new THREE.Matrix4().makeScale(0.425, 0.455, 0.43)).multiply(new THREE.Matrix4().makeTranslation(0, -HY, 0));
 /** 頭は大きな原型で組み、体に合う大きさへ縮めて載せる */
 function head(b: B, f: (b: B) => void) { const k = b.mute; const d = b.dim; b.warp = HEAD; b.mute = 0.34; b.dim = d * 0.82; f(b); b.warp = null; b.mute = k; b.dim = d; }
+/** 2D立ち絵に合わせた素顔・髪用の頭部変換。肌・瞳・髪色がくすまないよう鮮やかさを保つ */
+function animeHead(b: B, f: (b: B) => void) { const k = b.mute; const d = b.dim; b.warp = ANIME_HEAD; b.mute = 0.06; b.dim = d * 0.98; f(b); b.warp = null; b.mute = k; b.dim = d; }
 /** 兜をかぶっている間は、兜の上に髪が出ないようにする */
 let helmed = false;
 const skullcap = (b: B, c: string, k = 1.04, back = 0, f: Finish = 'hair', open?: number) => helmed ? b : b.add(f === 'metal' || open ? hoodShell(0.3, open) : hairCap(0.3), c, { at: [0, HY + 0.02, -0.025 - back], size: [1.04 * k, 1.12 * k, 1.03 * k] }, f);
@@ -124,12 +127,73 @@ const strap = (b: B, c: string, w = 1) => { b.add(horn([[0.17 * w, 1.47, -0.01],
 /** 羽根を差した、つばの広い革帽子 */
 function hat(b: B, c: string, band: string, plume: string) { b.add(turned([[0.56, 0.05], [0.53, 0.02], [0.4, 0], [0.29, 0.02], [0.275, 0.16], [0.22, 0.24], [0.08, 0.235], [0, 0.22]], undefined, 48), c, { at: [0, HY + 0.08, 0.0], rot: [0.09, 0, -0.07], size: [1.1, 1.15, 1.08] }, 'leather'); b.add(ring(0.288, 0.019, Math.PI * 2, 40), band, { at: [0.004, HY + 0.14, 0.0], rot: [Math.PI / 2 + 0.09, -0.07, 0], size: [1.1, 1.08, 1.3] }, 'leather'); for (const [l, k] of [[0.62, 1], [0.48, 0.7]] as const) b.add(horn([[0.3, HY + 0.14, 0.02], [0.37 * k + 0.06, HY + 0.2 + l * 0.42, -0.12], [0.34 * k, HY + 0.16 + l * 0.72, -0.34], [0.24 * k, HY + 0.1 + l * 0.7, -0.54]], 0.05 * k + 0.01, { flat: 0.16, tip: 0.3, seg: 18 }), k === 1 ? plume : mixColor(plume, '#7a2c24', 0.5), {}, 'cloth'); }
 export const FIGURES: Record<string, (b: B) => void> = {
-  // 狼の耳、白い毛皮の襟、紺の長外套
+  // 2D立ち絵準拠サンプル1：銀青のツンツン髪、紅の瞳と頬傷、白狼の毛皮襟、紅襟の濃紺軍外套と鋼の胸甲
   noa(b) {
-    const c = '#253a5c'; legs(b, '#2a2c34', { boot: '#33261e', top: 0.44 }); torso(b, '#3a3d48'); cuirass(b, '#5f6670', { trim: GOLD, f: 'metal' }); skirt(b, c, { y0: 0.24, hem: 0.31, open: 0.42, trim: GOLD, lining: '#6b231f', seed: 3 }); belt(b, '#4c2c20', { buckle: GOLD, pouch: true, r: 0.166 }); strap(b, HIDE, 1.06); both(b, [0.34, 1.0, 0.27], [-0.34, 0.96, 0.13], { c, glove: '#26201c', plate: '#6b727c', r: 1.06 }); cape(b, '#1f3050', { lining: '#6b231f', trim: GOLD, w: 0.42, y0: 0.14 }); fur(b, '#c9ced6', { tip: '#f4f5f7', r: 0.15, l: 0.14, n: 900, thick: 0.045 }); blade(b, [0.34, 1.0, 0.28], [0.5, 0.15, -0.62], 0.86, '#c9d0d8', GOLD, 0.04);
-    head(b, (b) => {
-    const s = '#e6ebf2'; helm(b, { steel: '#bcc7d4', form: { snout: 0.2, at: -0.1, tall: 0.13, wide: 0.42 }, slit: [[0.16, 0.022], [0.4, 0.044], [0.74, 0.07]] }); b.pair(horn([[0, 0, 0], [0.03, 0.15, 0], [0.05, 0.31, -0.05]], 0.095, { flat: 0.5, seg: 14 }), '#bcc7d4', { at: [0.17, HY + 0.24, -0.02], rot: [0, 0, -0.14] }, 'metal', '#c3ccd8');
-    locks(b, '#8c9bb3', [[[0.1, HY + 0.02, -0.24], [0.2, HY - 0.16, -0.36], [0.24, HY - 0.44, -0.4], 0.12]], s, true); locks(b, '#aab4c4', [[[0, HY + 0.34, -0.02], [0.01, HY + 0.4, -0.24], [0.02, HY + 0.2, -0.46], 0.09], [[0, HY + 0.2, -0.26], [0.02, HY - 0.05, -0.46], [0, HY - 0.45, -0.46], 0.12]], s);
+    const navy = '#1f2d46'; const crim = '#9c222a'; const steel = '#949fae';
+    legs(b, '#23252d', { boot: '#34241c', top: 0.42 });
+    // 太ももの革ベルト
+    b.add(ring(0.088, 0.011, Math.PI * 2, 20), '#4c2e1e', { at: [-0.115, 0.68, 0.01], rot: [Math.PI / 2, 0, 0] }, 'leather');
+    torso(b, '#252832', { skin: '#ecc09e' });
+    // 内襟（黒紺の立ち襟）
+    b.add(ring(0.072, 0.024, Math.PI * 2, 26), '#222530', { at: [0, 1.485, 0.008], rot: [Math.PI / 2 - 0.12, 0, 0] }, 'cloth');
+    cuirass(b, steel, { trim: '#565f6c', f: 'metal' });
+    // 腰の紅フラップと濃紺ロングコート裾（金縁・紅裏地）
+    tabard(b, crim, { w: 0.36, y0: 0.72, y1: 1.04, r0: 0.22, r1: 0.168, trim: GOLD });
+    skirt(b, navy, { y0: 0.18, hem: 0.32, open: 0.48, trim: GOLD, lining: crim, seed: 3 });
+    // 胸の両脇に開いた紅の折り返しラペル＋金ボタン
+    for (const s of [1, -1] as const) {
+      b.add(horn([[s * 0.145, 1.47, 0.055], [s * 0.16, 1.33, 0.128], [s * 0.135, 1.16, 0.136], [s * 0.12, 1.03, 0.122]], 0.038, { flat: 0.25, tip: 0.75, seg: 14 }), crim, {}, 'cloth');
+      b.add(horn([[s * 0.17, 1.47, 0.05], [s * 0.186, 1.33, 0.122], [s * 0.16, 1.16, 0.13], [s * 0.142, 1.03, 0.118]], 0.0085, { tip: 0.9, seg: 14 }), GOLD, {}, 'metal');
+      for (let i = 0; i < 3; i++) b.add(box(0.022, 0.009, 0.01, 0.003), GOLD, { at: [s * (0.145 - i * 0.006), 1.38 - i * 0.085, 0.142 - i * 0.003], rot: [0, s * 0.3, 0] }, 'metal');
+    }
+    pads(b, steel, { r: 0.105, x: 0.21, n: 3, trim: '#5a6370' });
+    // 二重の革ベルトと胸の斜め革帯
+    belt(b, '#52311f', { y: 1.035, buckle: '#bfc7d2', r: 0.166 });
+    belt(b, '#462818', { y: 0.975, buckle: GOLD, pouch: true, r: 0.172, t: 0.02 });
+    strap(b, '#583420', 1.07);
+    // 濃紺の袖＋紅の折り返しカフス＋茶革グローブ（左手は腰の剣柄に添える）
+    both(b, [0.3, 0.92, 0.14], [-0.23, 0.98, 0.22], { c: navy, glove: '#3d281d', cuff: crim, r: 1.04 });
+    cape(b, '#1a263c', { lining: '#7c1d24', trim: GOLD, w: 0.4, y0: 0.14 });
+    // 喉元を開けた白い狼毛皮の立ち襟（あごと首元がしっかり見えるように正面を開く）
+    fur(b, '#cfd6e0', { tip: '#f8fafd', y: 1.475, r: 0.165, l: 0.145, n: 880, thick: 0.046, from: 0.48, arc: Math.PI * 2 - 0.96 });
+    // 腰に佩いた金鍔の長剣
+    blade(b, [-0.23, 0.97, 0.22], [2.35, -0.25, 0.42], 0.86, '#d2d9e2', GOLD, 0.039, '#4c2e1e');
+
+    animeHead(b, (q) => {
+      animeFace(q, { skin: '#ecc09e', eye: '#c41e2a', brow: '#4a5568', style: 'sharp', mouth: 'grin', scar: true });
+      const hBase = '#b8c8df'; const hTip = '#eef4fc'; const hDark = '#8b9cb6';
+      // 額の生え際〜眉上まで隙間なく覆う前髪ベース（毛束の根元の肌透けを完全に防ぐ）
+      q.add(hoodShell(0.272, 0.58, 0.42), hDark, { at: [0, HY + 0.032, -0.006], size: [1.04, 1.09, 1.04] }, 'hair');
+      // 額全体を覆い、眉と目元へシャープに落ちる平たい多層アニメ前髪
+      for (const [p0, p1, p2, r, col] of [
+        [[-0.02, HY + 0.25, 0.17], [-0.01, HY + 0.12, 0.264], [0.02, HY - 0.02, 0.27], 0.084, hBase],
+        [[0.07, HY + 0.25, 0.16], [0.07, HY + 0.13, 0.258], [0.04, HY + 0.01, 0.266], 0.08, hBase],
+        [[-0.09, HY + 0.25, 0.16], [-0.09, HY + 0.13, 0.256], [-0.06, HY + 0.01, 0.264], 0.08, hBase],
+        [[0.14, HY + 0.24, 0.13], [0.15, HY + 0.13, 0.24], [0.13, HY + 0.02, 0.25], 0.076, hBase],
+        [[-0.14, HY + 0.24, 0.13], [-0.16, HY + 0.13, 0.238], [-0.14, HY + 0.02, 0.248], 0.076, hBase],
+        // こめかみ〜頬骨をシャープに縁取るサイドロック（もみあげ）
+        [[0.19, HY + 0.21, 0.08], [0.23, HY + 0.06, 0.18], [0.2, HY - 0.13, 0.18], 0.074, hBase],
+        [[-0.19, HY + 0.21, 0.08], [-0.23, HY + 0.06, 0.18], [-0.2, HY - 0.13, 0.18], 0.074, hBase],
+        [[0.22, HY + 0.15, 0.01], [0.265, HY + 0.01, 0.09], [0.245, HY - 0.16, 0.09], 0.068, hDark],
+        [[-0.22, HY + 0.15, 0.01], [-0.265, HY + 0.01, 0.09], [-0.245, HY - 0.16, 0.09], 0.068, hDark],
+      ] as const) {
+        q.add(horn([p0, p1, p2], r, { flat: 0.26, tip: 0.06, seg: 10 }), col, {}, 'hair', hTip);
+      }
+      // 立ち絵の丸みあるウルフ調シルエットを作る外ハネ毛束（上に突き立てすぎず横・斜め後ろへ流す）
+      for (const [p0, p1, p2, r, col] of [
+        [[0.02, HY + 0.29, 0.05], [-0.05, HY + 0.36, 0.02], [-0.15, HY + 0.38, -0.04], 0.082, hBase],
+        [[-0.03, HY + 0.29, 0.02], [0.08, HY + 0.37, -0.03], [0.18, HY + 0.39, -0.1], 0.082, hBase],
+        [[-0.12, HY + 0.25, 0.02], [-0.26, HY + 0.3, -0.02], [-0.36, HY + 0.27, -0.08], 0.085, hBase],
+        [[0.12, HY + 0.25, 0.02], [0.26, HY + 0.29, -0.02], [0.36, HY + 0.25, -0.08], 0.085, hBase],
+        [[-0.2, HY + 0.15, -0.03], [-0.33, HY + 0.15, -0.08], [-0.4, HY + 0.08, -0.14], 0.082, hDark],
+        [[0.2, HY + 0.15, -0.03], [0.33, HY + 0.14, -0.08], [0.4, HY + 0.07, -0.14], 0.082, hDark],
+        [[-0.18, HY + 0.02, -0.1], [-0.28, HY - 0.05, -0.18], [-0.33, HY - 0.17, -0.22], 0.076, hDark],
+        [[0.18, HY + 0.02, -0.1], [0.28, HY - 0.05, -0.18], [0.33, HY - 0.17, -0.22], 0.076, hDark],
+        [[0, HY + 0.22, -0.16], [0.02, HY + 0.25, -0.32], [0.03, HY + 0.18, -0.44], 0.11, hBase],
+        [[0, HY + 0.04, -0.2], [0, HY - 0.08, -0.33], [0, HY - 0.24, -0.36], 0.115, hDark],
+      ] as const) {
+        q.add(horn([p0, p1, p2], r, { flat: 0.48, tip: 0.05, seg: 9 }), col, {}, 'hair', hTip);
+      }
     });
   },
   // 鉄の面頬、床まで届く白髭、城壁の大盾
@@ -142,23 +206,136 @@ export const FIGURES: Record<string, (b: B) => void> = {
     locks(b, '#eceae6', [[[0.11, HY - 0.3, 0.29], [0.13, HY - 0.46, 0.4], [0.08, HY - 0.68, 0.38], 0.1], [[0.22, HY - 0.28, 0.18], [0.24, HY - 0.4, 0.24], [0.2, HY - 0.54, 0.3], 0.08]], '#c9ccd3', true); locks(b, '#f4f2ee', [[[0, HY - 0.3, 0.33], [0, HY - 0.5, 0.45], [0, HY - 0.84, 0.4], 0.13]], '#c9ccd3');
     });
   },
-  // 深緑の頭巾と革の胴着、二本の短剣
+  // 2D立ち絵準拠サンプル2：高い黒紺ポニーテール、翠の瞳、赤いマフラー、深緑の肩ケープと編み上げ革コルセット、二刀の短剣
   tsubame(b) {
-    const c = '#4a3a2c'; const k = '#2f4a44'; legs(b, '#3a332c', { boot: '#2c2018', top: 0.36, loose: 0.01, w: 0.94, stance: 0.09 }); torso(b, '#b3a68c', { w: 0.92 }); b.add(new Sculpt(0.018).ball([0, 1.27, 0], [0.168, 0.16, 0.124], '#5a3b26').ball([0, 1.12, 0], [0.148, 0.12, 0.108], '#5a3b26', { k: 0.05 }).geo({ rough: 0.003 }), '', {}, 'leather'); for (let i = 0; i < 5; i++) b.add(box(0.05, 0.008, 0.006, 0.002), '#d0bd94', { at: [0, 1.36 - i * 0.045, 0.126 - Math.abs(i - 1.5) * 0.002], rot: [0, 0, i % 2 ? 0.5 : -0.5] }, 'cloth'); skirt(b, c, { y0: 0.68, hem: 0.235, open: 0.5, depth: 0.14, trim: '#7a5a38' }); belt(b, '#3a2418', { r: 0.158, t: 0.03, buckle: GOLD, pouch: true }); strap(b, '#3a2418', 0.96); cape(b, k, { w: 0.34, y0: 0.5, lining: '#20322e', seed: 4 }); b.add(ring(0.118, 0.034, Math.PI * 2, 34), k, { at: [0, 1.462, 0.004], rot: [Math.PI / 2 - 0.16, 0, 0], size: [1.12, 1, 0.92] }, 'cloth'); b.add(ball(0.02, 12), GOLD, { at: [0.05, 1.43, 0.135], size: [1, 1, 0.5] }, 'metal');
-    both(b, [0.36, 1.12, 0.27], [-0.42, 1.3, 0.06], { c: '#b3a68c', glove: '#3a2418', r: 0.9, w: 0.94, plate: '#5a3b26' }); for (const [o, r] of [[[0.36, 1.12, 0.28], [1.35, 0.3, 0]], [[-0.42, 1.3, 0.07], [0.5, 0.5, 1.9]]] as const) blade(b, o as unknown as V3, r as unknown as V3, 0.33, '#c6cdd6', GOLD, 0.032, '#3a2418');
-    head(b, (b) => {
-    shade(b); bangs(b, '#3d2a22', { to: 0.03, n: 15, tip: '#6a4a38' }); scarf(b, '#7c3a34', { top: 0.0 }); cowl(b, k); locks(b, '#3d2a22', [[[0.16, HY + 0.12, 0.24], [0.24, HY - 0.04, 0.3], [0.24, HY - 0.3, 0.33], 0.045]], '#6a4a38');
+    const skin = '#f7d2b8'; const pine = '#2e4742'; const corset = '#6a4127'; const scarfRed = '#b42b30';
+    legs(b, '#2d2e2a', { boot: '#523421', top: 0.42, loose: 0.006, w: 0.92, stance: 0.085 });
+    // 太ももの革ホルスター帯
+    for (const s of [1, -1] as const) {
+      b.add(ring(0.084, 0.014, Math.PI * 2, 22), '#5c3a24', { at: [s * 0.105, 0.67, 0.015], rot: [Math.PI / 2, 0, 0] }, 'leather');
+    }
+    torso(b, skin, { w: 0.9, f: 'skin', skin });
+    // 胸元が開いた滑らかな茶革の編み上げコルセット胴着
+    const cs = new Sculpt(0.015);
+    cs.ball([0, 1.26, 0.005], [0.156, 0.145, 0.118], corset, { k: 0.04 })
+      .ball([0, 1.1, 0.002], [0.138, 0.13, 0.104], corset, { k: 0.05 });
+    cs.both((s) => cs.ball([s * 0.066, 1.305, 0.07], [0.07, 0.064, 0.054], '#7a4c2e', { k: 0.03 }));
+    b.add(cs.geo(), '', {}, 'silk');
+    // コルセットの縦縫い目ラインと正面の編み上げ紐
+    for (const s of [1, -1] as const) {
+      b.add(horn([[s * 0.066, 1.33, 0.106], [s * 0.06, 1.17, 0.112], [s * 0.056, 1.02, 0.102]], 0.005, { tip: 1, seg: 8 }), '#3b2316', {}, 'leather');
+    }
+    for (let i = 0; i < 5; i++) {
+      for (const s of [1, -1] as const) {
+        b.add(box(0.046, 0.007, 0.006, 0.002), '#2b1b12', { at: [0, 1.31 - i * 0.05, 0.122 - Math.abs(i - 1.5) * 0.003], rot: [0, 0, s * 0.48] }, 'leather');
+      }
+    }
+    belt(b, '#4c2e1c', { y: 1.01, r: 0.15, t: 0.028, buckle: '#bfc7d2', pouch: true });
+    // 深緑のスマートな短い肩ケープ（喉元で合わさり、胸元で逆V字に開いて革コルセットを見せる立ち絵準拠の形）
+    b.add(drape([[0.195, 1.37], [0.165, 1.43], [0.105, 1.475]], { folds: 8, depth: 0.1, squash: 0.88 }), pine, {}, 'cloth');
+    b.add(drape([[0.235, 1.24], [0.215, 1.33], [0.188, 1.385]], { folds: 9, depth: 0.15, from: 0.42, arc: Math.PI * 2 - 0.84, squash: 0.88, hem: 0.012 }), pine, {}, 'cloth');
+    // 首元の赤いマフラー＋左右へなびく2本の長い赤マフラー端
+    for (let i = 0; i < 2; i++) {
+      b.add(ring(0.102 + i * 0.016, 0.032 - i * 0.003, Math.PI * 2, 32), i ? '#942025' : scarfRed, { at: [0, 1.482 - i * 0.033, 0.012], rot: [Math.PI / 2 - 0.14, 0, 0], size: [1.05, 0.94, 1] }, 'cloth');
+    }
+    b.add(horn([[0.12, 1.45, -0.05], [0.34, 1.34, -0.14], [0.5, 1.12, -0.2], [0.56, 0.88, -0.18]], 0.052, { flat: 0.22, tip: 0.35, seg: 14 }), scarfRed, {}, 'cloth', '#d63e44');
+    b.add(horn([[-0.1, 1.44, -0.08], [-0.28, 1.25, -0.22], [-0.42, 0.98, -0.28]], 0.046, { flat: 0.22, tip: 0.35, seg: 14 }), '#982026', {}, 'cloth');
+    // 素肌の上腕＋革アームバンド＋革の籠手と指ぬきグローブ
+    both(b, [0.27, 1.02, 0.24], [-0.35, 1.34, 0.18], { c: skin, f: 'skin', glove: '#342218', r: 0.88, w: 0.92, plate: '#593722', cuff: '#784c30' });
+    b.add(ring(0.054, 0.01, Math.PI * 2, 18), '#4c2e1c', { at: [0.25, 1.29, 0.04], rot: [1.3, 0, -0.35] }, 'leather');
+    // 二本の鋼の短剣（立ち絵ポーズ準拠）
+    blade(b, [0.27, 1.02, 0.25], [1.85, -0.45, 0.55], 0.34, '#d5dce6', '#b89b5e', 0.031, '#3a2418');
+    blade(b, [-0.35, 1.34, 0.19], [1.15, -0.45, -0.65], 0.34, '#d5dce6', '#b89b5e', 0.031, '#3a2418');
+
+    animeHead(b, (q) => {
+      animeFace(q, { skin, eye: '#159454', brow: '#222434', style: 'lively', fem: true, blush: true, mouth: 'open' });
+      const hair = '#222536'; const hi = '#32374f';
+      // 額の生え際〜眉上まで隙間なく包む黒紺ヘアシェル
+      q.add(hoodShell(0.266, 0.58, 0.42), hair, { at: [0, HY + 0.03, -0.006], size: [1.03, 1.09, 1.04] }, 'hair');
+      // 眉上までなめらかに重なる平たいアニメ前髪と、頬の両脇を包む長いサイドロック
+      for (const [p0, p1, p2, r] of [
+        [[0.01, HY + 0.25, 0.17], [-0.01, HY + 0.12, 0.258], [-0.04, HY - 0.01, 0.258], 0.086],
+        [[0.08, HY + 0.25, 0.16], [0.07, HY + 0.13, 0.252], [0.04, HY + 0.01, 0.255], 0.082],
+        [[-0.08, HY + 0.25, 0.16], [-0.09, HY + 0.13, 0.25], [-0.09, HY + 0.01, 0.253], 0.082],
+        [[0.14, HY + 0.23, 0.13], [0.15, HY + 0.12, 0.235], [0.14, HY + 0.01, 0.24], 0.078],
+        [[-0.14, HY + 0.23, 0.13], [-0.15, HY + 0.12, 0.235], [-0.14, HY + 0.01, 0.24], 0.078],
+        // 顔まわりをシャープに小顔に見せる頬横の長いサイドロック
+        [[0.18, HY + 0.18, 0.09], [0.22, HY - 0.01, 0.172], [0.19, HY - 0.27, 0.172], 0.074],
+        [[-0.18, HY + 0.18, 0.09], [-0.22, HY - 0.01, 0.172], [-0.19, HY - 0.27, 0.172], 0.074],
+        [[0.22, HY + 0.13, 0.01], [0.25, HY - 0.04, 0.08], [0.225, HY - 0.24, 0.09], 0.066],
+        [[-0.22, HY + 0.13, 0.01], [-0.25, HY - 0.04, 0.08], [-0.225, HY - 0.24, 0.09], 0.066],
+      ] as const) {
+        q.add(horn([p0, p1, p2], r, { flat: 0.25, tip: 0.06, seg: 10 }), hair, {}, 'hair', hi);
+      }
+      // 正面からも横に大きく弾んで見えるハイポニーテール（立ち絵と同じ向かって左＝+x側へ流す）
+      q.add(ring(0.062, 0.024, Math.PI * 2, 20), '#7a3c28', { at: [0.11, HY + 0.3, -0.1], rot: [0.55, 0.45, 0] }, 'leather');
+      for (const [p0, p1, p2, p3, r] of [
+        [[0.11, HY + 0.31, -0.1], [0.3, HY + 0.44, -0.12], [0.48, HY + 0.22, -0.12], [0.46, HY - 0.2, -0.06], 0.115],
+        [[0.11, HY + 0.3, -0.12], [0.24, HY + 0.4, -0.24], [0.39, HY + 0.14, -0.26], [0.38, HY - 0.26, -0.2], 0.105],
+        [[0.1, HY + 0.29, -0.11], [0.34, HY + 0.32, -0.08], [0.55, HY + 0.08, -0.06], [0.58, HY - 0.12, -0.02], 0.082],
+      ] as const) {
+        q.add(horn([p0, p1, p2, p3], r, { flat: 0.56, swell: 0.26, tip: 0.05, seg: 14 }), hair, {}, 'hair', hi);
+      }
     });
   },
-  // 折れ曲がった大きな三角帽、丸めがね、灯をともした杖
+  // 2D立ち絵準拠サンプル3：折れ曲がった大魔女帽と翠玉、丸眼鏡の素顔、薄紫の長髪と青緑マフラー、魔導書と蒼球の杖
   melchi(b) {
-    const c = '#40346e'; legs(b, '#2a2540', { top: 0.3 }); torso(b, '#8d82a8', { w: 0.94 }); skirt(b, c, { y0: 0.07, hem: 0.38, open: 0.3, trim: '#5fb3a2', lining: '#6b5f92', folds: 10 }); skirt(b, '#8f82ad', { y0: 0.14, hem: 0.3, folds: 12, depth: 0.16 }); collar(b, '#6ab0a2'); belt(b, '#4c3122', { buckle: GOLD, pouch: true }); cape(b, '#2b2450', { w: 0.44, lining: '#4f8f84', trim: '#5fb3a2' }); both(b, [0.38, 1.16, 0.22], [-0.25, 1.1, 0.28], { c, wide: 0.07, glove: undefined, cuff: GOLD }); book(b, [-0.25, 1.16, 0.33], '#241c3c');
-    pole(b, [0.385, 0.04, 0.24], 1.64, WOOD); for (let i = 0; i < 3; i++) b.add(horn([[0, 0, 0], [Math.cos(i * 2.1) * 0.07, 0.07, Math.sin(i * 2.1) * 0.07], [Math.cos(i * 2.1 + 0.8) * 0.06, 0.18, Math.sin(i * 2.1 + 0.8) * 0.06], [Math.cos(i * 2.1 + 1.6) * 0.015, 0.25, Math.sin(i * 2.1 + 1.6) * 0.015]], 0.014, { tip: 0.3, seg: 14 }), WOOD, { at: [0.385, 1.66, 0.24] }, 'wood'); b.add(ball(0.044, 20), '#9af5e2', { at: [0.385, 1.78, 0.24] }, 'glow');
-    head(b, (b) => {
-    const h = '#a88be0'; skullcap(b, h, 1.02); shade(b); bangs(b, h, { to: 0.0, from: 0.05, tip: '#8d72cd' }); scarf(b, '#3f8f82', { top: -0.045 });
-    locks(b, h, [[[0.22, HY + 0.18, 0.1], [0.33, HY - 0.1, 0.18], [0.3, HY - 0.5, 0.2], 0.08], [[0.22, HY + 0.12, -0.1], [0.36, HY - 0.2, -0.14], [0.36, HY - 0.68, -0.2], 0.12], [[0.08, HY + 0.05, -0.24], [0.16, HY - 0.3, -0.36], [0.14, HY - 0.8, -0.42], 0.13]], '#7d62bd', true);
-    b.add(turned([[0.62, 0.02], [0.58, 0.0], [0.34, 0.05], [0.31, 0.09]]), '#352a62', { at: [0, HY + 0.1, 0.0], rot: [0.1, 0, 0.06], size: [1.04, 1, 1.06] }, 'matte'); b.add(horn([[0, 0.05, 0], [0, 0.3, 0], [0.08, 0.56, -0.08], [0.32, 0.66, -0.2]], 0.335, { tip: 0.06, seg: 20 }), '#352a62', { at: [0, HY + 0.12, 0.0], rot: [0.06, 0, 0.06], size: [1.06, 1, 1.08] }, 'matte', '#5b479a'); b.add(ring(0.315, 0.035), '#cbb8ee', { at: [0, HY + 0.2, 0.0], rot: [Math.PI / 2 + 0.08, 0.06, 0], size: [1.07, 1.1, 1] }); b.add(ball(0.05, 14), '#7fe0cc', { at: [0, HY + 0.2, 0.36] }, 'gloss');
-    // 冠をのせた骸骨、床に引く紫の外套、大鎌、背の棺
+    const skin = '#f6dac6'; const robe = '#3b3158'; const trim = '#8373ad'; const teal = '#318d86';
+    legs(b, '#231e34', { top: 0.26 });
+    torso(b, '#dfd7c8', { w: 0.92, skin });
+    // 内側の黒紫衣と外側の紫ローブ（薄紫の縦縁取りつき）
+    skirt(b, '#231f33', { y0: 0.05, hem: 0.31, folds: 10, depth: 0.14 });
+    skirt(b, robe, { y0: 0.06, hem: 0.38, open: 0.26, trim, lining: '#27203d', folds: 10 });
+    for (const s of [1, -1] as const) {
+      b.add(horn([[s * 0.06, 1.38, 0.125], [s * 0.055, 1.04, 0.155], [s * 0.095, 0.55, 0.24], [s * 0.13, 0.08, 0.33]], 0.018, { flat: 0.35, tip: 0.95, seg: 14 }), trim, {}, 'cloth');
+    }
+    // 肩を覆うケープ襟（薄紫トリム）
+    b.add(drape([[0.275, 1.18], [0.25, 1.3], [0.2, 1.41], [0.11, 1.47]], { folds: 8, depth: 0.15, squash: 0.88 }), robe, {}, 'cloth');
+    b.add(drape([[0.278, 1.178], [0.272, 1.208]], { folds: 8, depth: 0.15, squash: 0.88, rows: 2 }), trim, {}, 'cloth');
+    // 青緑のマフラー＋金枠の翠玉ブローチ＋胸前に垂れるマフラー端
+    for (let i = 0; i < 2; i++) {
+      b.add(ring(0.115 + i * 0.022, 0.036 - i * 0.003, Math.PI * 2, 34), i ? '#26726d' : teal, { at: [0, 1.465 - i * 0.04, 0.012], rot: [Math.PI / 2 - 0.16, 0, 0], size: [1.08, 0.94, 1] }, 'cloth');
+    }
+    b.add(horn([[0.09, 1.42, 0.13], [0.105, 1.26, 0.165], [0.095, 1.09, 0.172]], 0.048, { flat: 0.22, tip: 0.82, seg: 10 }), teal, {}, 'cloth', '#4ab0a6');
+    b.add(plate([[0, 0.032], [0.024, 0], [0, -0.032], [-0.024, 0]], 0.012, 0.004), GOLD, { at: [0.105, 1.4, 0.148], rot: [-0.2, 0.2, -0.2] }, 'metal');
+    b.add(plate([[0, 0.021], [0.015, 0], [0, -0.021], [-0.015, 0]], 0.014, 0.003), '#2bc4a8', { at: [0.105, 1.4, 0.151], rot: [-0.2, 0.2, -0.2] }, 'gloss');
+    belt(b, '#211d2e', { y: 1.02, r: 0.154, t: 0.028, f: 'cloth' });
+    // 広いベルスリーブ（右手は胸前で魔導書を抱え、左手は杖を握る）
+    both(b, [0.18, 1.06, 0.24], [-0.36, 1.18, 0.22], { c: robe, wide: 0.08, glove: undefined, cuff: trim, r: 0.94 });
+    book(b, [0.14, 1.12, 0.27], '#3b2e38');
+    // うねる自然木の杖＋先端に抱かれた蒼く輝く宝珠（立ち絵と同じ左手に保持）
+    b.add(horn([[-0.36, 0.03, 0.22], [-0.37, 0.58, 0.23], [-0.35, 1.15, 0.22], [-0.37, 1.56, 0.22]], 0.018, { tip: 0.85, seg: 18 }), '#6e4e32', {}, 'wood');
+    b.add(horn([[-0.37, 1.55, 0.22], [-0.43, 1.65, 0.22], [-0.41, 1.76, 0.22]], 0.018, { tip: 0.35, seg: 12 }), '#6e4e32', {}, 'wood');
+    b.add(horn([[-0.37, 1.55, 0.22], [-0.3, 1.66, 0.22], [-0.32, 1.83, 0.22], [-0.36, 1.89, 0.22]], 0.02, { tip: 0.25, seg: 14 }), '#7d5a3a', {}, 'wood');
+    b.add(ball(0.056, 22), '#48dff5', { at: [-0.368, 1.72, 0.22] }, 'glow');
+    b.add(ball(0.032, 16), '#d6ffff', { at: [-0.355, 1.735, 0.238] }, 'glow');
+
+    animeHead(b, (q) => {
+      animeFace(q, { skin, eye: '#7c64c4', brow: '#5b4888', style: 'cool', mouth: 'smirk', glasses: '#c4ccd8' });
+      const hair = '#9b82d6'; const hi = '#c4b0f2';
+      // 帽子の下のおでこから後頭部まで隙間なく包む薄紫ヘアベース
+      q.add(hoodShell(0.268, 0.62, 0.38), '#846bc0', { at: [0, HY + 0.03, -0.006], size: [1.03, 1.08, 1.04] }, 'hair');
+      // 眼鏡の上縁へ自然に流れるセンター分けカーテンバングと顔横の長髪
+      for (const [p0, p1, p2, r] of [
+        [[-0.01, HY + 0.22, 0.18], [-0.05, HY + 0.11, 0.258], [-0.1, HY - 0.01, 0.255], 0.06],
+        [[0.02, HY + 0.22, 0.18], [0.07, HY + 0.11, 0.258], [0.12, HY - 0.01, 0.252], 0.06],
+        [[-0.1, HY + 0.21, 0.15], [-0.16, HY + 0.09, 0.238], [-0.19, HY - 0.06, 0.225], 0.062],
+        [[0.11, HY + 0.21, 0.15], [0.17, HY + 0.09, 0.238], [0.2, HY - 0.06, 0.222], 0.062],
+      ] as const) {
+        q.add(horn([p0, p1, p2], r, { flat: 0.42, tip: 0.05, seg: 10 }), hair, {}, 'hair', hi);
+      }
+      locks(q, hair, [
+        [[0.2, HY + 0.13, 0.11], [0.245, HY - 0.16, 0.2], [0.2, HY - 0.58, 0.23], 0.068],
+        [[0.23, HY + 0.08, -0.08], [0.34, HY - 0.24, -0.14], [0.35, HY - 0.74, -0.18], 0.11],
+        [[0.09, HY + 0.04, -0.22], [0.16, HY - 0.34, -0.34], [0.14, HY - 0.84, -0.4], 0.13],
+      ], hi, true);
+      // 眉上へ深く優雅にかぶった大つば魔女帽＋生成り布帯＋翠玉ダイヤ飾り＋折れ曲がった先端
+      const hatTilt: V3 = [-0.09, 0, 0.06];
+      q.add(turned([[0.74, -0.04], [0.66, -0.005], [0.43, 0.042], [0.3, 0.08]], undefined, 48), '#2a2448', { at: [0, HY + 0.115, 0.0], rot: hatTilt, size: [1.08, 1, 1.05] }, 'cloth');
+      q.add(horn([[0, 0.04, 0], [-0.02, 0.32, -0.02], [0.1, 0.58, -0.08], [0.36, 0.48, -0.12], [0.48, 0.36, -0.15]], 0.32, { tip: 0.04, seg: 22 }), '#322b56', { at: [0, HY + 0.135, 0.0], rot: hatTilt }, 'cloth', '#4d4380');
+      q.add(ring(0.305, 0.038, Math.PI * 2, 38), '#e2dac8', { at: [0, HY + 0.205, -0.01], rot: [Math.PI / 2 - 0.09, 0.06, 0], size: [1.06, 1.06, 1.15] }, 'cloth');
+      q.add(plate([[0, 0.068], [0.044, 0], [0, -0.068], [-0.044, 0]], 0.022, 0.008), GOLD, { at: [-0.01, HY + 0.23, 0.315], rot: [-0.18, 0, 0.06] }, 'metal');
+      q.add(plate([[0, 0.048], [0.03, 0], [0, -0.048], [-0.03, 0]], 0.026, 0.005), '#25c4a6', { at: [-0.01, HY + 0.23, 0.32], rot: [-0.18, 0, 0.06] }, 'gloss');
     });
   },
   // 冠をのせた骸骨、床に引く紫の外套、大鎌、背の棺
@@ -305,7 +482,21 @@ const KIT: Record<ClassId, (b: B, c: string, d: string) => void> = {
 
 /* ───── 自分でつくる仲間。衣・面・髪・得物を組み合わせる ───── */
 const WEAR: Record<string, (b: B, c: string, t: string) => number> = {
-  coat(b, c, t) { legs(b, '#2f2e33', { top: 0.44 }); torso(b, '#a89f8c'); skirt(b, c, { y0: 0.24, hem: 0.31, open: 0.36, trim: t, lining: DARK(c, 0.5) }); b.add(new Sculpt(0.018).ball([0, 1.28, 0], [0.18, 0.17, 0.132], c).ball([0, 1.1, 0], [0.16, 0.13, 0.116], c, { k: 0.05 }).geo({ rough: 0.006 }), '', {}, 'cloth'); collar(b, '#c9bda4', 1.04); belt(b, HIDE, { buckle: t, pouch: true, r: 0.17 }); strap(b, HIDE, 1.08); cape(b, DARK(c, 0.35), { w: 0.38, trim: t }); return 1; },
+  coat(b, c, t) {
+    legs(b, '#262830', { boot: '#36261d', top: 0.44 });
+    torso(b, '#2a2d36');
+    cuirass(b, '#929aa6', { trim: '#58606c', f: 'metal' });
+    skirt(b, DARK(c, 0.38), { y0: 0.2, hem: 0.31, open: 0.44, trim: t, lining: c });
+    for (const s of [1, -1] as const) {
+      b.add(horn([[s * 0.145, 1.46, 0.055], [s * 0.158, 1.32, 0.128], [s * 0.135, 1.15, 0.136], [s * 0.12, 1.03, 0.122]], 0.036, { flat: 0.25, tip: 0.78, seg: 14 }), c, {}, 'cloth');
+    }
+    pads(b, '#8e96a2', { r: 0.1, x: 0.205, n: 3, trim: '#58606c' });
+    b.add(drape([[0.27, 1.34], [0.235, 1.41], [0.18, 1.465], [0.105, 1.495]], { folds: 7, depth: 0.15, from: 0.44, arc: Math.PI * 2 - 0.88, squash: 0.9 }), c, {}, 'cloth');
+    belt(b, HIDE, { buckle: t, pouch: true, r: 0.17 });
+    strap(b, HIDE, 1.07);
+    cape(b, DARK(c, 0.32), { w: 0.39, trim: t });
+    return 1;
+  },
   plate(b, c, t) { legs(b, '#33353c', { plate: '#8c949e', w: 1.14, boot: '#4a4e56' }); torso(b, DARK(c, 0.5), { w: 1.14 }); cuirass(b, '#98a0aa', { w: 1.18, trim: t }); tassets(b, '#858d98', { r: 0.185, len: 0.3, lace: c }); tabard(b, c, { w: 0.24, y0: 0.44, r0: 0.3, r1: 0.2, trim: t }); belt(b, HIDE, { r: 0.192, buckle: t }); pads(b, '#98a0aa', { r: 0.128, x: 0.235, trim: t }); return 1.14; },
   shinobi(b, c, t) { const k = DARK(c, 0.25); legs(b, '#3a332c', { boot: '#2c2018', top: 0.36, loose: 0.01, w: 0.94, stance: 0.09 }); torso(b, '#a89f8c', { w: 0.93 }); b.add(new Sculpt(0.018).ball([0, 1.27, 0], [0.17, 0.16, 0.126], '#5a3b26').ball([0, 1.12, 0], [0.15, 0.12, 0.11], '#5a3b26', { k: 0.05 }).geo({ rough: 0.003 }), '', {}, 'leather'); skirt(b, '#4a3a2c', { y0: 0.66, hem: 0.23, open: 0.5, trim: t }); belt(b, '#3a2418', { r: 0.16, t: 0.03, buckle: GOLD, pouch: true }); strap(b, '#3a2418', 0.96); cape(b, k, { w: 0.34, y0: 0.5, seed: 4 }); b.add(ring(0.118, 0.034, Math.PI * 2, 34), k, { at: [0, 1.462, 0.004], rot: [Math.PI / 2 - 0.16, 0, 0], size: [1.12, 1, 0.92] }, 'cloth'); return 0.94; },
   robe(b, c, t) { legs(b, '#2a2830', { top: 0.2 }); torso(b, '#b9ae98'); skirt(b, '#b9ae98', { y0: 0.08, hem: 0.3, folds: 13, depth: 0.14 }); skirt(b, c, { y0: 0.05, hem: 0.38, open: 0.34, trim: t, lining: DARK(c) }); collar(b, t); belt(b, DARK(c), { buckle: t, pouch: true }); b.add(drape([[0.25, 1.14], [0.24, 1.26], [0.205, 1.4], [0.1, 1.5]], { folds: 8, depth: 0.2, squash: 0.85, from: 0.3, arc: 5.68 }), c, {}, 'cloth'); cape(b, DARK(c, 0.3), { w: 0.42, trim: t }); return 1; },
@@ -324,7 +515,24 @@ const HOLD: Record<string, (b: B, a: ArmOpt, t: string) => void> = {
 const beak = (snout: number, o: Partial<Helm> = {}): Helm => ({ steel: '#8d96a2', form: { snout, at: -0.1, tall: 0.13, wide: 0.4 }, slit: [[0.16, 0.024], [0.4, 0.044], [0.74, 0.066]], ...o });
 const metal = (p: string) => mixColor('#8d96a2', p, 0.3);
 const FACE: Record<string, (b: B, p: string, h: string, hair: string) => void> = {
+  // 街を歩く一般住民用（townView.ts）
   human(b, p, h, hair) { shade(b); bangs(b, h, { to: -0.02, from: { kasa: 0.07, witch: 0.16, horned: 0.05 }[hair], tip: LIGHT(h, 0.2) }); scarf(b, mixColor(p, '#4a5a68', 0.45), { top: -0.045 }); },
+  // 自作キャラ標準の「冒険者の兜」（2D立ち絵 made.webp と揃えた側翼・鶏冠・正面からも映える大きな羽根飾りつきバイザーヘルメット）
+  visor(b, p, h, hair) {
+    const st = metal(p);
+    helm(b, { steel: st, trim: GOLD, split: true, form: { snout: 0.09, at: -0.08, tall: 0.16, wide: 0.36 }, slit: [[0.08, 0.024], [0.38, 0.036], [0.74, 0.048]] });
+    b.add(horn([[0, HY + 0.16, 0.29], [0, HY + 0.4, 0.06], [0, HY + 0.35, -0.22]], 0.044, { flat: 2.1, tip: 0.4, seg: 14 }), GOLD, {}, 'metal');
+    b.pair(horn([[0.29, HY + 0.05, 0.08], [0.365, HY + 0.19, -0.02], [0.405, HY + 0.34, -0.14]], 0.058, { flat: 0.25, tip: 0.12, seg: 10 }), LIGHT(st, 0.18), {}, 'metal');
+    if (hair !== 'hood' && hair !== 'kasa' && hair !== 'witch') {
+      const hi = LIGHT(h, 0.28);
+      for (const [p0, p1, p2, p3, r] of [
+        [[0, HY + 0.37, -0.06], [-0.14, HY + 0.48, -0.2], [-0.28, HY + 0.24, -0.3], [-0.3, HY - 0.18, -0.26], 0.108],
+        [[0, HY + 0.35, -0.1], [-0.06, HY + 0.44, -0.34], [-0.14, HY + 0.16, -0.48], [-0.14, HY - 0.24, -0.44], 0.1],
+      ] as const) {
+        b.add(horn([p0, p1, p2, p3], r, { flat: 0.5, swell: 0.26, tip: 0.06, seg: 14 }), h, {}, 'hair', hi);
+      }
+    }
+  },
   wolf(b, p, h) { helm(b, beak(0.15, { steel: metal(p) })); ears(b, h, LIGHT(h, 0.6), 0.18, 0.28, 0.11); },
   fox(b, p, h) { helm(b, beak(0.22, { steel: metal(p), ridge: false })); ears(b, h, LIGHT(h, 0.6), 0.16, 0.36, 0.1); },
   cat(b, p, h) { helm(b, beak(0.07, { steel: metal(p) })); ears(b, h, LIGHT(h, 0.5), 0.18, 0.2, 0.12); },
@@ -345,10 +553,10 @@ const HAIR: Record<string, (b: B, c: string, t: string) => void> = {
   witch(b, c, t) { const l = LIGHT(c, 0.25); skullcap(b, DARK(c, 0.2), 1.04); b.add(turned([[0.62, 0.0], [0.6, 0.03], [0.34, 0.06], [0.3, 0.14], [0.2, 0.42], [0.1, 0.66], [0, 0.72]], undefined, 32), c, { at: [0, HY + 0.2, -0.04], rot: [-0.12, 0, 0.05] }, 'matte', l); b.add(horn([[0.02, HY + 0.82, -0.12], [0.1, HY + 1.0, -0.2], [0.26, HY + 0.96, -0.24]], 0.09), c, {}, 'matte', l); b.add(ring(0.315, 0.035), t, { at: [0, HY + 0.31, -0.05], rot: [Math.PI / 2 - 0.12, 0.05, 0] }); b.add(box(0.1, 0.09, 0.03, 0.01), GOLD, { at: [0, HY + 0.33, 0.27] }, 'metal'); locks(b, DARK(c, 0.1), [[[0.22, HY + 0.12, 0.06], [0.34, HY - 0.1, 0.12], [0.28, HY - 0.4, 0.16], 0.08], [[0.18, HY + 0.08, -0.16], [0.32, HY - 0.16, -0.24], [0.24, HY - 0.46, -0.28], 0.12]], l, true); },
 };
 function dress(b: B, look: Look) {
-  const c = mixColor(TINTS[look.c1] ?? TINTS[0]!, '#1a1712', 0.2); const h = DYES[look.c2] ?? DYES[0]!; const p = PAINTS[look.c3] ?? PAINTS[0]!; const t = look.mask === 'iron' || look.c3 === 0 ? GOLD : mixColor(p, '#6b5430', 0.25); const w = (WEAR[look.wear] ?? WEAR.coat)!(b, c, t); const k = look.wear;
-  (HOLD[look.arms] ?? HOLD.sword)!(b, { c: k === 'plate' ? DARK(c, 0.4) : k === 'shinobi' ? '#a89f8c' : k === 'fur' ? '#6b5340' : c, glove: k === 'robe' || k === 'gown' ? undefined : '#2a2420', plate: k === 'plate' ? '#8c949e' : k === 'shinobi' ? '#5a3b26' : k === 'coat' ? '#6b727c' : k === 'fur' ? '#4a3424' : undefined, wide: k === 'robe' ? 0.07 : k === 'gown' ? 0.045 : 0, r: k === 'plate' ? 1.15 : k === 'gown' ? 0.88 : 1, w }, t); head(b, (q) => { (FACE[look.mask] ?? FACE.human)!(q, p, h, look.hair); helmed = look.mask !== 'human' && look.mask in FACE; (HAIR[look.hair] ?? HAIR.short)!(q, h, t); helmed = false; });
+  const c = mixColor(TINTS[look.c1] ?? TINTS[0]!, '#1a1712', 0.2); const h = DYES[look.c2] ?? DYES[0]!; const p = PAINTS[look.c3] ?? PAINTS[0]!; const t = look.mask === 'iron' || look.mask === 'visor' || look.c3 === 0 ? GOLD : mixColor(p, '#6b5430', 0.25); const w = (WEAR[look.wear] ?? WEAR.coat)!(b, c, t); const k = look.wear;
+  (HOLD[look.arms] ?? HOLD.sword)!(b, { c: k === 'plate' ? DARK(c, 0.4) : k === 'shinobi' ? '#a89f8c' : k === 'fur' ? '#6b5340' : c, glove: k === 'robe' || k === 'gown' ? undefined : '#2a2420', plate: k === 'plate' ? '#8c949e' : k === 'shinobi' ? '#5a3b26' : k === 'coat' ? '#6b727c' : k === 'fur' ? '#4a3424' : undefined, wide: k === 'robe' ? 0.07 : k === 'gown' ? 0.045 : 0, r: k === 'plate' ? 1.15 : k === 'gown' ? 0.88 : 1, w }, t); head(b, (q) => { (FACE[look.mask] ?? FACE.visor)!(q, p, h, look.hair); helmed = look.mask !== 'human' && look.mask in FACE; (HAIR[look.hair] ?? HAIR.short)!(q, h, t); helmed = false; });
 }
-const readLook = (key: string): Look => { try { return JSON.parse(key.slice(5)) as Look; } catch { return { wear: 'coat', mask: 'human', hair: 'short', arms: 'sword', c1: 0, c2: 0, c3: 0 }; } };
+const readLook = (key: string): Look => { try { return JSON.parse(key.slice(5)) as Look; } catch { return { wear: 'coat', mask: 'visor', hair: 'short', arms: 'sword', c1: 0, c2: 0, c3: 0 }; } };
 
 /** 盤に立てる台座。黒い塗りの台に、土をひとすくい */
 function plinth(b: B, c: string, r = 0.5) { b.add(turned([[0, -0.11], [r, -0.11], [r + 0.02, -0.095], [r + 0.016, -0.06], [r - 0.012, -0.035], [r - 0.006, -0.012], [r - 0.03, 0], [r - 0.05, 0]], undefined, 56), '#16130f', {}, 'gloss'); b.add(ring(r + 0.008, 0.0085, Math.PI * 2, 56), c, { at: [0, -0.062, 0], rot: [Math.PI / 2, 0, 0] }, 'metal'); b.add(turned([[r - 0.045, -0.004], [r * 0.7, 0.004], [r * 0.3, 0.007], [0, 0.008]], undefined, 40), '#5a4a38', {}, 'ground'); b.add(blades(70, (i) => { const a = rnd(i, 1) * 6.283; const d = r * (0.62 + 0.27 * rnd(i, 2)); return { p: [Math.cos(a) * d, 0, Math.sin(a) * d], d: [(rnd(i, 3) - 0.5) * 0.8, 1, (rnd(i, 4) - 0.5) * 0.8], l: 0.035 + rnd(i, 5) * 0.045, w: 0.0045, c: new THREE.Color('#5f6a38').lerp(new THREE.Color('#a39a5c'), rnd(i, 6)) }; }), '', {}, 'leaf'); }
