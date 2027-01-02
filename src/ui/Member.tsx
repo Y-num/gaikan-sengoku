@@ -24,6 +24,7 @@ import { RECIPE, RECIPES, artId, keyOf, nameOfRecipe } from '../saga/weave';
 import { townName } from '../saga/towns';
 import { honors, pursue } from '../play/fame';
 import { GearRow, GiftCard, ProofCard } from './Gear';
+import { HeartTalk, Loves } from './Heart';
 
 export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: string; onClose: () => void; go?: (id: string) => void; more?: ReactNode }) {
   const m = g.members[id]!; const p = PERSON[id]!; const s = sheetOf(m); const [slot, setSlot] = useState<0 | 1 | null>(null); const [worn, setWorn] = useState<0 | 1 | null>(null); const arts = artsFor(g, m); const near = progress(m).slice(0, 5); const more = bonusText(m.board); const [part, setPart] = useState(0); const { busy } = useUI();
@@ -33,8 +34,9 @@ export function MemberSheet({ g, id, onClose, go, more: extra }: { g: Game; id: 
   return (
     <Sheet title={<><small>{p.epithet}</small>{p.name}</>} onClose={onClose}>
       {go && g.party.length > 1 && <div className="tabs-face">{g.party.map((x) => <button key={x} className={x === id ? 'on' : ''} onClick={() => { sfx('tap'); setSlot(null); setWorn(null); go(x); }} aria-label={PERSON[x]!.name}><Face id={x} size={38} /></button>)}</div>}
-      <div className="seg">{['能力', '装備', '技', '物語'].map((x, i) => <button key={x} className={part === i ? 'on' : ''} onClick={() => { sfx('tap'); setPart(i); }}>{x}{i === 3 && forkAt(m) >= 0 && <i className="news-dot" />}</button>)}</div>
+      <div className="seg">{['能力', '装備', '技', '物語', ...(g.run ? [] : ['仲'])].map((x, i) => <button key={x} className={part === i ? 'on' : ''} onClick={() => { sfx('tap'); setPart(i); }}>{x}{i === 3 && forkAt(m) >= 0 && <i className="news-dot" />}</button>)}</div>
       {part === 3 && <div className="member-path"><h3>{pathOf(id)?.title}</h3><PathBody g={g} id={id} busy={busy} out={!!g.trip || !!g.dive} /></div>}
+      {part === 4 && !g.run && (id === g.hero ? <Loves g={g} go={go} /> : <HeartTalk key={id} g={g} id={id} busy={busy} />)}
       {part === 0 && <><div className="member-hero"><div className="member-bust"><Bust id={id} key={id} /></div><div className="member-intro"><p className="bio">{p.bio}</p>{extra}{leanText(id).length > 0 && <ul className="leans" aria-label="話の得手不得手">{leanText(id).map((x) => <li key={x}>{x}</li>)}</ul>}</div></div>
       <div className="vital"><span>HP</span><Bar v={m.hp} max={s.max} /><b>{Math.round(m.hp)}<small>/{s.max}</small></b><span>LP</span><Lp v={m.lp} max={s.maxLp} /><b>{m.lp}<small>/{s.maxLp}</small></b></div>
       <Ranks g={g} id={id} />

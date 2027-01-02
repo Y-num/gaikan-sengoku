@@ -96,7 +96,7 @@ export interface Dark {
 /** その人との間がら。lover 恋人 wed 伴侶 soul 結晶になった */
 export interface Tie { love: number; fear: number; /** 夫婦のきずな。無ければ生まれつきの値 */ bond?: number; st?: 'lover' | 'wed' | 'soul'; /** きょうしたこと */ day?: number; acts?: string[]; /** 懐がふたたび暖まる日 */ purse?: number; /** 結晶になった日 */ lost?: number }
 export type HomeBy = 'buy' | 'con' | 'oust' | 'wed' | 'empty';
-export interface Life { ties: Record<string, Tie>; /** 街ごとの悪名 */ heat: Record<string, number>; /** 街ごとの自分の家。hh は何番目の家か */ homes: Record<string, { hh: number; by: HomeBy }>; /** 伴侶 */ mate?: { id: string; name: string; stat: Stat } }
+export interface Life { ties: Record<string, Tie>; /** 街ごとの悪名 */ heat: Record<string, number>; /** 街ごとの自分の家。hh は何番目の家か */ homes: Record<string, { hh: number; by: HomeBy }>; /** 伴侶。町の人か、仲間 */ mate?: { id: string; name: string; stat: Stat }; /** 恋仲の仲間どうしが、もめはじめる日 */ row?: number }
 
 /* ───── 物語 ───── */
 /** [話し手, 言葉]。話し手が null なら地の文 */

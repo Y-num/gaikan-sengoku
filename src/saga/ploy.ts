@@ -2,7 +2,8 @@
 import type { Battle, BattleEvent, Fighter, Game, ItemId, Kind, Member, Plan } from './types';
 import { ARTS, type Art } from './arts';
 import { AIL, ACTS, BAD, charging, find, intents, settle, side, suggest, warm } from './fight';
-import { DUOS, PROPS, ULTS } from './secret';
+import { DUOS, HEART_ARTS, PROPS, ULTS } from './secret';
+import { pairUp } from './heart';
 import { MOVE, MOVES, weakOf, type Move } from './tactics';
 import { WEAPON, ITEMS } from './goods';
 import { sheetOf } from './grow';
@@ -28,10 +29,10 @@ export const ultsOf = (g: Game, f: Fighter): Pickable[] => { const m = memberOf(
 /** 本人の物語を果たした者の固有技。武器を選ばず、1つの戦いで1度だけ */
 export const soloOf = (g: Game, b: Battle, f: Fighter): Pickable[] => { const m = memberOf(g, f); const a = soloArt(m); if (!a || b.tried.includes(`${a.id}:${f.uid}`)) return []; const held = m.arms.find((id) => g.weapons.some((w) => w.id === id)) ?? null; return [{ art: a.id, weapon: isElem(a.kind) ? null : grip(g, m, a.kind)?.weapon ?? held }]; };
 /** いまの顔ぶれで出せる合体技 */
-export const duosOf = (g: Game, b: Battle, f: Fighter): Pickable[] => { const m = memberOf(g, f); const pals = side(b, 'ally').filter((x) => x !== f && !x.ail.stun); return DUOS.flatMap((d) => { const pair = (a: Kind, c: Kind) => { const h = grip(g, m, a); if (!h || skillOf(m, a) < 1) return null; const p = pals.filter((x) => grip(g, memberOf(g, x), c) && skillOf(memberOf(g, x), c) >= 1).sort((x, y) => skillOf(memberOf(g, y), c) - skillOf(memberOf(g, x), c))[0]; return p ? { art: d.id, weapon: h.weapon, mate: p.uid } : null; }; const r = pair(d.kind, d.mate!) ?? pair(d.mate!, d.kind); return r ? [r] : []; }); };
+export const duosOf = (g: Game, b: Battle, f: Fighter): Pickable[] => { const m = memberOf(g, f); const pals = side(b, 'ally').filter((x) => x !== f && !x.ail.stun); const love = pals.flatMap((x): Pickable[] => { const st = pairUp(g, f.ref, x.ref); const held = m.arms.find((id) => g.weapons.some((w) => w.id === id)) ?? null; return !st ? [] : [{ art: HEART_ARTS.lover.id, weapon: null, mate: x.uid }, ...(st === 'wed' ? [{ art: HEART_ARTS.wed.id, weapon: held, mate: x.uid }] : [])]; }).filter((x, i, l) => l.findIndex((y) => y.art === x.art) === i); return [...love, ...DUOS.flatMap((d) => { const pair = (a: Kind, c: Kind) => { const h = grip(g, m, a); if (!h || skillOf(m, a) < 1) return null; const p = pals.filter((x) => grip(g, memberOf(g, x), c) && skillOf(memberOf(g, x), c) >= 1).sort((x, y) => skillOf(memberOf(g, y), c) - skillOf(memberOf(g, x), c))[0]; return p ? { art: d.id, weapon: h.weapon, mate: p.uid } : null; }; const r = pair(d.kind, d.mate!) ?? pair(d.mate!, d.kind); return r ? [r] : []; })]; };
 export const propsOf = (b: Battle): Pickable[] => b.props.map((id) => ({ art: id, weapon: null }));
 /** リールの腕前。合体技は、ふたりのうち得意なほうで止める */
-export const aimOf = (g: Game, b: Battle, p: Pick<Plan, 'who' | 'art' | 'mate'>): number => { const a = ARTS[p.art]!; const m = memberOf(g, find(b, p.who)); const n = skillOf(m, a.kind); if (!p.mate || !a.mate) return n; const o = memberOf(g, find(b, p.mate)); return Math.max(n, skillOf(m, a.mate), skillOf(o, a.kind), skillOf(o, a.mate)); };
+export const aimOf = (g: Game, b: Battle, p: Pick<Plan, 'who' | 'art' | 'mate'>): number => { const a = ARTS[p.art]!; const m = memberOf(g, find(b, p.who)); const n = skillOf(m, a.kind); if (!p.mate || !a.mate) return n; const o = memberOf(g, find(b, p.mate)); if (p.art.startsWith('h:')) /* 恋仲の技は、ふたりのいちばんの腕で止める */ return Math.max(...[m, o].flatMap((x) => Object.values(sheetOf(x).skills)), 1); return Math.max(n, skillOf(m, a.mate), skillOf(o, a.kind), skillOf(o, a.mate)); };
 export const heatOf = (plan: Plan[]) => plan.reduce((n, p) => n + (ARTS[p.art]?.heat ?? 0), 0);
 export const nameOfAct = (id: string) => ARTS[id]?.name ?? MOVE[id]?.name ?? id;
 const itemOf = (id: string) => (id.startsWith('i:') ? (id.slice(2) as ItemId) : null);

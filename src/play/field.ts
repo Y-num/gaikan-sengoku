@@ -25,6 +25,7 @@ import { ELEM, BLOCK, TRAP_NAME } from '../saga/kinds';
 import { interpret, ruleLocal, type Ruling } from '../gm/gm';
 import { BEAST, CELL } from '../saga/cells';
 import { SEQUELS } from '../saga/happenings';
+import { confide } from '../saga/heart';
 import { sfx } from '../audio/sfx';
 import { act, askBrace, askReel, bump, keep, markWon, open, say, screenOf, set, sleep, talk, toast, ui, views, type Fin } from './store';
 import { beginBattle } from './battle';
@@ -191,7 +192,7 @@ export const passEvent = () => act(async () => { const e = ui.event; if (e && e.
 /** 結果を読み終えたら、続きがあれば続ける */
 export const closeEvent = () => act(async () => { const next = ui.event?.result?.next; const it = next && trip().meet === null ? SEQUELS[next] : undefined; if (it) { sfx('page'); set({ event: { cell: null, it, result: null } }); return; } set({ event: null }); refresh(); await pass(); await look(); });
 async function settle(c: Choice, ck: T.Check, gentle: boolean) {
-  const g = G(); const t = trip(); const foe = t.meet; const r = T.choose(g, c, await roll(ck), ck, gentle); const e = ui.event; if (e && e.cell !== null) t.cells[e.cell]!.done = true; T.log(t, r.text.split('\n')[0]!); if (r.tone === 'good' && c.deed) tally('feat'); refresh();
+  const g = G(); const t = trip(); const foe = t.meet; const r = T.choose(g, c, await roll(ck), ck, gentle); const e = ui.event; if (e && e.cell !== null) t.cells[e.cell]!.done = true; T.log(t, r.text.split('\n')[0]!); if (r.tone === 'good' && c.deed) tally('feat'); if (c.deed === 'love' && !g.run) { const close = confide(g, c.label, r.tone === 'good'); if (close) r.bits.push(close); } refresh();
   const hail = async () => { if (!r.joined) return; sfx('victory'); await sleep(700); await talk([[r.joined, PERSON[r.joined]!.say.join]], g.party.includes(r.joined) ? '仲間が加わった' : '仲間が街で待っている'); };
   if (e) { set({ event: { ...e, result: r } }); keep(); await views.board?.flip(r.flips.length); await hail(); return; }
   if (t.works?.some((w) => w.at === t.at && w.n === 0) && c.good?.work && r.tone === 'good') sfx('gong');

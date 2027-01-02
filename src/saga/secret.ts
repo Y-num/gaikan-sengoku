@@ -33,6 +33,11 @@ export const DUOS: Art[] = [
   d('fist', 'water', 'アクアブレイク', '水をまとう拳。敵を濡らす', 'water', 1.9, ill('wet', 3)), d('fist', 'fire', 'バーンナックル', '燃える拳で2回殴る', 'fire', 1.05, { hits: 2, ...ill('burn', 3) }),
   d('fire', 'wood', 'ファイアストーム', '火の竜巻が、敵すべてを焼く', 'fire', 1.6, { all: true, ...ill('burn', 3) }), d('water', 'metal', 'ボルトスコール', '雷まじりの雨が、敵すべてを打つ', 'metal', 1.3, { all: true, lp: 3, ...ill('stun', 1, 0.4) }), d('water', 'earth', 'マッドスライド', '泥が敵すべてをのみ、攻めを弱める', 'earth', 1.3, { all: true, poise: 2, ...ill('weak', 3) }), d('water', 'wood', 'ヒーリングウィンド', '味方すべてのHPをなおし、攻めを上げる', 'heal', 1.7, { all: true, aid: 'heal', also: 'might' }),
 ];
+/** 恋仲のふたりが、並んで戦うときだけ出せる。得意な技能は問わない */
+export const HEART_ARTS: Record<'lover' | 'wed', Art> = {
+  lover: { ...base, id: 'h:lover', name: '背中合わせ', desc: '味方すべての攻めを上げ、傷をなおす', kind: 'water', mate: 'fire', fx: 'heal', power: 1.5, heat: 35, all: true, aid: 'might', also: 'heal', more: 1 },
+  wed: { ...base, id: 'h:wed', name: '誓いの一撃', desc: 'ふたりの全部をのせて、敵ひとりに2回打ちこむ', kind: 'sword', mate: 'fire', fx: 'slash', power: 2.2, heat: 50, hits: 2, lp: 4, poise: 2.2 },
+};
 const p = (id: string, at: Terrain[], name: string, desc: string, kind: Arms | Elem, fx: string, power: number, re: RegExp, more: Partial<Art> = {}): Art & { at: Terrain[]; re: RegExp } => ({ ...base, id: `p:${id}`, at, re, name, desc, kind, fx, power, prop: true, ...more });
 /** その場にある物。1つの戦いで1度だけ使える */
 export const PROPS = [
@@ -55,4 +60,4 @@ export const WHIMS = [
   x('tie', 'しばりあげ', 'しばって動きを止める', 'dagger', 'pierce', 0.4, /しば|縛|縄|ロープ|ひも|からめ/, ill('stun', 1, 0.8)), x('weakspot', '弱い所ねらい', '急所をあらわにする', 'dagger', 'stab', 0.9, /弱い所|弱そう|急所|目を狙|目をねら|隙|すき/, { lp: 2, ...ill('mark', 3) }),
   x('behind', '背後とり', '後ろに回りこんで打つ', 'dagger', 'stab', 1.4, /後ろ|背後|裏|回りこ|回り込/, { lp: 3, poise: 1.6 }),
 ];
-export const SECRETS: Art[] = [...ULTS, ...DUOS, ...PROPS, ...WHIMS];
+export const SECRETS: Art[] = [...ULTS, ...DUOS, ...Object.values(HEART_ARTS), ...PROPS, ...WHIMS];

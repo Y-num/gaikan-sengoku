@@ -9,6 +9,7 @@ import { sheetOf, skillOf } from './grow';
 import { KNOW_MAX, knows as skilled, learn } from './learn';
 import { nameOf, PERSON } from './people';
 import { KIN, adult, kinOf, townOfKin } from './kin';
+import { partWith } from './heart';
 import { SEAT, topSeat } from './tower';
 import { townName } from './towns';
 import { check, type Check } from './trip';
@@ -125,7 +126,7 @@ export function riteLack(g: Game, id: string): string | null {
 }
 export function riteCheck(g: Game, id: string, step: number): Check {
   const love = g.life?.ties[id]?.love ?? 0; const mate = !!g.members[id]; const calm = Math.min(2, Math.floor(didOf(g, 'soul') / 3)) + (loreOf(g) >= 4 ? 1 : 0); const title = `${nameIn(g, id)}　${stepName(id, step)}`; const by = (k: Kind, n: number) => check(g, k, Math.max(1, n), title, best(g, k, id));
-  return step === 0 ? (!mate && love >= 60 ? by('talk', 2) : by('sneak', mate ? 4 : 4 + Math.floor(heatOf(g, townOfKin(id)) / 40))) : step === 1 ? by('build', 5 - calm) : step === 2 ? by('talk', 5 - calm - (love >= 60 ? 1 : 0)) : by('lore', 7 - calm - Math.floor(plantOf(g, 'furnace') / 3));
+  return step === 0 ? (love >= 60 ? by('talk', 2) : by('sneak', mate ? 4 : 4 + Math.floor(heatOf(g, townOfKin(id)) / 40))) : step === 1 ? by('build', 5 - calm) : step === 2 ? by('talk', 5 - calm - (love >= 60 ? 1 : 0)) : by('lore', 7 - calm - Math.floor(plantOf(g, 'furnace') / 3));
 }
 /** いま支度を進められないときの理由。連れ出したあとは、工房でしか進められない */
 export const stepLack = (g: Game): string | null => { const r = g.dark?.rite; return !r ? '支度をしていない' : riteDone(g) ? 'きょうはここまで' : r.step > 0 && g.at !== g.dark!.base ? `${townName(g.dark!.base!)}の工房で` : r.step === 0 && KIN(r.id) && townOfKin(r.id) !== g.at ? `${townName(townOfKin(r.id))}にいる` : null; };
@@ -138,7 +139,7 @@ const mark = (g: Game, r: Rite) => { r.did = r.day === g.day ? r.did + 1 : 1; r.
 /** 支度を1つ進める。しくじると段がもどり、大しくじりなら逃げられる */
 export function stepRite(g: Game, grade: Grade): Deed {
   const d = darkOf(g); const r = d.rite; const no = stepLack(g); if (!r || no) return deny(no ?? ''); const nm = nameIn(g, r.id); const last = r.step === STEPS.length - 1; if (!isPerson(g, r.id)) { d.rite = null; return deny('もういない'); } mark(g, r);
-  if (!won(grade)) { const boom = grade === 'bomb'; whisper(g, r.id, boom ? 24 : 8); if (boom && (r.step === 0 || last)) { d.rite = null; const t = lifeOf(g).ties[r.id]; if (t) { t.love = 0; t.fear = 100; } return { ok: false, boom, text: `${nm}は目をさまし、${g.members[r.id] ? '何も言わずに部屋を出ていった。翌朝の食卓で、目が合わなかった。' : '裸足のまま逃げた。'}支度は水の泡になった。` }; } if (boom) r.step -= 1; return { ok: false, boom, text: boom ? '型にひびが入った。1つ前からやり直しだ。' : ['物音に、人が出てきた。きょうは引きあげた。', '型は、輪郭だけを残してくずれた。', `${nm}は、最後のひとことを飲みこんだ。`, '光は集まりかけて、散った。'][r.step]! }; }
+  if (!won(grade)) { const boom = grade === 'bomb'; whisper(g, r.id, boom ? 24 : 8); if (boom && (r.step === 0 || last)) { d.rite = null; if (g.members[r.id]) { partWith(g, r.id); lifeOf(g).ties[r.id] = { love: 0, fear: 100 }; } const t = lifeOf(g).ties[r.id]; if (t) { t.love = 0; t.fear = 100; } return { ok: false, boom, text: `${nm}は目をさまし、${g.members[r.id] ? '何も言わずに部屋を出ていった。翌朝の食卓で、目が合わなかった。' : '裸足のまま逃げた。'}支度は水の泡になった。` }; } if (boom) r.step -= 1; return { ok: false, boom, text: boom ? '型にひびが入った。1つ前からやり直しだ。' : ['物音に、人が出てきた。きょうは引きあげた。', '型は、輪郭だけを残してくずれた。', `${nm}は、最後のひとことを飲みこんだ。`, '光は集まりかけて、散った。'][r.step]! }; }
   if (!last) { const text = [`${nm}は、もう工房にいる。`, '型は寸分たがわず取れた。まつげの1本まで。', `${nm}は、だれにも話したことのない話をした。それで、ほどけた。`][r.step]!; r.step += 1; whisper(g, r.id, 2); return { ok: true, text }; }
   d.rite = null; const s = take(g, r.id, grade === 'great'); return { ok: true, text: `光がおさまると、${s.name}のいた所に、両手で包めるほどの結晶があった。` };
 }
@@ -146,7 +147,7 @@ export function stepRite(g: Game, grade: Grade): Deed {
 export const dropRite = (g: Game) => { const r = g.dark?.rite; if (!r) return; const t = g.life?.ties[r.id]; if (t) { t.fear = Math.min(100, t.fear + 30); t.love = Math.max(0, t.love - 20); } g.dark!.rite = null; };
 function take(g: Game, id: string, great: boolean): Soul {
   const d = darkOf(g); d.n.soul += 1; const m = g.members[id]; let s: Soul;
-  if (m) { const x = sheetOf(m).stats; const stat = STATS.reduce((a, b) => (x[b] > x[a] ? b : a)); m.arms = [null, null]; m.wear = [null, null]; delete g.members[id]; g.party = g.party.filter((p) => p !== id); if (!d.gone.includes(id)) d.gone.push(id); s = { id, name: nameOf(id), role: PERSON[id]!.epithet, at: g.at, day: g.day, stat, pow: 3 + Number(great), member: m }; }
+  if (m) { const x = sheetOf(m).stats; const stat = STATS.reduce((a, b) => (x[b] > x[a] ? b : a)); m.arms = [null, null]; m.wear = [null, null]; delete g.members[id]; g.party = g.party.filter((p) => p !== id); partWith(g, id); if (!d.gone.includes(id)) d.gone.push(id); s = { id, name: nameOf(id), role: PERSON[id]!.epithet, at: g.at, day: g.day, stat, pow: 3 + Number(great), member: m }; }
   else { const k = kinOf(g, id)!; const l = lifeOf(g); const t = (l.ties[id] ??= { love: 0, fear: 0 }); if (l.mate?.id === id) delete l.mate; t.st = 'soul'; t.lost = g.day; s = { id, name: k.name, role: k.role, at: k.at, day: g.day, stat: k.stat, pow: (k.head ? 2 : 1) + Number(great) }; addHeat(g, k.at, 14 * (1 - plantOf(g, 'cellar') * 0.2)); }
   d.souls.push(s); for (const o of Object.values(g.members)) refit(g, o); return s;
 }

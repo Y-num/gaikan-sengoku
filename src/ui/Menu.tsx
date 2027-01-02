@@ -30,11 +30,14 @@ import { QuestLog } from './World';
 import { Books } from './Learn';
 import { MemberSheet } from './Member';
 import { CurioRow } from './Curio';
+import { LoveRow } from './Heart';
+import { rowNow } from '../saga/heart';
+import { tieOf } from '../saga/life';
 
 export type Page = 'home' | 'crew' | 'bag' | 'quest' | 'hall';
 const NAME: Record<Page, string> = { home: 'メインメニュー', crew: '仲間', bag: '持ち物', quest: 'クエスト', hall: '記録' };
 /** 仲間のことで、できることがあるか */
-const crewNews = (g: Game) => bondsNow(g).length > 0 || Object.values(g.members).some((m) => forkAt(m) >= 0) || g.party.some((id) => keysOf(g.members[id]!) > 0 || (!g.trip && !rankLock(g, g.members[id]!)));
+const crewNews = (g: Game) => bondsNow(g).length > 0 || !!rowNow(g) || Object.values(g.members).some((m) => forkAt(m) >= 0) || g.party.some((id) => keysOf(g.members[id]!) > 0 || (!g.trip && !rankLock(g, g.members[id]!)));
 export const MenuButton = ({ g, onClick }: { g: Game; onClick: () => void }) => <button className="menu-btn" onClick={onClick}><svg width="17" height="17" viewBox="0 0 17 17" aria-hidden><path d="M2 4h13M2 8.5h13M2 13h13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg><span>メインメニュー</span>{(crewNews(g) || (!g.trip && !g.run && g.quests.some((q) => ready(g, q)))) && <i className="news-dot" />}</button>;
 
 export function MainMenu({ first, onClose, onHelp, onSettings, make, onMap }: { onMap: (id: string) => void; first: Page; onClose: () => void; onHelp: () => void; onSettings: () => void; make: (id?: string) => void }) {
@@ -49,8 +52,8 @@ export function MainMenu({ first, onClose, onHelp, onSettings, make, onMap }: { 
         {g.run && <CurioRow ids={g.run.curios} spent={g.run.spent} />}
         <nav className="menu-list" aria-label="メインメニュー">{items.map(([p, pic, sub, news]) => <button key={p} onClick={() => go(p)}><Pic n={pic} size={30} /><span><b>{NAME[p]}</b><small>{sub}</small></span>{news && <i className="news-dot" />}</button>)}</nav>
         <div className="row menu-foot"><button className="btn" onClick={onHelp}>あそびかた</button><button className="btn" onClick={onSettings}>設定</button></div></>}
-      {page === 'crew' && <><h3>旅立つ仲間　<small>{g.party.length}/{PARTY}人</small></h3>
-          {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).filter((m) => !out || g.party.includes(m.id)).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b>{p.name}<small>{p.epithet}</small></b><small><i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i>HP{s.max}　LP{s.maxLp}{(keysOf(m) > 0 || !rankLock(g, m)) && <em className="news">{keysOf(m) ? 'スロットを開けられる' : 'ランクアップできる'}</em>}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : out ? null : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}
+      {page === 'crew' && <><LoveRow g={g} /><h3>旅立つ仲間　<small>{g.party.length}/{PARTY}人</small></h3>
+          {Object.values(g.members).sort((a, b) => Number(!g.party.includes(a.id)) - Number(!g.party.includes(b.id))).filter((m) => !out || g.party.includes(m.id)).map((m) => { const s = sheetOf(m); const p = PERSON[m.id]!; const inn = g.party.includes(m.id); return <div key={m.id} className={`crew ${inn ? 'in' : ''}`}><button className="crew-main" onClick={() => { sfx('tap'); setWho(m.id); }}><Face id={m.id} size={48} /><span><b className={tieOf(g, m.id).st ?? ''}>{p.name}<small>{p.epithet}</small></b><small><i className={`rank mini r${m.rank}`}>{RANKS[m.rank]}</i>HP{s.max}　LP{s.maxLp}{(keysOf(m) > 0 || !rankLock(g, m)) && <em className="news">{keysOf(m) ? 'スロットを開けられる' : 'ランクアップできる'}</em>}</small><span className="marks">{m.board.map((x, i) => (x ? <Mark key={i} k={x.kind} size={19} /> : null))}</span></span></button>{m.id === g.hero ? <span className="lead">主人公</span> : out ? null : <button className="btn" onClick={() => { if (toggleParty(g, m.id)) { sfx('confirm'); keep(); bump(); } else { sfx('cancel'); toast(`旅立てるのは${PARTY}人までです`); } }}>{inn ? '休ませる' : '連れていく'}</button>}</div>; })}
           {!out && <><button className="row call" disabled={g.made.length >= MADE_MAX} onClick={() => make()}><span><b>仲間をつくる</b><small>いま{g.made.length}/{MADE_MAX}人　{madeCost(g) ? `支度金 ${madeCost(g)}` : '1人目は無料'}</small></span><em>つくる</em></button><Roster g={g} /><Bonds g={g} /></>}</>}
       {page === 'bag' && <Holdings g={g} open={setWho} />}
       {page === 'quest' && <QuestLog g={g} busy={busy} out={out} show={onMap} />}

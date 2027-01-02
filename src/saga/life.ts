@@ -5,7 +5,7 @@ import { bestSkill, sheetOf, skillOf } from './grow';
 import { refit } from './gear';
 import { nameOf } from './people';
 import { addHeat, heatOf, isGlass, lifeOf } from './dark';
-import { EMPTY_HH, TRAIT, adult, homeOfKin, homesOf, kinOf, townOfKin, type Home, type Kin, type Trait } from './kin';
+import { EMPTY_HH, TRAIT, adult, homeOfKin, homesOf, KIN, kinOf, townOfKin, type Home, type Kin, type Trait } from './kin';
 import { TOWN, WARE } from './wares';
 import { dropWare } from './towns';
 import { check, type Check } from './trip';
@@ -14,8 +14,8 @@ import { clamp, hashPick, hashStr, pick } from './rng';
 const won = (x: Grade) => x === 'great' || x === 'good';
 const NONE: Tie = { love: 0, fear: 0 };
 export const tieOf = (g: Game, id: string): Tie => g.life?.ties[id] ?? NONE;
-const edit = (g: Game, id: string): Tie => (lifeOf(g).ties[id] ??= { love: 0, fear: 0 });
-const warm = (g: Game, id: string, n: number) => { const t = edit(g, id); t.love = clamp(Math.round(t.love + n), 0, 100); }; const scare = (g: Game, id: string, n: number) => { const t = edit(g, id); t.fear = clamp(Math.round(t.fear + n), 0, 100); };
+export const edit = (g: Game, id: string): Tie => (lifeOf(g).ties[id] ??= { love: 0, fear: 0 });
+export const warm = (g: Game, id: string, n: number) => { const t = edit(g, id); t.love = clamp(Math.round(t.love + n), 0, 100); }; const scare = (g: Game, id: string, n: number) => { const t = edit(g, id); t.fear = clamp(Math.round(t.fear + n), 0, 100); };
 export const gone = (g: Game, id: string) => tieOf(g, id).st === 'soul';
 /** 家にいまいる者 */
 export const inHome = (g: Game, h: Home) => h.kin.filter((k) => !gone(g, k.id));
@@ -39,7 +39,7 @@ export const ACT: Record<Act, { name: string; /** 大人にだけ */ grown?: tru
 export const LOVER_AT = 60; export const WED_AT = 85; export const COLD = 25;
 export const ringCost = (g: Game) => 800 + TOWN[g.at]!.level * 350;
 export const doneToday = (g: Game, id: string, a: string) => { const t = tieOf(g, id); return t.day === g.day && !!t.acts?.includes(a); };
-const use = (g: Game, id: string, a: string) => { const t = edit(g, id); if (t.day !== g.day) { t.day = g.day; t.acts = []; } (t.acts ??= []).push(a); };
+export const use = (g: Game, id: string, a: string) => { const t = edit(g, id); if (t.day !== g.day) { t.day = g.day; t.acts = []; } (t.acts ??= []).push(a); };
 /** その人に出せる行動。見せる物だけを返す */
 export function actsFor(g: Game, k: Kin): Act[] {
   if (gone(g, k.id)) return []; if (!adult(k)) return ['talk', 'gift']; const t = tieOf(g, k.id); const m = mateOf(g, k);
@@ -65,8 +65,8 @@ export const purseOf = (g: Game, k: Kin) => Math.round((18 + TOWN[k.at]!.level *
 export type Gift = { t: 'item'; id: ItemId } | { t: 'ware'; id: string };
 const TOKENS: ItemId[] = ['food', 'cloth', 'salve', 'whet'];
 /** 渡せる物。喜ぶ物が先に来る */
-export function giftsFor(g: Game, k: Kin): Gift[] { const l: Gift[] = [...TOKENS.filter((i) => g.bag[i] > 0).map((id): Gift => ({ t: 'item', id })), ...Object.keys(g.goods).filter((w) => g.goods[w]! > 0 && WARE[w]?.town !== k.at).map((id): Gift => ({ t: 'ware', id }))]; return l.sort((a, b) => Number(loves(k, b)) - Number(loves(k, a))); }
-export const giftName = (x: Gift) => (x.t === 'item' ? ITEMS[x.id].name : WARE[x.id]!.name); export const loves = (k: Kin, x: Gift) => (k.like === 'ware' ? x.t === 'ware' : x.t === 'item' && x.id === k.like);
+export function giftsFor(g: Game, k: Pick<Kin, 'like'> & { at?: string }): Gift[] { const l: Gift[] = [...TOKENS.filter((i) => g.bag[i] > 0).map((id): Gift => ({ t: 'item', id })), ...Object.keys(g.goods).filter((w) => g.goods[w]! > 0 && WARE[w]?.town !== k.at).map((id): Gift => ({ t: 'ware', id }))]; return l.sort((a, b) => Number(loves(k, b)) - Number(loves(k, a))); }
+export const giftName = (x: Gift) => (x.t === 'item' ? ITEMS[x.id].name : WARE[x.id]!.name); export const loves = (k: Pick<Kin, 'like'>, x: Gift) => (k.like === 'ware' ? x.t === 'ware' : x.t === 'item' && x.id === k.like);
 const likeText = (k: Kin) => (k.like === 'ware' ? 'よその街の珍しい品' : ITEMS[k.like].name);
 
 /* ───── 話 ───── */
@@ -153,13 +153,13 @@ export function takeHome(g: Game, h: Home | null, w: Way, r: Grade = 'good'): Sa
   own(); addHeat(g, h.at, w === 'con' ? 16 : 34); for (const k of all) { warm(g, k.id, -50); scare(g, k.id, w === 'oust' ? 35 : 10); } return { ok: true, lines: w === 'con' ? ['署名は3か所。3か所目の下に、小さな字があった。だれも読まなかった。', 'その晩から、家族は宿で寝ている。'] : ['荷車は1台で足りた。足りない物を、だれも言い出さなかった。', 'かまどには、まだ火が残っている。'], up: `${h.name}を自分の家にした` };
 }
 export const myHome = (g: Game, at = g.at): Home | null => { const m = mine(g, at); return m && m.hh !== EMPTY_HH ? homesOf(g, at)[m.hh] ?? null : null; };
-export const homeName = (g: Game, at = g.at): string => { const m = mine(g, at); const h = myHome(g, at); return !m ? '' : m.by === 'wed' ? `${g.life?.mate?.name ?? h?.name ?? ''}と暮らす家` : h ? `もとの${h.name}` : '自分の家'; };
+export const homeName = (g: Game, at = g.at): string => { const m = mine(g, at); const h = myHome(g, at); return !m ? '' : m.by === 'wed' && g.life?.mate && KIN(g.life.mate.id)?.at === at ? `${g.life.mate.name}と暮らす家` : h ? `もとの${h.name}` : '自分の家'; };
 /** 家を返す。工房のある家と、伴侶の家は返せない */
 export function returnHome(g: Game): Said { const m = mine(g); if (!m) return say(false, '家がない'); if (g.dark?.base === g.at) return say(false, '工房がある'); if (m.by === 'wed') return say(false, '伴侶の家'); const h = myHome(g); delete lifeOf(g).homes[g.at]; if (!h || m.by === 'empty') { const n = Math.round(emptyCost(g) * 0.5); g.gold += n; return { ok: true, lines: ['鍵を、次の人に渡した。'], got: `お金+${n}` }; } if (m.by === 'buy') { const n = Math.round(homePrice(g, h) * 0.5); g.gold += n; return { ok: true, lines: [`${h.kin[0]!.name}は、北の角を見て、それから笑った。`], got: `お金+${n}` }; } addHeat(g, g.at, -25); for (const k of inHome(g, h)) { warm(g, k.id, 15); scare(g, k.id, -25); } return say(true, '鍵を返すと、家の者は礼を言いかけて、やめた。'); }
 /** 貸し賃。家は、使っていない間もかせぐ */
 export const rentOf = (at: string) => 8 + TOWN[at]!.level * 9;
 /** きょうの実入りと、時のうつろい */
-export function dayLife(g: Game) { const l = g.life; if (!l) return; for (const at of Object.keys(l.homes)) if (!isGlass(g, at)) g.gold += rentOf(at); for (const at of Object.keys(l.heat)) addHeat(g, at, -5); for (const t of Object.values(l.ties)) { if (t.fear > 0 && g.day % 3 === 0) t.fear -= 1; if (t.st === 'lover' && g.day % 4 === 0) t.love = Math.max(30, t.love - 1); if (t.day !== undefined && t.day < g.day) { delete t.day; delete t.acts; } } }
+export function dayLife(g: Game) { const l = g.life; if (!l) return; for (const at of Object.keys(l.homes)) if (!isGlass(g, at)) g.gold += rentOf(at); for (const at of Object.keys(l.heat)) addHeat(g, at, -5); for (const [id, t] of Object.entries(l.ties)) { if (t.fear > 0 && g.day % 3 === 0) t.fear -= 1; /* いっしょに旅をする仲間の心は、離れない */ if (t.st === 'lover' && KIN(id) && g.day % 4 === 0) t.love = Math.max(30, t.love - 1); if (t.day !== undefined && t.day < g.day) { delete t.day; delete t.acts; } } }
 
 /* ───── 店番 ───── */
 /** 店や鍛冶場に立つ者。主人がいなければ、家の大人が代わる */
