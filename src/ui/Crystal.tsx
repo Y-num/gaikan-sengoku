@@ -29,7 +29,7 @@ export const GemLine = ({ g }: { g: Game }) => <ul className="gem-line">{SIZES.m
 export function LoreDesk({ g, busy }: { g: Game; busy: boolean }) {
   const [res, setRes] = useState<Deed | null>(null); const x = nextLore(g); const no = loreLack(g); const n = loreOf(g);
   const go = () => act(async () => { if (loreLack(g)) return; setRes(null); const r = research(g, await roll(loreCheck(g))); setRes(r); settleDeed(r, 'lore', true); });
-  return <div className="brew crystal"><header><Gem c="#8fdcf2" /><b>{x ? x.name : '結晶の術'}</b><em><Pips n={n} of={LORES.length} /></em></header>{x && <p>{x.gives}</p>}<Out x={res} />
+  return <div className="brew crystal"><header><Gem c="#8fdcf2" /><b>{x ? x.name : '結晶の術'}</b></header>{x && <p>{x.gives}</p>}<Out x={res} />
     {x && <><Needs list={loreNeeds(g, x)} /><button className="btn main" disabled={busy || !!no} onClick={() => void go()}>研究する<small>{no ?? `${nameOf(loreCheck(g).who)}　成功の目 ${loreCheck(g).rate}%`}</small></button></>}
     {n > 0 && <ul className="lore-list">{LORES.slice(0, n).map((l) => <li key={l.name}><b>{l.name}</b><small>{l.gives}</small></li>)}</ul>}</div>;
 }
@@ -48,7 +48,7 @@ export function GemUse({ g }: { g: Game }) {
 
 /* ───── 施設 ───── */
 export function Plants({ g }: { g: Game }) {
-  return <><GemLine g={g} />{PLANT_IDS.map((id) => { const p = PLANTS[id]; const n = plantOf(g, id); const no = plantLack(g, id); const top = n >= PLANT_TOP[id]; return <div key={id} className="brew crystal plant"><header><b>{p.name}</b><em><Pips n={n} of={PLANT_TOP[id]} /></em></header>{n > 0 && <p>{p.what(n)}</p>}{!top && <><p className="next">{n + 1}段　{p.what(n + 1)}</p><Needs list={plantNeeds(g, id)} /><button className="btn" disabled={!!no} onClick={() => { const r = build(g, id); toast(r.text); settleDeed(r, 'plant', true); }}>{n ? '大きくする' : '建てる'}{no && <small>{no}</small>}</button></>}</div>; })}</>;
+  return <><GemLine g={g} />{PLANT_IDS.filter((id) => plantOf(g, id) > 0 || loreOf(g) >= (id === 'cellar' ? 2 : id === 'case' ? 3 : 1)).map((id) => { const p = PLANTS[id]; const n = plantOf(g, id); const no = plantLack(g, id); const top = n >= PLANT_TOP[id]; return <div key={id} className="brew crystal plant"><header><b>{p.name}</b><em><Pips n={n} of={PLANT_TOP[id]} /></em></header>{n > 0 && <p>{p.what(n)}</p>}{!top && <><p className="next">{n + 1}段　{p.what(n + 1)}</p><Needs list={plantNeeds(g, id)} /><button className="btn" disabled={!!no} onClick={() => { const r = build(g, id); toast(r.text); settleDeed(r, 'plant', true); }}>{n ? '大きくする' : '建てる'}{no && <small>{no}</small>}</button></>}</div>; })}</>;
 }
 
 /* ───── 人の結晶 ───── */

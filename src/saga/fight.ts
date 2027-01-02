@@ -20,6 +20,7 @@ import { hardOf } from './cells';
 import { LV_RATE } from './reel';
 import { mark, spendBoon } from './trip';
 import { chance, clamp, irand, pick, rnd, shuffle } from './rng';
+import { known, type Veil } from './unveil';
 import { AIM, AIMS, FORM, SPECIAL, SPECIALS, isWeak, reactOf, shakyOf, weakOf } from './tactics';
 import { PROPS } from './secret';
 import { PLACES, elemRate } from './places';
@@ -38,6 +39,8 @@ export const HEAT_MAX = 100;
 export const warm = (b: Battle, n: number) => { b.heat = clamp(b.heat + n * (n > 0 ? 1 + FORM[b.form]!.heat / 100 : 1), 0, HEAT_MAX); };
 const NO: Record<Stat, number> = { str: 0, skl: 0, spd: 0, mnd: 0, mag: 0, vit: 0 };
 
+/** まだ知らない手は、戦いの目標にしない */
+const AIM_VEIL: Partial<Record<string, Veil>> = { react: 'ult', ult: 'ult', duo: 'ult', prop: 'props', move: 'moves' };
 export function startBattle(g: Game, k: Token): Battle {
   const t = g.trip!; const fighters: Fighter[] = [];
   for (const id of g.party) { const m = g.members[id]!; if (m.lp <= 0 || !present(t, id)) continue; const s = sheetOf(m); fighters.push({ uid: `a:${id}`, ref: id, name: nameOf(id), side: 'ally', hp: m.hp, max: s.max, lp: m.lp, maxLp: s.maxLp, stats: { ...s.stats }, atk: 0, def: s.stats.vit, rank: 0, ail: {}, out: false, boss: false, mod: s.mod, lp0: m.lp }); }
@@ -45,7 +48,7 @@ export function startBattle(g: Game, k: Token): Battle {
   k.foes.forEach((id, i) => { const f = FOES[id]!; const n = seen.get(id) ?? 0; seen.set(id, n + 1); const cut = (1 - hurtOf(k)) * (pet ? 0.8 : 1); const top = Math.round(f.hp * power * rise * (id.startsWith('B:') ? TOUGH.bossHp * (1 + down * TOUGH.deepBoss) : TOUGH.hp * (1 + down * TOUGH.deepHp)) * (1 + f.rank * TOUGH.rise)); const lp = f.lp + (id.startsWith('B:') ? TOUGH.bossLp + Math.floor(f.rank * 0.8) + Math.floor((t.tale.floor ?? 0) / 6) : Math.floor(f.rank / 3)); const hp = Math.round(top * cut); fighters.push({ uid: `f:${i}`, ref: id, name: f.name + (same.get(id)! > 1 ? 'ABCDE'[n] : ''), side: 'foe', hp, max: top, lp, maxLp: lp, stats: { ...NO, spd: f.spd }, atk: Math.round(f.atk * power ** 0.86 * rise * TOUGH.atk * (id.startsWith('B:') ? 1 : TOUGH.mob) * (1 + down * TOUGH.deep) * (1 + f.rank * TOUGH.rise)), def: Math.round(f.def * power ** 0.35), rank: f.rank, ail: Object.fromEntries(sapsOf(k).map((a) => [a, a === 'stun' ? 1 : 3])), out: false, boss: id.startsWith('B:'), lp0: lp }); if (i === 0 && k.elite) raise(fighters[fighters.length - 1]!, k.elite, f.moves ?? 1); });
   for (const f of fighters) if (f.side === 'foe') { f.firm = f.poise = f.boss ? 120 + f.rank * 16 : (f.elite ? 1.5 : 1) * (34 + f.rank * 7); forecast(f, 1); }
   const land = PLACES[t.tale.place]!.terrain; const b: Battle = { id: `${t.tale.id}-${t.turn}-${k.id}`, place: t.tale.place, fighters, round: 1, elems: { ...t.elems }, cuts: [], result: null, boss: k.boss, token: k.id, best: 0, kata: [], cracks: 0, fives: 0, heat: Math.min(60, 15 + (t.heat ?? 0)), form: 'line', traps: [], props: shuffle(PROPS.filter((x) => x.at.includes(land))).slice(0, k.boss ? 3 : 2).map((x) => x.id), tried: [], aim: '', tal: { react: 0, down: 0, ult: 0, duo: 0, prop: 0, weak: 0, held: 0, stole: 0, whim: 0, ails: [], who: [] } };
-  b.aim = pick(AIMS.filter((x) => !x.can || x.can(b))).id; savor(g, b); return b;
+  b.aim = pick(AIMS.filter((x) => (!x.can || x.can(b)) && (!AIM_VEIL[x.id] || known(g, AIM_VEIL[x.id]!)))).id; savor(g, b); return b;
 }
 export const side = (b: Battle, s: Fighter['side']) => b.fighters.filter((f) => f.side === s && !f.out);
 export const find = (b: Battle, uid: string) => b.fighters.find((f) => f.uid === uid)!;

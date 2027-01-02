@@ -7,7 +7,7 @@ import { ITEMS } from '../saga/goods';
 import { SCHOOLS } from '../saga/spells';
 import { RAR_MAX, RARITY } from '../saga/gear';
 import { goodsHard } from '../saga/game';
-import { SEAT, handles, seatHere, towerAt } from '../saga/tower';
+import { handles, seatHere, towerAt } from '../saga/tower';
 import { nameOf } from '../saga/people';
 import { roll } from '../play/field';
 import { honors, tally } from '../play/fame';
@@ -17,6 +17,7 @@ import { Mark } from './bits';
 import { GearRow } from './Gear';
 import { GemUse, LoreDesk } from './Crystal';
 import { loreOf } from '../saga/dark';
+import { known } from '../play/unveil';
 
 /** 選んでいる釜。作る物の id か、変成か、錬成 */
 export type Pot = string;
@@ -28,11 +29,11 @@ export function Alchemy({ g, busy, pot, setPot }: { g: Game; busy: boolean; pot:
   const cook = (id: string) => act(async () => { const b = BREW[id]!; if (brewLack(g, b)) return; setRes(null); done(id, brew(g, b, await roll(brewCheck(g, b))), 'brew'); });
   const melt = (a: Weapon, b: Weapon) => act(async () => { if (fuseLack(g, a, b)) return; setRes(null); done('fuse', fuse(g, a, b, await roll(fuseCheck(g, a)), goodsHard(g)), 'fuse'); });
   const fruit = res?.at === pot && <p className={`fruit ${res.x.ok ? '' : 'bad'}`} aria-live="polite">{res.x.text}</p>; const b = BREW[pot];
-  return <div className="bench"><h3>つくる物</h3><div className="shapes pots">{[...brewsAt(towerAt(g)!.id).map((x) => [x.id, x.name, x.seat] as const), ['turn', '魔素の変成', 1] as const, ...(towerAt(g)!.id === FUSE_AT ? [['fuse', '品の錬成', 2] as const] : []), ['gem', '結晶の術', 2] as const].map(([id, n, seat]) => <button key={id} className={`${pot === id ? 'on' : ''} ${seatHere(g) < seat ? 'far' : ''}`} aria-pressed={pot === id} onClick={() => open(id)}>{n}{seatHere(g) < seat && <small>{SEAT[seat]}</small>}</button>)}</div>
+  return <div className="bench"><h3>つくる物</h3><div className="shapes pots">{[...brewsAt(towerAt(g)!.id).map((x) => [x.id, x.name, x.seat] as const), ['turn', '魔素の変成', 1] as const, ...(towerAt(g)!.id === FUSE_AT ? [['fuse', '品の錬成', 2] as const] : []), ...(known(g, 'gem') ? [['gem', '結晶の術', 2] as const] : [])].filter(([, , seat]) => seat <= seatHere(g)).map(([id, n]) => <button key={id} className={pot === id ? 'on' : ''} aria-pressed={pot === id} onClick={() => open(id)}>{n}</button>)}</div>
     {b && (() => { const no = brewLack(g, b); const a = alchemist(g, b.el, b.seat); return <div className="brew" style={{ '--c': ELEM[b.el].color } as React.CSSProperties}><header><Mark k={b.el} size={26} /><b>{b.name}{'item' in b.out && b.out.n > 1 ? `×${b.out.n}` : ''}</b></header><p>{'gold' in b.out ? `お金 ${b.out.gold}` : `${ITEMS[b.out.item].desc}　持っている数 ${g.bag[b.out.item]}`}</p>{fruit}
       <ul className="lab-cost">{b.need > 0 && <li className={a.n < b.need ? 'no' : ''}>{KINDS[b.el].name}か工作 {b.need}</li>}{(Object.keys(b.items) as ItemId[]).map((k) => <li key={k} className={g.bag[k] < b.items[k]! ? 'no' : ''}>{ITEMS[k].name} {g.bag[k]}/{b.items[k]}</li>)}<Motes g={g} m={b.motes} /></ul>
       <button className="btn main" disabled={busy || !!no} onClick={() => void cook(b.id)}>錬金する<small>{no ?? `${nameOf(a.m.id)}　成功の目 ${brewCheck(g, b).rate}%`}</small></button></div>; })()}
-    {pot === 'gem' && <><LoreDesk g={g} busy={busy} />{loreOf(g) >= 1 && <GemUse g={g} />}</>}{pot === 'turn' && <Turn g={g} />}{pot === 'fuse' && <Fuse g={g} busy={busy} go={(x, y) => void melt(x, y)} res={fruit} />}</div>;
+    {pot === 'gem' && known(g, 'gem') && <><LoreDesk g={g} busy={busy} />{loreOf(g) >= 1 && <GemUse g={g} />}</>}{pot === 'turn' && <Turn g={g} />}{pot === 'fuse' && <Fuse g={g} busy={busy} go={(x, y) => void melt(x, y)} res={fruit} />}</div>;
 }
 function Turn({ g }: { g: Game }) {
   const [from, setFrom] = useState<Elem>(() => [...SCHOOLS].sort((a, b) => g.lab.motes[b] - g.lab.motes[a])[0]!); const mine = SCHOOLS.filter((e) => handles(g, e)); const [to, setTo] = useState<Elem>(() => [...mine].sort((a, b) => g.lab.motes[a] - g.lab.motes[b])[0]!); const ok = from !== to && g.lab.motes[from] >= TURN[0];

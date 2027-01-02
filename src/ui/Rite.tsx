@@ -1,4 +1,4 @@
-/** 研究の専用画面。魔法陣に結晶を置いて、溶け合わせて、連鎖させる */
+/** 研究の専用画面。魔法陣に珠を置いて、溶け合わせて、連鎖させる */
 import { useEffect, useRef, useState } from 'react';
 import type { Elem } from '../saga/types';
 import { ELEM, KINDS } from '../saga/kinds';
@@ -60,7 +60,7 @@ export function Rite({ onHelp }: { onHelp: () => void }) {
     <div className={`rite-foot ${res ? 'gone' : ''}`} ref={foot}>
       <ul className="rite-flow" aria-label="生まれる順">{R.FLOW.map((e) => <li key={e} style={{ '--c': ELEM[e].color } as React.CSSProperties} className={e === shownEl ? 'on' : shownEl && e === R.nextOf(shownEl) ? 'next' : ''}><Mark k={e} size={26} /></li>)}</ul>
       <div className="rite-stat"><span>のこり<b className={r.left <= 3 ? 'low' : ''}>{r.left}</b>手</span><span className="mudrow" aria-label={`濁り ${r.mud}/${r.mudMax}`}>濁り{Array.from({ length: r.mudMax }, (_, i) => <i key={i} className={i < r.mud ? 'on' : ''} />)}</span><span className={free <= 4 ? 'alarm' : ''}>空き<b>{free}</b></span></div>
-      <div className="rite-hand">{r.hand.map((x, i) => <button key={x.id} className={`${i === sel && !tool ? 'on' : ''} ${x.el}`} style={{ '--c': x.el === 'mud' || x.el === 'wild' ? '#c8b0ff' : ELEM[x.el].color } as React.CSSProperties} disabled={busy} aria-pressed={i === sel && !tool} aria-label={`${nameOf(x)}の結晶 ${x.lv}段`} onClick={() => { sfx('tap'); setTool(null); setFrom(-1); setSel(i); guide(i, null, -1); }}>{x.el === 'wild' || x.el === 'mud' ? <b className="wild">虹</b> : <Mark k={x.el} size={38} />}{x.lv > 1 && <em>{x.lv}</em>}</button>)}</div>
+      <div className="rite-hand">{r.hand.map((x, i) => <button key={x.id} className={`${i === sel && !tool ? 'on' : ''} ${x.el}`} style={{ '--c': x.el === 'mud' || x.el === 'wild' ? '#c8b0ff' : ELEM[x.el].color } as React.CSSProperties} disabled={busy} aria-pressed={i === sel && !tool} aria-label={`${nameOf(x)}の珠 ${x.lv}段`} onClick={() => { sfx('tap'); setTool(null); setFrom(-1); setSel(i); guide(i, null, -1); }}>{x.el === 'wild' || x.el === 'mud' ? <b className="wild">虹</b> : <Mark k={x.el} size={38} />}{x.lv > 1 && <em>{x.lv}</em>}</button>)}</div>
       <div className="rite-tools">{TOOLS.map(([id, name]) => <button key={id} className={`btn ${tool === id ? 'on' : ''}`} aria-pressed={tool === id} disabled={busy || r.tools[id] <= 0} onClick={() => { sfx('tap'); const t = tool === id ? null : id; setTool(t); setFrom(-1); guide(sel, t, -1); }}>{name}<small>{r.tools[id]}</small></button>)}<button className="btn main" disabled={busy || !past} onClick={done}>仕上げる</button></div>
     </div>
     {r.perks.length > 0 && <ul className="rite-perks" style={{ top: (top.current?.offsetHeight ?? 110) + 2 }}>{[...new Set(r.perks)].map((p) => <li key={p}>{R.PERK[p]!.name}{r.perks.filter((q) => q === p).length > 1 ? `×${r.perks.filter((q) => q === p).length}` : ''}</li>)}</ul>}

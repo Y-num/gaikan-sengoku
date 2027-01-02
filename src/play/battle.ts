@@ -17,6 +17,7 @@ import { nameOf } from '../saga/people';
 import { sfx } from '../audio/sfx';
 import { KATA_OF } from '../saga/kata';
 import { honors, tally, wonBattle } from './fame';
+import { known, knownAll, learned, meet } from './unveil';
 import { act, askReel, bump, keep, open, say, set, sleep, toast, ui, views } from './store';
 
 let before: string | null = null; let arts0 = 0;
@@ -34,10 +35,10 @@ export function addPlan(who: string, art: string, weapon: number | null, target?
 /** 陣形を変える。何度でも変えられる */
 export const array = (id: string) => { if (ui.phase !== 'plan' || !FORM[id]) return; sfx('tap'); B().form = id; views.battle?.sync(B()); bump(); };
 /** 自由に書いた作戦を、行動に直す。読みとれた分だけ並べる */
-export function command(text: string, cur: string | null): string { const b = B(); const r = readOrders(G(), b, text, ui.plan, ui.focus, cur); if (r.ok) { sfx('confirm'); tally('order'); set({ plan: r.plan }); if (r.form) array(r.form); } else sfx('cancel'); return r.said; }
+export function command(text: string, cur: string | null): string { const b = B(); const r = readOrders(G(), b, text, ui.plan, ui.focus, cur); if (r.ok) { sfx('confirm'); tally('order'); set({ plan: r.plan }); if (r.form) { meet('forms'); array(r.form); } if (r.plan.some((p) => isMove(p.art))) meet('moves'); } else sfx('cancel'); return r.said; }
 export const undo = () => { sfx('cancel'); set({ plan: ui.plan.slice(0, -1) }); };
 export const cutPlan = (i: number) => { if (ui.phase !== 'plan') return; sfx('cancel'); set({ plan: ui.plan.filter((_, k) => k !== i) }); };
-export const auto = () => { sfx('confirm'); const b = B(); const have = ui.plan; const full = advise(G(), b, have); const f = ui.focus; if (b.form === 'line') { b.form = bestForm(b, full); views.battle?.sync(b); } set({ plan: full.map((p, i) => (i < have.length || !ARTS[p.art] || ARTS[p.art]!.aid || !f || F.find(b, f).out ? p : { ...p, target: f })) }); };
+export const auto = () => { sfx('confirm'); const b = B(); const have = ui.plan; const full = advise(G(), b, have); const f = ui.focus; if (b.form === 'line' && known(G(), 'forms')) { b.form = bestForm(b, full); views.battle?.sync(b); } set({ plan: full.map((p, i) => (i < have.length || !ARTS[p.art] || ARTS[p.art]!.aid || !f || F.find(b, f).out ? p : { ...p, target: f })) }); };
 export const aim = (uid: string) => { if (ui.phase !== 'plan') return; const f = F.find(B(), uid); if (f.side !== 'foe' || f.out) return; sfx('tap'); set({ focus: uid }); };
 export const artsOfUid = (g: Game, uid: string) => { const f = F.find(ui.battle!, uid); return artsFor(g, g.members[f.ref]!); };
 
@@ -58,7 +59,7 @@ export const go = () => act(async () => {
   }
   if (held.length && !b.result) await show(F.unleash(g, b, held)); if (!b.result) await show(F.endRound(g, b, acted)); v?.mark(null, null); v?.sync(b);
   if (b.result === 'flee') { const t = g.trip!; if (b.back && breakOff(g, b)) { const k = t.tokens.find((x) => x.id === b.token)!; t.turn += 1; before = null; tally('fallback'); keep(); set({ battle: null, plan: [], screen: 'field' }); toast(`退いた。${hurtText(k)}`); return; } T.drop(t, b.token); t.edge = null; before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); toast('戦いから離れた'); return; }
-  if (b.result === 'win') { const s = F.spoils(g, b); const st = F.starsOf(b); const fresh = wonBattle(b, g.record.arts - arts0); if (s.gear?.rar === 4) tally('legend'); sfx('victory'); set({ spoils: { ...s, item: s.item ? ITEMS[s.item].name : null, best: b.best, stars: [{ on: st.safe, text: 'だれもLPを減らさない' }, { on: st.chain, text: '3つ以上つなぐ' }, { on: st.swift, text: `${F.goalTurns(b)}ターン以内` }], kata: fresh.map((k) => KATA_OF[k]!.name), aim: { on: s.met, text: AIM[b.aim]!.text } } }); return; }
+  if (b.result === 'win') { const had = knownAll(g); const s = F.spoils(g, b); const st = F.starsOf(b); const fresh = wonBattle(b, g.record.arts - arts0); if (s.gear?.rar === 4) tally('legend'); sfx('victory'); set({ spoils: { ...s, item: s.item ? ITEMS[s.item].name : null, best: b.best, stars: [{ on: st.safe, text: 'だれもLPを減らさない' }, { on: st.chain, text: '3つ以上つなぐ' }, { on: st.swift, text: `${F.goalTurns(b)}ターン以内` }], kata: fresh.map((k) => KATA_OF[k]!.name), aim: { on: s.met, text: AIM[b.aim]!.text }, news: learned(g, had) } }); return; }
   // 主人公のいない隊が敗れても、物語は終わらない。もう一方の隊へ逃げもどる
   if (b.result === 'lose') { const n = rout(g); if (n) { sfx('defeat'); await sleep(900); before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); say(n); toast(n.text); return; } if (rise(g)) { sfx('defeat'); await sleep(900); sfx('victory'); before = null; keep(); set({ battle: null, plan: [], screen: 'field' }); toast('不死鳥の羽が燃えつき、全員が入口で立ち上がった'); return; } if (g.run) { g.run.dead = true; before = null; keep(); } sfx('defeat'); set({ over: 'lose' }); return; }
   const f = ui.focus && !F.find(b, ui.focus).out ? ui.focus : first(b); set({ phase: 'plan', plan: [], at: 0, focus: f });

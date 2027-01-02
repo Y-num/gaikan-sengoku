@@ -1,5 +1,5 @@
-/** 魔法陣の研究。19の穴に属性の結晶を置き、同じ属性を3つつなぐと溶け合って、
- *  「風→火→土→雷→水→風」の順で次の属性の結晶が1つ生まれる。生まれた結晶は、隣に同じ属性が1つあればまた溶け合う。これが連鎖で、段も上がっていく */
+/** 魔法陣の研究。19の穴に属性の珠を置き、同じ属性を3つつなぐと溶け合って、
+ *  「風→火→土→雷→水→風」の順で次の属性の珠が1つ生まれる。生まれた珠は、隣に同じ属性が1つあればまた溶け合う。これが連鎖で、段も上がっていく */
 import type { Elem, Grade } from './types';
 import { ELEMS } from './kinds';
 import type { Form, Mix } from './weave';
@@ -29,25 +29,25 @@ const LAYOUT: Record<Form, { stars: number[]; mud?: number; left?: number; lift?
   bolt: { stars: [CORE] }, wave: { stars: corners }, rain: { stars: [at(1, 0), at(-1, 0)], left: 2 }, lance: { stars: [at(0, -2), at(0, -1), CORE, at(0, 1), at(0, 2)] },
   bane: { stars: [at(1, -1), at(-1, 1)], mud: 3 }, heal: { stars: [at(0, -1), at(0, 1)], lift: 1 }, ward: { stars: NEAR[CORE]! }, brave: { stars: [CORE, at(2, 0), at(-2, 0)], swap: 1 },
 };
-/** 段ごとの、結晶1つの重み */
+/** 段ごとの、珠1つの重み */
 const WORTH = [0, 1, 2.2, 5, 11, 25];
 
 /* ───── ひらめき ───── */
 export interface Perk { id: string; name: string; text: string; many?: boolean; run?: (r: Rite) => void }
 export const PERKS: Perk[] = [
   { id: 'long', name: '夜ふかし', text: '手数が4ふえる', many: true, run: (r) => { r.left += 4; } },
-  { id: 'rich', name: '純度の高い結晶', text: '2段の結晶が、よく出るようになる' },
+  { id: 'rich', name: '純度の高い珠', text: '2段の珠が、よく出るようになる' },
   { id: 'echo', name: '反響', text: '連鎖1つごとの伸びが倍になる' },
-  { id: 'river', name: '激流', text: '生まれる結晶が、もう1段高くなる' },
+  { id: 'river', name: '激流', text: '生まれる珠が、もう1段高くなる' },
   { id: 'pair', name: '共鳴', text: '主の属性は、2つつなぐだけで溶け合う' },
-  { id: 'four', name: '四本目の腕', text: '選べる結晶が1つふえる', run: (r) => { r.hand.push(draw(r)); } },
-  { id: 'pure', name: '一途', text: '主の属性の結晶が、ずっと多く出る' },
+  { id: 'four', name: '四本目の腕', text: '選べる珠が1つふえる', run: (r) => { r.hand.push(draw(r)); } },
+  { id: 'pure', name: '一途', text: '主の属性の珠が、ずっと多く出る' },
   { id: 'calm', name: '澄んだ手', text: '濁りをすべて消し、濁りがたまるのも遅くなる', run: (r) => { r.cells = r.cells.map((c) => (c?.el === 'mud' ? null : c)); r.mud = 0; r.mudMax += 2; } },
-  { id: 'wild', name: '虹の結晶', text: '何にでもなる結晶が2つ手に入る', many: true, run: (r) => { for (let i = 0; i < 2; i++) r.hand[i] = { id: ++r.seq, el: 'wild', lv: 1 }; } },
+  { id: 'wild', name: '虹の珠', text: '何にでもなる珠が2つ手に入る', many: true, run: (r) => { for (let i = 0; i < 2; i++) r.hand[i] = { id: ++r.seq, el: 'wild', lv: 1 }; } },
   { id: 'glow', name: '星図', text: '光る穴が4つふえる', many: true, run: (r) => { r.stars.push(...shuffle(SPOTS.map((_, i) => i).filter((i) => !r.stars.includes(i))).slice(0, 4)); } },
-  { id: 'crowd', name: '大結晶', text: '4つ以上つなぐと、点が2倍になる' },
+  { id: 'crowd', name: '大きな珠', text: '4つ以上つなぐと、点が2倍になる' },
   { id: 'kit', name: '道具箱', text: '入れかえ・昇華・浄化が1回ずつふえる', many: true, run: (r) => { r.tools.swap++; r.tools.lift++; r.tools.wipe++; } },
-  { id: 'grow', name: '芽吹き', text: '陣にある結晶が、3つ1段育つ', many: true, run: (r) => { for (const i of shuffle(r.cells.flatMap((c, k) => (c && c.el !== 'mud' && c.lv < 4 ? [k] : []))).slice(0, 3)) r.cells[i] = { ...r.cells[i]!, lv: r.cells[i]!.lv + 1 }; } },
+  { id: 'grow', name: '芽吹き', text: '陣にある珠が、3つ1段育つ', many: true, run: (r) => { for (const i of shuffle(r.cells.flatMap((c, k) => (c && c.el !== 'mud' && c.lv < 4 ? [k] : []))).slice(0, 3)) r.cells[i] = { ...r.cells[i]!, lv: r.cells[i]!.lv + 1 }; } },
   { id: 'gold', name: '冴えた頭', text: '点が、すべて3割ふえる', many: true },
 ];
 export const PERK: Record<string, Perk> = Object.fromEntries(PERKS.map((p) => [p.id, p])); const has = (r: Rite, id: string) => r.perks.includes(id); const many = (r: Rite, id: string) => r.perks.filter((p) => p === id).length;
@@ -69,20 +69,20 @@ export function startRite(o: { el: Elem; mix: Mix; form: Form; hard: number; ski
 }
 
 /* ───── 溶け合う ───── */
-/** 同じ属性でつながっている結晶 */
+/** 同じ属性でつながっている珠 */
 export function group(r: Pick<Rite, 'cells'>, i: number): number[] { const s = r.cells[i]; if (!s || s.el === 'mud') return []; const out = [i]; for (let k = 0; k < out.length; k++) for (const n of NEAR[out[k]!]!) { const c = r.cells[n]; if (c && c.el === s.el && !out.includes(n)) out.push(n); } return out; }
 /** 溶け合うのに要る数 */
 const enough = (r: Rite, el: Stone['el'], chain = 1) => (chain > 1 || (el === r.el && has(r, 'pair')) ? 2 : 3);
 function react(r: Rite, hot: number[], out: RiteEv[]) {
   for (let chain = 1; chain < 40; chain++) {
-    const fit = (n: number) => (k: number) => { const c = r.cells[k]; return !!c && c.el !== 'mud' && group(r, k).length >= enough(r, c.el, n); }; /* 生まれたばかりの結晶は、隣に1つあれば溶け合う */ const i = (chain > 1 ? hot.find(fit(chain)) : undefined) ?? [...hot, ...SPOTS.keys()].find(fit(1)); if (i === undefined) return; const from = group(r, i); const el = r.cells[i]!.el as Elem; const high = Math.max(...from.map((k) => r.cells[k]!.lv)); const top = high >= TOP; const lv = Math.min(TOP, high + 1 + Number(from.length >= 5) + Number(has(r, 'river'))); const star = from.some((k) => r.stars.includes(k));
+    const fit = (n: number) => (k: number) => { const c = r.cells[k]; return !!c && c.el !== 'mud' && group(r, k).length >= enough(r, c.el, n); }; /* 生まれたばかりの珠は、隣に1つあれば溶け合う */ const i = (chain > 1 ? hot.find(fit(chain)) : undefined) ?? [...hot, ...SPOTS.keys()].find(fit(1)); if (i === undefined) return; const from = group(r, i); const el = r.cells[i]!.el as Elem; const high = Math.max(...from.map((k) => r.cells[k]!.lv)); const top = high >= TOP; const lv = Math.min(TOP, high + 1 + Number(from.length >= 5) + Number(has(r, 'river'))); const star = from.some((k) => r.stars.includes(k));
     const gain = Math.round(10 * from.reduce((n, k) => n + WORTH[r.cells[k]!.lv]!, 0) * (el === r.el ? 2 : el === r.mix ? 1.5 : 1) * (1 + (chain - 1) * (has(r, 'echo') ? 1.2 : 0.6)) * (star ? 2 : 1) * (from.length >= 4 && has(r, 'crowd') ? 2 : 1) * (1 + 0.3 * many(r, 'gold')));
     for (const k of from) r.cells[k] = null; const made = top ? null : { id: ++r.seq, el: nextOf(el), lv }; r.cells[i] = made; r.score += gain; r.best = Math.max(r.best, chain); r.fused += 1; out.push({ t: 'fuse', el, from, at: i, s: made, chain, gain, star });
     const dirt = [...new Set(from.flatMap((k) => NEAR[k]!))].filter((k) => r.cells[k]?.el === 'mud'); if (dirt.length) { for (const k of dirt) r.cells[k] = null; const g2 = dirt.length * 25 * (r.form === 'bane' ? 2 : 1); r.score += g2; out.push({ t: 'clean', at: dirt, gain: g2 }); }
     hot = [i];
   }
 }
-/** 虹の結晶は、置いた所でいちばん大きくつながるものになる */
+/** 虹の珠は、置いた所でいちばん大きくつながるものになる */
 function settle(r: Rite, k: number) { const s = r.cells[k]!; if (s.el !== 'wild') return; const o = NEAR[k]!.map((n) => r.cells[n]).filter((c): c is Stone => !!c && c.el !== 'mud' && c.el !== 'wild'); let best: Stone = { ...s, el: r.el }; let n = 0; for (const c of o) { r.cells[k] = { ...s, el: c.el, lv: c.lv }; const t: Rite = { ...r, cells: [...r.cells], score: 0 }; react(t, [k], []); const v = t.score * 10 + group(r, k).length; if (v > n) { n = v; best = r.cells[k]!; } } r.cells[k] = best; }
 /** ひらめきと、終わりを確かめる */
 function judge(r: Rite) {

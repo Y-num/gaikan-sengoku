@@ -47,8 +47,8 @@ export function Calls({ g, busy }: { g: Game; busy: boolean }) {
 export function PathBody({ g, id, busy, out, show }: { g: Game; id: string; busy: boolean; out: boolean; show?: (id: string) => void }) {
   const m = g.members[id]!; const p = pathOf(id); if (!p) return null; const n = m.path.ch; const next = pathTale(m, rankNow(g)); const off = swapFor(g, id);
   return <div className="path-body">
-    <ol className="path-line">{p.chapters.map((c, i) => <li key={c.title} className={i < n ? 'done' : i === n ? 'now' : ''}><i>{i + 1}</i><div><b>{i <= n ? c.title : '―'}</b><Gain id={id} i={i} />{i < n && i < 2 && <Forks g={g} m={m} i={i} />}{i === n && next && (!called(m) && !out ? <Where g={g} m={m} busy={busy} show={show} /> : out ? <small>{c.land}</small> : <>{off && <small className="swap">{nameOf(off)}と入れかわって、隊に入る</small>}<Trek t={next} busy={busy} /></>)}</div></li>)}</ol>
-    <SoloCard id={id} got={pathDone(m)} />
+    <ol className="path-line">{p.chapters.map((c, i) => <li key={c.title} className={i < n ? 'done' : i === n ? 'now' : ''}><i>{i + 1}</i><div><b>{i <= n ? c.title : '―'}</b>{i <= n && <Gain id={id} i={i} />}{i < n && i < 2 && <Forks g={g} m={m} i={i} />}{i === n && next && (!called(m) && !out ? <Where g={g} m={m} busy={busy} show={show} /> : out ? <small>{c.land}</small> : <>{off && <small className="swap">{nameOf(off)}と入れかわって、隊に入る</small>}<Trek t={next} busy={busy} /></>)}</div></li>)}</ol>
+    {pathDone(m) && <SoloCard id={id} got />}
   </div>;
 }
 /** クエストの画面にならべる、仲間みんなの物語 */

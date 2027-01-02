@@ -10,8 +10,8 @@ import { TOWN } from './wares';
 export const SEAT = ['入門前', '見習い', '術士', '導師']; export const SEAT_TOP = 3;
 /** その位になるのに要る功績 */
 export const SEAT_AT = [0, 0, 8, 24];
-/** 位ごとに、できること */
-export const SEAT_TEXT = ['', '1段の魔法、盤の魔法2段まで', '2段の魔法、盤の魔法3段まで。仲間を塔に紹介できる', '3段の魔法、盤の魔法4段。仲間をその場で入門させる'];
+/** 位ごとに、できること。school は、盤の魔法の研究を知っているか */
+export const seatText = (i: number, school: boolean) => [`${i}段の魔法`, ...(school ? [`盤の魔法${i + 1}段まで`] : [])].join('、') + ['', '', '。仲間を塔に紹介できる', '。仲間をその場で入門させる'][i]!;
 export const seatOf = (m: Member) => m.tower?.rank ?? 0;
 /** いまいる街に立つ塔 */
 export const towerAt = (g: Pick<Game, 'at'>): Tower | null => TOWERS.find((x) => x.at === g.at) ?? null;

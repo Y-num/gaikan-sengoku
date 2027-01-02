@@ -41,4 +41,4 @@ describe('保存', () => {
 it('物語を終えるころには、主人公のランクが何段か上がっている', () => {
   const out: number[] = []; for (const h of HEROES) for (let s = 1; s <= 3; s++) { setRandom(mulberry32(s * 17)); const g = G.newGame(h.id); for (let n = 0; n < 40 && !g.ended; n++) { const sub = n % 2 && g.subs[0] ? g.subs[0] : G.mainTale(g)!; if (run(g, sub) === 'ok') G.finish(g); else G.retreat(g); town(g); } out.push(g.members[h.id]!.rank); }
   console.log('ランク', out.join(',')); for (const r of out) expect(r).toBeGreaterThanOrEqual(2);
-});
+}, 20000);

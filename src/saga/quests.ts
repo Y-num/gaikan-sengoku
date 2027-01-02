@@ -1,5 +1,6 @@
 /** クエスト。街の掲示板に日がわりで並ぶものと、街ごとに3話つづくもの。進みは、遊びの中で数えた出来事から自動で増える */
 import { fellows, knowsTower } from './tower';
+import { known, type Veil } from './unveil';
 import { TOWERS } from './spire';
 import type { Elem, Game, ItemId, Line, Quest } from './types';
 import { FOES } from './foes';
@@ -43,10 +44,12 @@ const FORMS: Form[] = [
   { id: 'inn', from: 1, w: 5, make: () => ({ stat: 'inn', need: 2, title: '酒場の耳', text: '酒場の客から、話を2つ聞き出す', who: 'あぶれた新聞書き', pay: 1.1 }) },
   { id: 'star', from: 1, w: 4, make: () => ({ stat: 'perfect', need: 1, title: '見事な仕事', text: '物語か冒険地を、星3つで果たす', who: 'ギルドの長', pay: 1.2 }) },
 ];
+/** まだ出会っていない仕組みの仕事は、貼り出さない */
+const NEEDS: Partial<Record<string, Veil>> = { floor: 'deep', ware: 'wares', study: 'mage', brew: 'mage', imbue: 'rune', sway: 'sway' };
 const MARK: ItemId[] = ['salve', 'elixir', 'whet', 'iron', 'rope', 'food', 'cloth', 'log'];
 /** 掲示板に並べるクエストを1つ */
 export function newQuest(g: Game, at: string, rank: number, not: string[]): Quest | null {
-  const r = clamp(Math.max(TOWN[at]!.level, rank), 1, 6); const o = FORMS.filter((f) => f.from <= r && !not.includes(f.id)); let n = irand(0, o.reduce((s, f) => s + f.w, 0) - 1); const f = o.find((x) => (n -= x.w) < 0) ?? o[0]; const x = f?.make(g, at, r); if (!f || !x) return null;
+  const r = clamp(Math.max(TOWN[at]!.level, rank), 1, 6); const o = FORMS.filter((f) => f.from <= r && !not.includes(f.id) && (!NEEDS[f.id] || known(g, NEEDS[f.id]!))); let n = irand(0, o.reduce((s, f) => s + f.w, 0) - 1); const f = o.find((x) => (n -= x.w) < 0) ?? o[0]; const x = f?.make(g, at, r); if (!f || !x) return null;
   const pay = Math.round(((55 + r * 32) * (x.pay ?? 1) * (0.9 + irand(0, 20) / 100)) / 5) * 5; const item = chance(0.45) ? { item: pick(MARK), n: irand(1, 2) } : chance(0.3) ? { ware: TOWN[at]!.ware, n: 1 } : {}; g.seq += 1; return { id: `q${g.seq}`, form: f.id, at, stat: x.stat, need: x.need, have: 0, title: x.title, text: x.text, who: x.who, gold: pay, trust: 8 + r * 2, fame: 1 + Math.floor(r / 2), ...(x.ware ? { ware: x.ware } : {}), ...('item' in item ? { gift: [item.item!, item.n!] } : 'ware' in item ? { gift: [item.ware!, item.n!] } : {}) };
 }
 export const boardSize = (g: Game, at: string) => 3 + (lvOf(g, at) >= 2 ? 1 : 0) + (lvOf(g, at) >= 4 ? 1 : 0);

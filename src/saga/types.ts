@@ -273,7 +273,7 @@ export interface Game {
   /** 冒険のあと、まだ選んでいない成長のパネル */
   reward: { queue: string[]; offers: Record<string, Panel[]>; /** パネルを引き直した回数 */ re: number; /** 身に刻む証の候補 */ keep: Gift[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についたスキルと、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
-  camp: string | null; ended: boolean; told: Record<string, boolean>; stock: Weapon[];
+  camp: string | null; ended: boolean; told: Record<string, boolean>; /** 新しい仕組みに出会った、最後の日と街 */ greet?: string; stock: Weapon[];
   /** まだ使っていないスキルブック / 街に並ぶスキルブック */
   books: Kind[]; shelf: Kind[];
   /** 防具と飾り */

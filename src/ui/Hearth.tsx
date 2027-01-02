@@ -13,13 +13,14 @@ import { Pic } from './glyph';
 import { KinTalk } from './Kin';
 import { HeartTalk } from './Heart';
 import { mateIs } from '../saga/heart';
+import { known } from '../play/unveil';
 import { GemUse, LoreDesk, Plants, Souls, TownPins, settleDeed } from './Crystal';
 
 const ROOMS = ['暮らし', '研究', '結晶', '施設', '地下室', '街'] as const; type Room = (typeof ROOMS)[number];
 export const hearth: { room: Room } = { room: '暮らし' };
 export function Hearth({ g, busy }: { g: Game; busy: boolean }) {
-  const lore = loreOf(g); const d = darkOf(g); const here = d.base === g.at; const list = ROOMS.filter((r) => r === '暮らし' || r === '研究' || (r === '結晶' && lore >= 1) || (r === '施設' && here) || (r === '地下室' && (lore >= 3 || d.souls.length > 0)) || (r === '街' && lore >= 5 && !isGlass(g, g.at))); const [at, setAt] = useState<Room>(hearth.room); const room = list.includes(at) ? at : '暮らし'; const go = (r: Room) => { sfx('tap'); hearth.room = r; setAt(r); };
-  return <><div className="host"><b>{homeName(g)}</b></div><div className="seg many">{list.map((r) => <button key={r} className={room === r ? 'on' : ''} onClick={() => go(r)}>{r}</button>)}</div>
+  const lore = loreOf(g); const d = darkOf(g); const here = d.base === g.at; const list = ROOMS.filter((r) => r === '暮らし' || (r === '研究' && known(g, 'gem')) || (r === '結晶' && lore >= 1) || (r === '施設' && here) || (r === '地下室' && (lore >= 3 || d.souls.length > 0)) || (r === '街' && lore >= 5 && !isGlass(g, g.at))); const [at, setAt] = useState<Room>(hearth.room); const room = list.includes(at) ? at : '暮らし'; const go = (r: Room) => { sfx('tap'); hearth.room = r; setAt(r); };
+  return <><div className="host"><b>{homeName(g)}</b></div>{list.length > 1 && <div className="seg many">{list.map((r) => <button key={r} className={room === r ? 'on' : ''} onClick={() => go(r)}>{r}</button>)}</div>}
     {room === '暮らし' && <Living g={g} busy={busy} />}{room === '研究' && <LoreDesk g={g} busy={busy} />}{room === '結晶' && <GemUse g={g} />}{room === '施設' && <Plants g={g} />}{room === '地下室' && <Souls g={g} busy={busy} />}{room === '街' && <TownPins g={g} busy={busy} />}</>;
 }
 function Living({ g, busy }: { g: Game; busy: boolean }) {
