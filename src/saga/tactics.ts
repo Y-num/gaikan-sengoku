@@ -14,6 +14,7 @@ export const MOVES: Move[] = [
   { id: 'm:probe', name: '急所をさぐる', desc: '敵ひとりの急所をあらわにする', need: ['eye'], to: 'foe', re: /急所|見抜|見きわ|見極|観察|調べ|さぐ|探/ },
   { id: 'm:feint', name: '気をそらす', desc: '敵ひとりの手を1つ減らす', need: ['sneak'], to: 'foe', re: /気をそら|気を逸|注意をそら|まどわ|惑わ|邪魔/ },
   { id: 'm:steal', name: '盗む', desc: '敵ひとりから品を盗む', need: ['lock', 'sneak'], to: 'foe', re: /盗|すり取|奪|くすね/ },
+  { id: 'm:gem', name: '結晶にする', desc: '弱った敵ほど結晶になりやすい', to: 'foe', re: /結晶/ },
   { id: 'm:trap', name: '罠をしかける', desc: '次に動いた敵が傷を負い、その手が止まる', need: ['trap'], to: 'self', re: /罠|わな|ワナ|落とし穴/ },
   { id: 'm:high', name: '高い所に立つ', desc: '攻めが上がり、近づく攻撃にねらわれない', need: ['climb'], to: 'self', re: /高い所|高所|登|のぼ|飛び乗/ },
   { id: 'm:lore', name: '力を呼ぶ', desc: '敵の弱点の属性が、この場で強まる', need: ['lore'], to: 'foe', re: /力を呼|呼び起|属性を|精霊|祈/ },

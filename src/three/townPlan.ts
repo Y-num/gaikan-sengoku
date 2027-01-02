@@ -2,7 +2,8 @@
 import { PLACES } from '../saga/places';
 import { hashStr, mulberry32 } from '../saga/rng';
 
-export type SpotId = 'go' | 'inn' | 'shop' | 'forge' | 'lab'; export type P2 = readonly [number, number];
+/** 地図に決まった場所のある建物。home は自分の家で、家並みの1軒 */
+export type FixedId = 'go' | 'inn' | 'shop' | 'forge' | 'lab'; export type SpotId = FixedId | 'home'; export type P2 = readonly [number, number];
 export interface Road { a: number; b: number; w: number; /** 広場のまわり */ ring?: boolean; /** 海へ伸びる桟橋 */ pier?: boolean }
 export interface Spot { x: number; z: number; ry: number; /** 前の道 */ node: number }
 /** k は家の型 */
@@ -11,13 +12,17 @@ export type DecoKind = 'tree' | 'garden' | 'well' | 'cart' | 'wood' | 'crates' |
 export interface Deco { x: number; z: number; ry: number; k: DecoKind; s: number }
 export type Edge = 'wall' | 'wild';
 export interface Plan {
-  place: string; nodes: P2[]; roads: Road[]; /** 広場のまんなか */ center: P2; spots: Record<SpotId, Spot>; houses: House[]; deco: Deco[]; /** 街の目じるし */ mark: P2; /** 海ぎわの z。無ければ null */ sea: number | null; edge: Edge;
+  place: string; nodes: P2[]; roads: Road[]; /** 広場のまんなか */ center: P2; spots: Record<FixedId, Spot>; houses: House[]; deco: Deco[]; /** 街の目じるし */ mark: P2; /** 海ぎわの z。無ければ null */ sea: number | null; edge: Edge;
   /** 話せる人の立つ所。x, z, 向き */ folk: [number, number, number][]; /** 落とし物のありそうな所 */ nooks: P2[];
+}
+/** 自分の家にあたる1軒。広場に近い家から、世帯の番号で決める */
+export function homeSpot(p: Plan, hh: number): Spot {
+  const near = [...p.houses].filter((h) => Math.cos(h.ry) > 0.5).sort((a, b) => Math.hypot(a.x - p.center[0], a.z - p.center[1]) - Math.hypot(b.x - p.center[0], b.z - p.center[1])); const h = near[(hh * 3 + 1) % Math.min(10, near.length)] ?? p.houses[0]!; let node = 0; let d = Infinity; p.nodes.forEach(([x, z], i) => { const q = Math.hypot(x - h.x, z - h.z - 0.6); if (q < d) { d = q; node = i; } }); return { x: h.x, z: h.z, ry: h.ry, node };
 }
 /** 街の広さ */
 export const TOWN_X = 10.8; export const TOWN_N = -11.7; export const TOWN_S = 9.9; export const HOUSE_KINDS = 8;
 
-interface Shape { c: P2; nodes: P2[]; roads: [number, number, number?][]; /** 建物の前の道。右や奥へのずれ */ at: Record<SpotId, readonly [node: number, ry: number]>; mark: P2; piers?: [number, number][]; folk: number[]; sea?: number }
+interface Shape { c: P2; nodes: P2[]; roads: [number, number, number?][]; /** 建物の前の道。右や奥へのずれ */ at: Record<FixedId, readonly [node: number, ry: number]>; mark: P2; piers?: [number, number][]; folk: number[]; sea?: number }
 /** 街の形。0〜3 は広場のまわり（北・東・南・西）で、どの形にも付く */
 const SHAPES: Record<'cross' | 'bend' | 'shore' | 'round', Shape> = {
   cross: { c: [0, 0], nodes: [[0.1, -4.2], [-0.2, -7.6], [0, -10.5], [-3.5, 0.4], [-8.4, -0.6], [3.5, -0.3], [8.3, 0.7], [0.2, 4.3], [-0.2, 8.2], [-4.9, -4.6], [4.8, -5], [-4.7, 5], [4.6, 4.7], [-8.2, -5.2], [8.2, -4.6], [-8.2, 5.4], [8, 5.2], [4.4, -8.2], [-4.2, -8.4], [-4.8, 8.4], [4.9, 8.5]],
@@ -56,7 +61,7 @@ function draw(place: string): Plan {
   const held = new Set<number>([...Object.values(S.at).map(([n]) => n), ...(S.piers ?? []).flat()]);
   const nodes: P2[] = [[c[0], c[1] - R], [c[0] + R * m, c[1]], [c[0], c[1] + R], [c[0] - R * m, c[1]], ...S.nodes.map((q, i): P2 => { const [x, z] = pt(q); const j = held.has(i + 4) ? 0 : 0.5; return [x + (rnd() - 0.5) * j, z + (rnd() - 0.5) * j]; })];
   const roads: Road[] = [...[[0, 1], [1, 2], [2, 3], [3, 0]].map(([a, b]): Road => ({ a: a!, b: b!, w: 1.3, ring: true })), ...S.roads.map(([a, b, w]): Road => ({ a, b, w: w ?? 0.85 })), ...(S.piers ?? []).map(([a, b]): Road => ({ a, b, w: 0.9, pier: true }))];
-  const spot = (id: SpotId): Spot => { const [n, ry] = S.at[id]; const [x, z] = nodes[n]!; return { x, z: z - (id === 'go' ? 1.15 : 1.5), ry: ry * m, node: n }; }; const spots: Record<SpotId, Spot> = { go: spot('go'), inn: spot('inn'), shop: spot('shop'), forge: spot('forge'), lab: spot('lab') };
+  const spot = (id: FixedId): Spot => { const [n, ry] = S.at[id]; const [x, z] = nodes[n]!; return { x, z: z - (id === 'go' ? 1.15 : 1.5), ry: ry * m, node: n }; }; const spots: Record<FixedId, Spot> = { go: spot('go'), inn: spot('inn'), shop: spot('shop'), forge: spot('forge'), lab: spot('lab') };
   const sea = S.sea ?? null; const mark = pt(S.mark); const houses: House[] = []; const deco: Deco[] = []; const base = { nodes, roads }; const four = [spots.inn, spots.shop, spots.forge, spots.lab];
   const line: P2[] = roads.flatMap((r) => { const a = nodes[r.a]!; const b = nodes[r.b]!; const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.35); return Array.from({ length: n + 1 }, (_, i): P2 => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); });
   /** 建物の前は、カメラから見えるようにあけておく */

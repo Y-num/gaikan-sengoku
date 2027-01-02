@@ -15,6 +15,9 @@ import { Icon } from './bits';
 import { Pic } from './glyph';
 import { MageRow } from './Mage';
 import { aboutTower, mageOf } from '../saga/mages';
+import { folkKin } from '../saga/kin';
+import { gone } from '../saga/life';
+import { Houses, KinTalk } from './Kin';
 
 const KNOWS = { place: '近くの場所', road: 'よその街への道', both: '場所と道' }; const PIC = { place: 'eye', road: 'key', both: 'talk' };
 const near: [string, Wish][] = [['近くの場所', { t: 'place' }], ['強い敵の居場所', { t: 'place', kind: 'boss' }], ['宝や素材のある所', { t: 'place', kind: 'gather' }], ['古い遺跡や奥地', { t: 'place', kind: 'reach' }]]; const road: [string, Wish] = ['よその街への道', { t: 'road' }];
@@ -26,8 +29,8 @@ export function Voices({ g, busy, show, first = null }: { g: Game; busy: boolean
   const tell = (id: string, q: string, r: Reply) => { setSaid((x) => ({ ...x, [id]: { ...r, q } })); if (r.got) { sfx(r.land ? 'victory' : 'capture'); tally('chat'); pursue('found'); } else sfx('page'); keep(); bump(); honors(); };
   return <>
     <h3>{townName(g.at)}の人々　<small>{wait.length ? `聞いたまま行っていない場所 ${wait.length}か所` : ''}</small></h3>
-    {folkOf(g.at).map((f) => { const on = who === f.id; const c = Math.min(CLOSE, closeness(g, f.id)); const done = askedToday(g, f.id); return <div key={f.id} className={`folk ${on ? 'open' : ''}`}><button className="row" aria-expanded={on} onClick={() => { sfx('tap'); setWho(on ? null : f.id); }}><span className="folk-pic"><Pic n={PIC[f.know]} size={24} /></span><span><b>{f.name}<small>{f.role}</small></b><small>{KNOWS[f.know]}</small></span><em>{canDeep(g, f.id) ? <small className="deep">打ち明け話</small> : <small className={done ? '' : 'can'}>{done ? 'きょうは聞いた' : '話せる'}</small>}<i className="close-by" aria-label={`なじみ ${c}/${CLOSE}`}>{Array.from({ length: CLOSE }, (_, i) => <i key={i} className={i < c ? 'on' : ''} />)}</i></em></button>{on && <Chat g={g} f={f} said={said[f.id]} tell={(q, r) => tell(f.id, q, r)} show={show} />}</div>; })}
-    <h3>術士</h3><MageRow g={g} on={who === 'mage'} flip={() => { sfx('tap'); setWho(who === 'mage' ? null : 'mage'); }} busy={busy} show={show} /></>;
+    {folkOf(g.at).filter((f) => !gone(g, folkKin(g, f.id)?.id ?? '')).map((f) => { const on = who === f.id; const c = Math.min(CLOSE, closeness(g, f.id)); const done = askedToday(g, f.id); return <div key={f.id} className={`folk ${on ? 'open' : ''}`}><button className="row" aria-expanded={on} onClick={() => { sfx('tap'); setWho(on ? null : f.id); }}><span className="folk-pic"><Pic n={PIC[f.know]} size={24} /></span><span><b>{f.name}<small>{f.role}</small></b><small>{KNOWS[f.know]}</small></span><em>{canDeep(g, f.id) ? <small className="deep">打ち明け話</small> : <small className={done ? '' : 'can'}>{done ? 'きょうは聞いた' : '話せる'}</small>}<i className="close-by" aria-label={`なじみ ${c}/${CLOSE}`}>{Array.from({ length: CLOSE }, (_, i) => <i key={i} className={i < c ? 'on' : ''} />)}</i></em></button>{on && <Chat g={g} f={f} said={said[f.id]} tell={(q, r) => tell(f.id, q, r)} show={show} />}{on && folkKin(g, f.id) && <KinTalk g={g} k={folkKin(g, f.id)!} busy={busy} bare />}</div>; })}
+    <h3>術士</h3><MageRow g={g} on={who === 'mage'} flip={() => { sfx('tap'); setWho(who === 'mage' ? null : 'mage'); }} busy={busy} show={show} /><Houses g={g} busy={busy} first={first?.includes('.') ? first : null} /></>;
 }
 function Chat({ g, f, said, tell, show }: { g: Game; f: Folk; said?: Said; tell: (q: string, r: Reply) => void; show: (id: string) => void }) {
   const [s, setS] = useState(''); const done = askedToday(g, f.id); const cost = Math.round(treatCost(g) * discount(g)); const ware = treatWare(g); const put = (q: string, w: Wish) => tell(q, ask(g, f.id, w, rankNow(g)));

@@ -43,10 +43,11 @@ export function sheetOf(m: Member, board = m.board): Sheet {
   });
   // 身についたスキル。同じスキルのパネルをはめると、さらに1段高くなる
   for (const k of ALL_KINDS) { const n = m.know?.[k]; if (!n) continue; skills[k] = Math.min(6, Math.max(skills[k] ?? 0, n) + (skills[k] ? 1 : 0)); if (k === 'tough') max += n * 8; }
+  const gem = m.gem?.add ?? {}; for (const s of STATS) stats[s] += gem[s] ?? 0; max += gem.hp ?? 0;
   const mod = addUp([...(m.gear ?? []), ...board.flatMap((x) => (x?.mod ? [x.mod] : [])), ...bonus.chains.flatMap(chainMods), ...(m.gifts ?? []).flatMap((x) => x.mods), ...(m.boost ?? []).flatMap((x) => x.mods)]);
   for (const s of STATS) if (mod[s]) stats[s] = Math.max(1, stats[s] + mod[s]);
   for (const k of ALL_KINDS) { const n = mod[KEY[k]]; if (n) skills[k] = clamp((skills[k] ?? 0) + n, 1, 6); } max = Math.max(20, Math.round((max + (mod.hp ?? 0)) * Math.max(0.4, 1 + (mod.hpp ?? 0) / 100)));
-  return { stats, max, maxLp: p.lp + (mod.lpmax ?? 0), skills, bonus, mod };
+  return { stats, max, maxLp: p.lp + (gem.lp ?? 0) + (mod.lpmax ?? 0), skills, bonus, mod };
 }
 export const skillOf = (m: Member, k: Kind) => sheetOf(m).skills[k] ?? 0;
 

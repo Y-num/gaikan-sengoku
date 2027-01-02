@@ -1,5 +1,6 @@
 /** 地図と街。移動、特産品の売り買い、信用と流通、商会、刻印、何度でも行ける冒険地 */
 import { fairOf } from './fair';
+import { forgeKin } from './life';
 import type { Game, Mod, Tale, Weapon } from './types';
 import { PLACES } from './places';
 import { FOES } from './foes';
@@ -34,7 +35,7 @@ export const investCost = (g: Game) => 90 + lvOf(g) * 70;
 export function invest(g: Game): { ok: boolean; up: number | null } { const n = investCost(g); if (g.gold < n || lvOf(g) >= SHOP_TOP) return { ok: false, up: null }; g.gold -= n; profit(g, n / 10); return { ok: true, up: trust(g, g.at, 12) }; }
 /** 街の店での割引 */
 export const townOff = (g: Game) => (lvOf(g) - 1) * 0.03;
-export const smithOff = (g: Game, job: 'forge' | 'retune' | 'repair') => (TOWN[g.at]?.smith === job ? 0.7 : 1) * (1 - townOff(g)) * (1 - (fairOf(g)?.smith ?? 0));
+export const smithOff = (g: Game, job: 'forge' | 'retune' | 'repair') => (TOWN[g.at]?.smith === job ? 0.7 : 1) * (1 - townOff(g)) * (1 - (fairOf(g)?.smith ?? 0)) * (1 - forgeKin(g));
 export const forgeLift = (g: Game) => (lvOf(g) >= 3 ? 1 : 0) + (lvOf(g) >= 5 ? 1 : 0) + (g.at === 'mine' || g.at === 'ember' ? 1 : 0) + Math.floor(guildLv(g) / 2);
 
 /* ───── 特産品 ───── */

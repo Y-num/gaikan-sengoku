@@ -1,9 +1,9 @@
 /** 街の見取り図。どの街も広く、道がつながり、建物が道をふさがない */
 import { describe, expect, it } from 'vitest';
 import { TOWN_IDS } from '../src/saga/wares';
-import { nearRoad, pathLength, planOf, route, snap, type SpotId } from '../src/three/townPlan';
+import { nearRoad, pathLength, planOf, route, snap, type FixedId } from '../src/three/townPlan';
 
-const IDS: SpotId[] = ['go', 'inn', 'shop', 'forge', 'lab']; const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+const IDS: FixedId[] = ['go', 'inn', 'shop', 'forge', 'lab']; const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
 describe('街の見取り図', () => {
   it.each(TOWN_IDS)('%s', (id) => {
     const p = planOf(id); expect(planOf(id)).toBe(p); expect(p.houses.length).toBeGreaterThanOrEqual(30); expect(p.roads.reduce((a, r) => a + gap(p.nodes[r.a]!, p.nodes[r.b]!), 0)).toBeGreaterThan(70);

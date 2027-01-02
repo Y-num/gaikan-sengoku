@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { DYES, PAINTS, TINTS } from '../saga/make';
 import type { Look } from '../saga/types';
 import type { BakeOpt, Baked } from './pixelBake';
-import { ACT_FRAMES, cutUp, drawPose, FOLK_INFO, rigOf, type Act } from './pixelRig';
+import { ACT_FRAMES, cutBack, cutUp, drawPose, FOLK_INFO, rigOf, type Act } from './pixelRig';
 
 import noaPng from '../assets/sprites/noa.png';
 import garmPng from '../assets/sprites/garm.png';
@@ -66,6 +66,9 @@ const FOLK_URL = import.meta.glob<string>('../assets/folk/*.png', { eager: true,
 export const FOLK_SPRITES: Record<string, SpriteSpec> = Object.fromEntries(
   FOLK_INFO.map((q, i) => [`folk:${i}`, { url: FOLK_URL[`../assets/folk/folk${String(i).padStart(2, '0')}.png`]!, w: q.w, h: q.h, dir: q.dir as 1 | -1, height: q.tall }]),
 );
+/** 人物と自作の仲間の後ろ姿（scripts/back.py） */
+const BACK_URL = import.meta.glob<string>('../assets/backs/*.png', { eager: true, query: '?url', import: 'default' });
+const backUrl = (key: string) => BACK_URL[`../assets/backs/${key.startsWith('look:') ? 'made' : key}.png`];
 const specOf = (key: string): SpriteSpec | undefined => PIXEL_SPRITES[key] ?? FOLK_SPRITES[key];
 
 /** 駒にする1枚の絵。足元の中心が、いつも絵の横の中央に来る */
@@ -320,7 +323,7 @@ export function hasPixelSprite(key: string): boolean {
 }
 
 const handActs = new WeakMap<THREE.Texture, Acts>();
-const rears = new Map<string, Acts>();
+const rears = new WeakMap<THREE.Texture, Acts>();
 /** 街の人の絵から、体・腕・後ろ姿の1つを切り出す */
 function folkCell(img: HTMLImageElement, w: number, n: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -338,10 +341,11 @@ function handSrc(key: string): Src {
   if (!acts) {
     const a: Acts = acts = {};
     handActs.set(tex, a);
-    tex.addEventListener('dispose', () => { dropActs(a); handActs.delete(tex); });
-    const folk = key.startsWith('folk:');
     const r: Acts = {};
-    if (folk) rears.set(key, r);
+    tex.addEventListener('dispose', () => { dropActs(a); dropActs(r); handActs.delete(tex); rears.delete(tex); });
+    const folk = key.startsWith('folk:');
+    const back = backUrl(key);
+    if (folk || back) rears.set(tex, r);
     loadRaw(named ? key : MADE_KEY, spec.url, (img) => {
       let cut: ReturnType<typeof cutUp> | null = null;
       const rig = rigOf(key);
@@ -355,9 +359,15 @@ function handSrc(key: string): Src {
         cut ??= cutUp(tex.image as HTMLCanvasElement, rig);
         return frame(drawPose(cut, act, i));
       }, () => { cut = null; });
+      if (rig && !folk && back) loadRaw(`back:${named ? key : 'made'}`, back, (q) => {
+        const sheet = document.createElement('canvas');
+        if (named) { sheet.width = q.naturalWidth; sheet.height = q.naturalHeight; sheet.getContext('2d', { willReadFrequently: true })!.drawImage(q, 0, 0); } else paintTintedSprite(sheet, q, readLook(key)!);
+        let b: ReturnType<typeof cutUp> | null = null;
+        film(r, ORDER, (act, i) => { b ??= cutBack(tex.image as HTMLCanvasElement, sheet, key, rig); return frame(drawPose(b, act, i)); }, () => { b = null; });
+      });
     });
   }
-  return { tex, w: spec.w, h: spec.h, foot: 2, unit: spec.h / spec.height, dir: spec.dir, acts, ...(rears.has(key) ? { rear: rears.get(key)! } : {}) };
+  return { tex, w: spec.w, h: spec.h, foot: 2, unit: spec.h / spec.height, dir: spec.dir, acts, ...(rears.has(tex) ? { rear: rears.get(tex)! } : {}) };
 }
 
 const baked = new Map<string, Src>();

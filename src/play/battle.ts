@@ -48,7 +48,7 @@ export const go = () => act(async () => {
   for (let i = 0; i < plan.length && !b.result; i++) {
     const p = plan[i]!; const f = F.find(b, p.who); set({ at: i });
     if (f.out || f.ail.stun) { if (held.length) { const h = held; held = []; await show(F.unleash(g, b, h)); } if (!b.result) tell(f.out ? `${f.name}は倒れている` : `${f.name}は動けない`); }
-    else if (isMove(p.art)) { if (held.length) { const h = held; held = []; v?.mark(null, null); await show(F.unleash(g, b, h)); } if (!b.result) { v?.mark(p.who, p.target); tell(`${f.name}：${nameOfAct(p.art)}`); await show(deed(g, b, p)); } }
+    else if (isMove(p.art)) { if (held.length) { const h = held; held = []; v?.mark(null, null); await show(F.unleash(g, b, h)); } if (!b.result) { v?.mark(p.who, p.target); tell(`${f.name}：${nameOfAct(p.art)}`); const had = g.dark?.n.gem ?? 0; const kings = g.dark?.n.king ?? 0; await show(deed(g, b, p)); tally('gem', (g.dark?.n.gem ?? 0) - had); tally('gemking', (g.dark?.n.king ?? 0) - kings); } }
     else {
       const a = ARTS[p.art]!; const nx = plan[i + 1]; const link = F.canLink(p, nx) && ready(nx!.who); v?.mark(p.who, p.target);
       const r = await askReel({ mode: 'battle', eyes: battleEyes(aimOf(g, b, p), p.art), title: a.name, who: f.ref, kind: a.kind, rate: 0, next: link ? `${nameOf(F.find(b, nx!.who).ref)}の${ARTS[nx!.art]!.name}` : null, danger: link ? F.danger(b, i, plan.length) : 0, held: held.length });

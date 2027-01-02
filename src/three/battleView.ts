@@ -90,7 +90,7 @@ export class BattleView implements View {
         }
         case 'heal': if (!p) break; p.hp = e.hp; this.ring(p.pos, '#9fe39a', 1); this.burst(p, 'heal', 12, 0.7); sfx('heal'); this.pop(p, `+${e.n}`, 'heal'); await this.wait(150); this.back(); break;
         case 'ail': if (!p) break; if (e.on) { p.ail.add(e.ail); this.pop(p, AIL[e.ail].name, `st ${AIL[e.ail].good ? 'good' : 'bad'}`, 0.3); } else p.ail.delete(e.ail); this.paint(p); if (e.on) await this.wait(170); break;
-        case 'out': if (!p) break; p.gone = true; p.lp = 0; this.paint(p); this.burst(p, 'smash', 22, 1); this.pop(p, p.f.side === 'foe' ? '撃破' : '倒れた', 'skill'); say(p.f.side === 'foe' ? `${p.f.name}をたおした` : `${p.f.name}が倒れた`); sfx('down'); await this.wait(420); break;
+        case 'out': if (!p) break; p.gone = true; p.lp = 0; this.paint(p); this.burst(p, 'smash', 22, 1); this.pop(p, e.gem ?? (p.f.side === 'foe' ? '撃破' : '倒れた'), 'skill'); if (e.gem) this.ring(p.pos, '#a8e4ff', 2); say(e.gem ? `${p.f.name}は${e.gem}になった` : p.f.side === 'foe' ? `${p.f.name}をたおした` : `${p.f.name}が倒れた`); sfx('down'); await this.wait(420); break;
         case 'rise': if (!p) break; p.gone = false; p.hp = e.hp; p.lp = e.lp; p.ail.clear(); this.paint(p); this.ring(p.pos, '#ffe6a8', 2); this.burst(p, 'heal', 30, 1.2); this.pop(p, '起き上がった', 'skill'); say(`${p.f.name}が起き上がった`); sfx('heal'); await this.wait(420); break;
         case 'break': if (!p) break; this.pop(p, '刃が立たない', 'st bad', 0.5); say(`${e.name}が使い減り、刃が立たなくなった`); sfx('fail'); await this.wait(520); break;
         case 'crack': if (!p) break; this.pop(p, '大技をくずした', 'skill', 0.6); this.ring(p.pos, '#9fd4ff', 1.7); this.burst(p, 'smash', 26, 1.2); this.quake = 1; sfx('shatter'); say(`${p.f.name}の溜めがくずれ、守りが下がった`); await this.wait(620); break;

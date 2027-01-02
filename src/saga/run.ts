@@ -3,6 +3,7 @@
 import type { DoorId, Game, Kit, Made, Mate, Member, Tale, Way2, Weapon } from './types';
 import { FLOORS, ZONE, floorTale, isLord, rewardRank, rivalsAt, zoneOf } from './depths';
 import { dealCurios, hasCurio } from './curios';
+import { bringDark, lendDark } from './gem';
 import { DOORS, DOOR_IDS, fameOf, paceOf, salvageRate } from './dive';
 import { newGame, readBack, reap, restore, thanksFor } from './game';
 import { PARTY, MADE_MAX, randomMade, readMade, register } from './make';
@@ -49,7 +50,7 @@ function dealKits(g: Game): Kit[] {
 export function plunge(home: Game, who: string[], from: number, trial = 0, seed = irand(1, 2 ** 30)): Game {
   const crew = [home.hero, ...who.filter((id) => id !== home.hero && home.members[id])].slice(0, CREW); const keep = JSON.stringify({ ...home, perks: undefined }); const g = newGame(home.hero);
   Object.assign(g, { party: [], members: {}, weapons: [], wears: [], seq: 0, gold: 120 + from * 4, made: home.made.map((m) => ({ ...m, look: { ...m.look } })), feats: [...home.feats], told: { ...home.told }, lab: JSON.parse(JSON.stringify(home.lab)) as Game['lab'], quests: [], posts: {}, subs: [], stock: [], shelf: [], deep: from - 1, ended: false, after: false, ...(home.perks ? { perks: home.perks } : {}) } satisfies Partial<Game>);
-  for (const k of Object.keys(g.lab.motes) as (keyof Game['lab']['motes'])[]) g.lab.motes[k] = 2; register(g); g.run = { seed, from, know: home.deep, curios: [], spent: [], lost: [], log: {}, trove: { orb: 0, gear: [] }, home: keep }; g.dive = { n: 0, floor: from - 1, trial, gold: 0, fame: 0, xp: 0, lv: 0, prizes: [] };
+  for (const k of Object.keys(g.lab.motes) as (keyof Game['lab']['motes'])[]) g.lab.motes[k] = 2; register(g); g.run = { seed, from, know: home.deep, curios: [], spent: [], lost: [], log: {}, trove: { orb: 0, gear: [] }, home: keep }; const dark = lendDark(home); if (dark) g.dark = dark; g.dive = { n: 0, floor: from - 1, trial, gold: 0, fame: 0, xp: 0, lv: 0, prizes: [] };
   for (const id of crew) { raise(g, recruit(g, id, home.members[id]), from - 1); g.party.push(id); } for (let i = 0; i < Math.floor((from - 1) / ZONE); i++) g.run.curios.push(...dealCurios(g.run, 1)); refitAll(g); g.run.kits = dealKits(g); return g;
 }
 /** 支度を1つ選んで、最初の層へ */
@@ -105,7 +106,7 @@ export function rise(g: Game): boolean { const r = g.run; const t = g.trip; if (
 export interface End { g: Game; up: boolean; fame: number; gold: number; n: number; floor: number; curios: string[]; log: Record<string, number>; /** いっしょに地上へ出た、行きずりの者 */ joined: string[]; prizes: string[] }
 /** 潜行を終えて、物語の隊にもどる。地上へ帰れば、品を1つと、身に刻む証も持ち帰れる */
 export function emerge(g: Game, up: boolean): End {
-  const r = g.run!; const c = g.dive!; /* 顔ぶれを入れかえる前に、迷宮の隊で数える */ const k = up ? 1 : salvageRate(g); const home = readBack(r.home) ?? newGame(g.hero); register(home); if (g.perks) home.perks = g.perks; const gold = Math.round(c.gold * k); const fame = Math.floor(c.fame * k); home.gold += gold; profit(home, gold / 25); home.deep = Math.max(home.deep, c.n ? c.floor : 0); home.feats = [...new Set([...home.feats, ...g.feats])]; home.told = { ...home.told, ...g.told };
+  const r = g.run!; const c = g.dive!; /* 顔ぶれを入れかえる前に、迷宮の隊で数える */ const k = up ? 1 : salvageRate(g); const home = readBack(r.home) ?? newGame(g.hero); register(home); if (g.perks) home.perks = g.perks; const gold = Math.round(c.gold * k); const fame = Math.floor(c.fame * k); home.gold += gold; bringDark(home, g); profit(home, gold / 25); home.deep = Math.max(home.deep, c.n ? c.floor : 0); home.feats = [...new Set([...home.feats, ...g.feats])]; home.told = { ...home.told, ...g.told };
   home.record = { tales: home.record.tales + c.n, wins: home.record.wins + g.record.wins, chain: Math.max(home.record.chain, g.record.chain), arts: home.record.arts + g.record.arts }; home.bag.orb += r.trove.orb; for (const w of r.trove.gear) own(home, w); const joined: string[] = [];
   const met = up ? g.made.filter((m) => g.party.includes(m.id) && !home.made.some((h) => h.uid === m.uid)) : [];
   if (up && c.n) {

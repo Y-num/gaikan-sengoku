@@ -60,11 +60,13 @@ describe('前の版のセーブ', () => {
   it('名前つきの主要人物16名すべてに描き下ろし立ち絵・顔グラとHD-2Dドット絵スプライトがある', () => {
     const portraitFiles = import.meta.glob('../src/assets/portraits/*.webp');
     const spriteFiles = import.meta.glob('../src/assets/sprites/*.png');
+    const backFiles = import.meta.glob('../src/assets/backs/*.png');
     const ids = Object.keys(NAMES);
     expect(ids.length).toBeGreaterThanOrEqual(16);
     for (const p of PEOPLE) {
       expect(CHARACTER_ART[p.id], p.id).toBeTruthy();
       expect(PIXEL_SPRITES[p.id], p.id).toBeTruthy();
+      expect(backFiles[`../src/assets/backs/${p.id}.png`], p.id).toBeTruthy();
     }
     for (const id of ids) {
       const spec = CHARACTER_ART[id];

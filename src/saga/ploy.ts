@@ -11,6 +11,8 @@ import { ELEM, isArms, isElem } from './kinds';
 import { pierce } from './traits';
 import { soloArt } from './paths';
 import { CAP, LORD, fallBack } from './edge';
+import { GEM, loreOf } from './dark';
+import { catchGem, gemBar, gemRate } from './gem';
 import { chance, clamp, pick } from './rng';
 
 const memberOf = (g: Game, f: Fighter) => g.members[f.ref]!;
@@ -35,9 +37,10 @@ export const nameOfAct = (id: string) => ARTS[id]?.name ?? MOVE[id]?.name ?? id;
 const itemOf = (id: string) => (id.startsWith('i:') ? (id.slice(2) as ItemId) : null);
 
 /** その行動をいま選べるか。選べないときは理由 */
-export function movesFor(g: Game, b: Battle, f: Fighter, plan: Plan[]): (Move & { no: string | null; left?: number })[] {
+export function movesFor(g: Game, b: Battle, f: Fighter, plan: Plan[], at: string | null = null): (Move & { no: string | null; left?: number })[] {
   const m = memberOf(g, f); return MOVES.flatMap((v) => {
     const it = itemOf(v.id); if (it) { const left = g.bag[it] - plan.filter((p) => p.art === v.id).length; if (!g.bag[it]) return []; return [{ ...v, left, no: left <= 0 ? 'もうない' : it === 'smoke' && b.boss ? '逃げられない' : null }]; }
+    if (v.id === 'm:gem') { if (loreOf(g) < 1) return []; const l = side(b, 'foe'); const x = l.find((q) => q.uid === at) ?? l[0]; const no = x ? gemBar(g, x) : '相手がいない'; return [{ ...v, desc: x && !no ? `${x.name}　${Math.round(gemRate(g, m, x) * 100)}%` : v.desc, no: no ?? (plan.some((p) => p.who === f.uid && p.art === v.id) ? 'このターンは選んだ' : null) }]; }
     if (v.need && !v.need.some((k) => skillOf(m, k) >= 1)) return []; const used = plan.some((p) => p.who === f.uid && p.art === v.id); return [{ ...v, ...(v.id === 'm:flee' ? { desc: `${v.desc}　${Math.round(fleeRate(g, b, f) * 100)}%` } : {}), no: v.once && (b.tried.includes(`${v.id}:${f.uid}`) || used) ? 'もう使った' : used ? 'このターンは選んだ' : v.id === 'm:cover' && side(b, 'ally').length < 2 ? '相手がいない' : null }];
   });
 }
@@ -60,6 +63,7 @@ export function deed(g: Game, b: Battle, p: Plan): BattleEvent[] {
     case 'm:probe': on(to, 'mark', 2 + Math.ceil(sk / 2)); note(to, '急所', `${to.name}の急所が見えた`, 'pierce'); break;
     case 'm:feint': { const i = to.next?.findIndex((x) => !x.big) ?? -1; if (i >= 0 && chance(clamp((to.boss ? 0.35 : 0.6) + sk * 0.07, 0, 0.95))) { to.next!.splice(i, 1); const c = b.cuts.findIndex((x) => x.uid === to.uid); if (c >= 0) b.cuts.splice(c, 1); note(to, 'よそ見', `${to.name}の手が1つ減った`, 'charm'); } else note(to, '気づかれた', `${to.name}は気をそらさなかった`); break; }
     case 'm:steal': { if (to.robbed) { note(to, 'からっぽ', `${to.name}はもう何も持っていない`); break; } if (chance(clamp((to.boss ? 0.25 : 0.45) + sk * 0.08, 0, 0.92))) { to.robbed = true; b.tal.stole += 1; const id: ItemId = to.boss ? pick(['elixir', 'elixir', 'smoke', 'whet'] as const) : pick(['salve', 'salve', 'whet', 'iron', 'log', 'cloth', 'food', 'smoke', 'rope'] as const); g.bag[id] += 1; note(to, `${ITEMS[id].name}を盗んだ`, `${f.name}が${ITEMS[id].name}を盗んだ`, 'metal'); } else note(to, '失敗', `${f.name}の手は空をつかんだ`); break; }
+    case 'm:gem': { const no = gemBar(g, to); if (no) { note(to, no, `${to.name}は結晶にならない`); break; } if (chance(gemRate(g, m, to))) { const k = catchGem(g, to); to.out = true; to.hp = 0; to.lp = 0; note(to, GEM[k].name, `${f.name}の手の中で、${to.name}が光に変わる`, 'water'); out.push({ t: 'out', uid: to.uid, gem: GEM[k].name }); warm(b, 8); } else note(to, '結ばない', `光は${to.name}の輪郭をなぞって、散った`, 'dark'); break; }
     case 'm:trap': b.traps.push((9 + Math.max(f.stats.skl, f.stats.mnd) * 1.9) * (1.3 + sk * 0.16)); note(f, '罠をしかけた', `${f.name}が足もとに罠をしかけた`, 'earth'); break;
     case 'm:high': on(f, 'high', 2); on(f, 'might', 2); note(f, '高い所へ', `${f.name}が高い所に立った`); break;
     case 'm:lore': { const w = weakOf(to) ?? pick(['fire', 'earth', 'metal', 'water', 'wood'] as const); b.elems[w] = Math.min(9, b.elems[w] + 2 + Math.ceil(sk / 2)); note(f, `${ELEM[w].name}の力`, `この場の${ELEM[w].name}の力が強まった`, w); break; }

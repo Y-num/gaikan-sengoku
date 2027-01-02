@@ -8,6 +8,7 @@ import { addMote } from './lab';
 import { check, type Check } from './trip';
 import { barred, fellow, merit, towerAt } from './tower';
 import { TOWER, type TowerId } from './spire';
+import { darkOf } from './dark';
 
 export interface Brew { id: string; name: string; /** つくれる塔 */ at: TowerId; el: Elem; seat: number; need: number; items: Partial<Record<ItemId, number>>; motes: Partial<Record<Elem, number>>; out: { item: ItemId; n: number } | { gold: number }; re: RegExp }
 export const BREWS: Brew[] = [
@@ -38,7 +39,7 @@ const won = (x: Grade) => x === 'great' || x === 'good';
 export function brew(g: Game, b: Brew, grade: Grade): Made {
   const no = brewLack(g, b); if (no) return { ok: false, boom: false, text: no, up: null }; const key = `a:${b.id}`; const who = alchemist(g, b.el, b.seat).m; for (const e of ELEMS) if (b.motes[e]) addMote(g, e, -b.motes[e]!); if (grade !== 'miss') for (const k of Object.keys(b.items) as ItemId[]) g.bag[k] -= b.items[k]!;
   if (!won(grade)) { g.lab.tries[key] = Math.min(4, (g.lab.tries[key] ?? 0) + (grade === 'bomb' ? 2 : 1)); return { ok: false, boom: grade === 'bomb', text: grade === 'bomb' ? '釜が天井まで飛んだ。素材も魔素も残らなかった。' : '釜の中身は、にごった水になった。素材は取り出せた。', up: merit(who, 1) }; }
-  delete g.lab.tries[key]; const great = grade === 'great'; let text: string; if ('gold' in b.out) { const n = Math.round(b.out.gold * (great ? 1.5 : 1)); g.gold += n; text = `釜の底に黄金が光っている。お金+${n}`; } else { const n = b.out.n + (great ? 1 : 0); g.bag[b.out.item] += n; text = `${b.name}が${n}つできた。`; } return { ok: true, boom: false, text, up: merit(who, great ? 3 : 2) };
+  darkOf(g).n.brew += 1; delete g.lab.tries[key]; const great = grade === 'great'; let text: string; if ('gold' in b.out) { const n = Math.round(b.out.gold * (great ? 1.5 : 1)); g.gold += n; text = `釜の底に黄金が光っている。お金+${n}`; } else { const n = b.out.n + (great ? 1 : 0); g.bag[b.out.item] += n; text = `${b.name}が${n}つできた。`; } return { ok: true, boom: false, text, up: merit(who, great ? 3 : 2) };
 }
 
 /* ───── 魔素の変成。3つが、その塔であつかう魔素2つになる ───── */
@@ -54,10 +55,10 @@ export const fuseCheck = (g: Game, a: Weapon): Check => { const x = alchemist(g,
 export function fuse(g: Game, a: Weapon, b: Weapon, grade: Grade, hard: number): Made {
   const no = fuseLack(g, a, b); if (no) return { ok: false, boom: false, text: no, up: null }; const c = fuseCost(a); const who = alchemist(g, 'metal', c.seat).m; g.gold -= c.gold; for (const e of ELEMS) addMote(g, e, -c.motes[e]); const drop = (w: Weapon) => { g.weapons = g.weapons.filter((x) => x.id !== w.id); g.wears = g.wears.filter((x) => x.id !== w.id); };
   if (!won(grade)) { g.lab.tries['a:fuse'] = Math.min(4, (g.lab.tries['a:fuse'] ?? 0) + 1); if (grade === 'bomb') drop(b); return { ok: false, boom: grade === 'bomb', text: grade === 'bomb' ? `${weaponName(b)}が砕け散った。${weaponName(a)}は無事だ。` : '2つの品は、はじき合って離れた。どちらも無事だ。', up: merit(who, 1) }; }
-  delete g.lab.tries['a:fuse']; const x = craft(a.def, hard + (grade === 'great' ? 4 : 0), { rar: a.rar + 1 }); drop(a); drop(b); const runes = a.runes?.length ? a.runes : b.runes?.length ? b.runes : x.runes; const got = own(g, { ...x, ...(runes ? { runes } : {}) }); return { ok: true, boom: false, got, text: `2つの品がとけ合い、「${weaponName(got)}」になった。`, up: merit(who, grade === 'great' ? 4 : 3) };
+  darkOf(g).n.brew += 1; delete g.lab.tries['a:fuse']; const x = craft(a.def, hard + (grade === 'great' ? 4 : 0), { rar: a.rar + 1 }); drop(a); drop(b); const runes = a.runes?.length ? a.runes : b.runes?.length ? b.runes : x.runes; const got = own(g, { ...x, ...(runes ? { runes } : {}) }); return { ok: true, boom: false, got, text: `2つの品がとけ合い、「${weaponName(got)}」になった。`, up: merit(who, grade === 'great' ? 4 : 3) };
 }
 
 /** 自由に書いた頼みを読む。魔法の話なら null */
-export function readBrew(s: string): { t: 'brew'; b: Brew } | { t: 'fuse' } | { t: 'turn' } | null {
-  if (/魔法|呪文|術式/.test(s)) return null; if (/魔素.*(変|かえ|替)|変成/.test(s)) return { t: 'turn' }; if (/錬成|合成|かけ合わせ|かけあわせ|融合|武器.*(まとめ|混ぜ)|品.*(まとめ|混ぜ)/.test(s)) return { t: 'fuse' }; const b = [...BREWS].reverse().find((x) => x.re.test(s)); return b ? { t: 'brew', b } : null;
+export function readBrew(s: string): { t: 'brew'; b: Brew } | { t: 'fuse' } | { t: 'turn' } | { t: 'gem' } | null {
+  if (/魔法|呪文|術式/.test(s)) return null; if (/魔素.*(変|かえ|替)|変成/.test(s)) return { t: 'turn' }; if (/錬成|合成|かけ合わせ|かけあわせ|融合|武器.*(まとめ|混ぜ)|品.*(まとめ|混ぜ)/.test(s)) return { t: 'fuse' }; const b = [...BREWS].reverse().find((x) => x.re.test(s)); return b ? { t: 'brew', b } : /結晶|晶化|外道|禁書|テラリウム/.test(s) ? { t: 'gem' } : null;
 }

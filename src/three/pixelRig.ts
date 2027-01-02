@@ -7,7 +7,7 @@ type Poly = readonly P[];
 /** 得物を持つ腕。角度は絵の上で時計まわりが正（度）。wind は振りかぶり、hit は打ち終わり */
 interface Arm { poly: Poly; at: P; wind: number; hit: number; /** 打つときに腕ごと動くドット */ reach?: P; /** 刃の残像 */ arc?: boolean; /** ふだんは体の後ろに回る */ under?: boolean; /** 体にかくれて見えない柄 */ shaft?: { a: P; b: P; c: string } }
 /** 風になびく所。at から遠いほど大きくゆれる */
-interface Flow { poly: Poly; at: P; k?: number }
+interface Flow { poly: Poly; at: P; k?: number; /** 体の手前でゆれる */ over?: boolean }
 export interface Rig { /** 脚の付け根と、左右の脚の境 */ hip: number; split: number; /** 長い裾。hem より下の足だけが交互に出る */ hem?: number; dir: 1 | -1; /** 息で上がる高さ */ chest?: number; /** 得物の下に、かならず体がある範囲 */ solid?: Poly; /** 街の人。構えず、ゆっくり歩く */ calm?: boolean; arm?: Arm; flow?: readonly Flow[] }
 
 export const RIGS: Record<string, Rig> = {
@@ -52,7 +52,7 @@ const hex = (c: string) => { const n = parseInt(c.slice(1), 16); return ((255 <<
 
 /** 外側に足す余白。振り上げた得物が切れない広さ */
 export const PAD = 56;
-export interface Cut { w: number; h: number; rig: Rig; body: Uint32Array; arm: Uint32Array | null; flow: Uint32Array[]; /** 得物の先までの長さと、向き */ tip: P }
+export interface Cut { w: number; h: number; rig: Rig; body: Uint32Array; arm: Uint32Array | null; flow: Uint32Array[]; /** 得物の先までの長さと、向き */ tip: P; /** 脚の上からかぶさる外套 */ cape?: Uint32Array }
 /** 絵を部品に切り分ける。抜いた跡は、まわりの布の色で埋める */
 export function cutUp(img: HTMLCanvasElement, rig: Rig, hand?: HTMLCanvasElement): Cut {
   const w = img.width; const h = img.height; const src = new Uint32Array(img.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data.buffer.slice(0)); for (let i = 0; i < src.length; i++) if (src[i]! >>> 24 < 128) src[i] = 0;
@@ -64,10 +64,17 @@ export function cutUp(img: HTMLCanvasElement, rig: Rig, hand?: HTMLCanvasElement
   const tip: [number, number] = [0, 0]; if (arm && rig.arm) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (arm[y * w + x]) { const dx = x - rig.arm.at[0]; const dy = y - rig.arm.at[1]; const q = Math.hypot(dx, dy); if (q > tip[0]) { tip[0] = q; tip[1] = Math.atan2(dy, dx); } }
   return { w, h, rig, body, arm, flow, tip };
 }
+/** 後ろ姿では体の手前に来る、結んだ髪・しっぽ・羽・羽根飾り */
+const BEHIND: Record<string, readonly number[]> = { tsubame: [0, 1], mireille: [0], kohaku: [0], zanga: [0], violetta: [0, 1], look: [0] };
+/** 前向きの絵から、後ろ姿を組み立てる。back は左半分が体に重ねる絵、右半分が外套（scripts/back.py が書き出す） */
+export function cutBack(img: HTMLCanvasElement, back: HTMLCanvasElement, key: string, rig: Rig): Cut {
+  const c = cutUp(img, rig); const px = back.getContext('2d', { willReadFrequently: true })!; const half = (n: number) => { const q = new Uint32Array(px.getImageData(c.w * n, 0, c.w, c.h).data.buffer); for (let i = 0; i < q.length; i++) if (q[i]! >>> 24 < 128) q[i] = 0; return q; }; half(0).forEach((v, i) => { if (v) c.body[i] = v; }); const over = BEHIND[key.startsWith('look:') ? 'look' : key] ?? [];
+  return { ...c, cape: half(1), rig: { ...rig, flow: rig.flow?.map((f, i) => ({ ...f, over: over.includes(i) })), ...(rig.arm ? { arm: { ...rig.arm, under: true } } : {}) } };
+}
 export function drawPose(c: Cut, act: Act, i: number): HTMLCanvasElement {
   const { w, h, rig, body } = c; const p = poseOf(rig, act, i); const W = w + PAD * 2; const H = h + PAD; const out = new Uint32Array(W * H); const foot = h - 3; const chest = rig.chest ?? rig.hip - 14; const put = (x: number, y: number, v: number) => { const X = x + PAD; const Y = y + PAD; if (X >= 0 && Y >= 0 && X < W && Y < H) out[Y * W + X] = v; };
   const leanAt = (y: number) => Math.round(p.lean * rig.dir * Math.max(0, 1 - y / foot)); const upAt = (y: number) => p.bob - (y < chest ? p.breath : 0);
-  const flows = () => c.flow.forEach((f, n) => { const q = rig.flow![n]!; const far = 42; for (let Y = -6; Y < h + 8; Y++) for (let X = -14; X < w + 14; X++) { let x = X - leanAt(Y); let y = Y - upAt(Y); const s = Math.hypot(x - q.at[0], y - q.at[1]) / far; const a = Math.sin(p.wave - s * 2.6) * Math.min(1.3, s) * 2.2 * p.gust * (q.k ?? 1); const side = Math.abs(x - q.at[0]) > Math.abs(y - q.at[1]) * 1.2; if (side) y -= Math.round(a); else x -= Math.round(a - Math.min(1.2, s) * (p.gust - 1) * 2.4 * -rig.dir); if (x < 0 || y < 0 || x >= w || y >= h) continue; const v = f[y * w + x]!; if (v) put(X, Y, v); } });
+  const flows = (over: boolean) => c.flow.forEach((f, n) => { const q = rig.flow![n]!; if (!!q.over !== over) return; const far = 42; for (let Y = -6; Y < h + 8; Y++) for (let X = -14; X < w + 14; X++) { let x = X - leanAt(Y); let y = Y - upAt(Y); const s = Math.hypot(x - q.at[0], y - q.at[1]) / far; const a = Math.sin(p.wave - s * 2.6) * Math.min(1.3, s) * 2.2 * p.gust * (q.k ?? 1); const side = Math.abs(x - q.at[0]) > Math.abs(y - q.at[1]) * 1.2; if (side) y -= Math.round(a); else x -= Math.round(a - Math.min(1.2, s) * (p.gust - 1) * 2.4 * -rig.dir); if (x < 0 || y < 0 || x >= w || y >= h) continue; const v = f[y * w + x]!; if (v) put(X, Y, v); } });
   const arm = () => {
     const a = rig.arm; if (!a || !c.arm) return; const t = (p.turn * Math.PI) / 180; const co = Math.cos(t); const si = Math.sin(t); const ox = a.at[0] + leanAt(a.at[1]) + Math.round(p.reach[0]); const oy = a.at[1] + upAt(a.at[1]) + Math.round(p.reach[1]);
     if (a.shaft && Math.abs(p.turn) > 3) { const { a: m, b: n, c: k } = a.shaft; const col = hex(k); for (let s = 0; s <= 60; s++) { const x = m[0] + ((n[0] - m[0]) * s) / 60 - a.at[0]; const y = m[1] + ((n[1] - m[1]) * s) / 60 - a.at[1]; const X = Math.round(ox + x * co - y * si); const Y = Math.round(oy + x * si + y * co); for (let j = -2; j <= 2; j++) { const v = Math.abs(j) === 2 ? 0xff10141a : j < 0 ? col : shade(col, 0.7); if (Math.abs(co) > 0.7) put(X, Y + j, v); else put(X + j, Y, v); } } }
@@ -79,7 +86,8 @@ export function drawPose(c: Cut, act: Act, i: number): HTMLCanvasElement {
     }
   };
   const arc = () => { const a = rig.arm!; const from = c.tip[1] + ((a.wind * 0.72 + a.hit * 0.28) * Math.PI) / 180; const span = ((a.hit - a.wind) * 0.72 * Math.PI) / 180; const R = c.tip[0]; const ox = a.at[0] + leanAt(a.at[1]); const oy = a.at[1] + p.bob; for (let Y = -R; Y <= R; Y++) for (let X = -R; X <= R; X++) { const q = Math.hypot(X, Y); if (q > R) continue; let s = Math.atan2(Y, X) - from; while (s < -Math.PI) s += Math.PI * 2; while (s > Math.PI) s -= Math.PI * 2; if (span < 0) { if (s > 0) s -= Math.PI * 2; } else if (s < 0) s += Math.PI * 2; const u = s / span; if (u < 0 || u > 1) continue; const thick = R * 0.34 * u * u; if (q < R - thick) continue; put(Math.round(X + ox), Math.round(Y + oy), q > R - thick * 0.45 ? 0xfff4fcff : 0xffe8d2b0); } };
-  flows(); const under = !!rig.arm?.under && !(act === 'attack' && i > 0); if (under) arm(); if (p.arc) arc();
+  const cape = () => { const q = c.cape; if (!q) return; let y0 = h; let y1 = 0; for (let j = 0; j < q.length; j++) if (q[j]) { const y = (j / w) | 0; if (y < y0) y0 = y; if (y > y1) y1 = y; } for (let y = y0; y <= y1; y++) { const t = (y - y0) / Math.max(1, y1 - y0); const sh = leanAt(y) + Math.round((Math.sin(p.wave - t * 2.4) * 1.5 * p.gust - (p.gust - 1) * 1.8 * rig.dir) * t * t); const lift = act === 'walk' ? Math.round(Math.max(0, Math.sin(p.wave * 2 - t)) * t * 1.6) : 0; for (let x = 0; x < w; x++) { const v = q[y * w + x]!; if (v) { if (lift && y === y1) continue; put(x + sh, y + upAt(y) - lift, v); } } } };
+  flows(false); const under = !!rig.arm?.under && (!!c.cape || !(act === 'attack' && i > 0)); if (under) arm(); if (p.arc) arc();
   // 脚。付け根は動かさず、足先ほど大きく前後に出す
   const top = rig.hip; const low = rig.hem ?? foot; const span = Math.max(1, foot - top); const order = p.legs[0][1] > p.legs[1][1] ? [0, 1] : [1, 0];
   for (let Y = top + p.bob; Y < h; Y++) for (const s of order) {
@@ -90,7 +98,7 @@ export function drawPose(c: Cut, act: Act, i: number): HTMLCanvasElement {
     if (!robe && s === order[1]) { const a = body[y * w + rig.split - 1]!; const b = body[y * w + rig.split]!; if (a && b) { const t = Math.max(0, (y - top) / span); const l = rig.split + Math.round(p.legs[0][0] * t) + leanAt(y); const r = rig.split + Math.round(p.legs[1][0] * t) + leanAt(y); for (let x = l; x < r; x++) put(x, Y, shade(a, 0.7)); } }
   }
   for (let Y = -4; Y < top + p.bob; Y++) { let y = Y - p.bob; if (p.breath && y < chest - 1) y += p.breath; if (y < 0 || y >= h) continue; const sh = leanAt(y); for (let x = 0; x < w; x++) { const v = body[y * w + x]!; if (v) put(x + sh, Y, v); } }
-  if (!under) arm();
+  cape(); flows(true); if (!under) arm();
   // 空いた余白を落とす。足元の中心は、いつも横の中央
   let x0 = W; let x1 = 0; let y0 = H; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (out[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; } const cut = Math.max(0, Math.min(x0, W - 1 - x1) - 1); const head = Math.max(0, y0 - 1);
   const cvs = document.createElement('canvas'); cvs.width = W - cut * 2; cvs.height = H - head; cvs.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(out.buffer), W, H), -cut, -head); return cvs;

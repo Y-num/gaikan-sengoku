@@ -8,6 +8,7 @@ import { prideMods, wareMods } from './wares';
 import { curioMods, type Holder } from './curios';
 import { farMods } from './sites';
 import { bondMods } from './bonds';
+import { darkMods } from './dark';
 import { RECIPE, RECIPES, keyOf } from './weave';
 import { MISS, PART, ROADS, ROAD_AT, type Part, type Road, type Step } from './parts';
 
@@ -155,8 +156,8 @@ export const madeOf = (w: Weapon) => (w.q >= 1.1 ? '最高の出来' : w.q >= 1.
 /** 武具を1段鍛える。迷宮の中で、素材もお金も使わずに強くなるとき */
 export function temper(w: Weapon) { w.steps = [...(w.steps ?? []), 'iron']; w.plus = w.steps.length; fitTop(w); w.dur = w.top; }
 /** 身につけている物の効果を、本人の控えに写す */
-export function refit(x: Pick<Game, 'weapons' | 'wears'> & Partial<Pick<Game, 'perks' | 'goods' | 'towns' | 'bonds' | 'sites'>>, m: Member) {
-  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...addedMods(w).filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); out.push(...curioMods(x as unknown as Holder)); out.push(...wareMods(x.goods), ...prideMods(x.towns), ...farMods(x.sites), ...bondMods(x.bonds), ...pathMods(m)); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
+export function refit(x: Pick<Game, 'weapons' | 'wears'> & Partial<Pick<Game, 'perks' | 'goods' | 'towns' | 'bonds' | 'sites' | 'dark' | 'life'>>, m: Member) {
+  const out: Mod[] = []; for (const id of m.wear) { const w = x.wears.find((y) => y.id === id); if (w) out.push(...modsOf(w)); } for (const id of new Set(m.arms)) { const w = x.weapons.find((y) => y.id === id); if (w) out.push(...addedMods(w).filter((k) => !MOD[k.id]!.local)); } if (x.perks) out.push(...x.perks); out.push(...curioMods(x as unknown as Holder)); out.push(...wareMods(x.goods), ...prideMods(x.towns), ...farMods(x.sites), ...bondMods(x.bonds), ...pathMods(m), ...darkMods(x)); m.gear = Object.entries(addUp(out)).map(([id, n]) => ({ id, n }));
 }
 /** 不調を与える効果 */
 export const AIL_MODS: [string, Ail, number][] = [['a:poison', 'poison', 3], ['a:soft', 'soft', 2], ['a:stun', 'stun', 1]];

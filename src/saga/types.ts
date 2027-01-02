@@ -69,7 +69,34 @@ export interface Member {
   gear: Mod[];
   /** 身に刻んだ旅の証 / この旅のあいだだけのタレント */
   gifts: Gift[]; boost: Gift[];
+  /** 取りこんだ結晶。n は回数、add は伸びた力 */
+  gem?: { n: number; add: Partial<Record<Stat | 'hp' | 'lp', number>> };
 }
+
+/* ───── 結晶の術 ───── */
+/** 結晶の大きさ。くず・魔晶・大魔晶・王晶 */
+export type GemSize = 's' | 'm' | 'l' | 'k';
+export type PlantId = 'furnace' | 'vat' | 'still' | 'cellar' | 'case';
+/** 人の結晶。使うまでは、もとの人に戻せる */
+export interface Soul { id: string; name: string; role: string; at: string; day: number; stat: Stat; pow: number; /** 飾り棚に置いてある */ show?: boolean; member?: Member }
+/** 人を結晶にする支度。step はすんだ段、did は day の日にすすめた数 */
+export interface Rite { id: string; step: number; day: number; did: number }
+export interface Dark {
+  /** 研究の段 / しくじって得た手がかり */
+  lore: number; tries: number;
+  /** した数。魔物・主・人・錬金・街 */
+  n: { gem: number; king: number; soul: number; brew: number; glass: number };
+  gems: Record<GemSize, number>; souls: Soul[]; /** もう隊にもどらない、または結晶のなかにいる仲間 */ gone: string[];
+  plant: Record<PlantId, number>; /** 工房のある街 */ base: string | null; rite: Rite | null;
+  /** 街ごとの楔 / 楔を打った日 / 結晶にした街と、その日 */
+  pins: Record<string, number>; pinned: number; glass: Record<string, number>;
+}
+
+/* ───── 町の人の暮らし ───── */
+/** その人との間がら。lover 恋人 wed 伴侶 soul 結晶になった */
+export interface Tie { love: number; fear: number; /** 夫婦のきずな。無ければ生まれつきの値 */ bond?: number; st?: 'lover' | 'wed' | 'soul'; /** きょうしたこと */ day?: number; acts?: string[]; /** 懐がふたたび暖まる日 */ purse?: number; /** 結晶になった日 */ lost?: number }
+export type HomeBy = 'buy' | 'con' | 'oust' | 'wed' | 'empty';
+export interface Life { ties: Record<string, Tie>; /** 街ごとの悪名 */ heat: Record<string, number>; /** 街ごとの自分の家。hh は何番目の家か */ homes: Record<string, { hh: number; by: HomeBy }>; /** 伴侶 */ mate?: { id: string; name: string; stat: Stat } }
 
 /* ───── 物語 ───── */
 /** [話し手, 言葉]。話し手が null なら地の文 */
@@ -255,6 +282,8 @@ export interface Game {
   deep: number;
   /** はじめて果たした自由な行動 */
   feats: string[];
+  /** 結晶の術と、その施設 / 町の人との暮らし */
+  dark?: Dark; life?: Life;
   /** 連続踏破。果たした層の数と、まだ持ち帰っていない分け前。doors があれば、次の扉を選んでいるところ */
   dive?: { n: number; floor: number; trial: number; gold: number; fame: number; xp: number; lv: number; prizes: string[]; /** 扉をくぐった時の知らせ */ word?: string };
   /** 百層の迷宮の潜行。これがある Game は、迷宮の中だけの隊で、物語の隊は home にしまってある */
@@ -328,7 +357,7 @@ export type BattleEvent =
   | { t: 'poise'; uid: string; v: number }
   | { t: 'down'; uid: string }
   | { t: 'note'; uid: string; text: string; tell: string; fx?: string }
-  | { t: 'out'; uid: string }
+  | { t: 'out'; uid: string; /** 結晶になった。大きさの名前 */ gem?: string }
   | { t: 'learn'; uid: string; art: string }
   | { t: 'break'; uid: string; name: string }
   | { t: 'crack'; uid: string }
