@@ -8,7 +8,9 @@ import { FOES } from '../src/saga/foes';
 import { MEDALS, medalsOf } from '../src/saga/medals';
 import { BONDS, bondsNow } from '../src/saga/bonds';
 import { NAMES, PEOPLE, PERSON } from '../src/saga/people';
-import { PIXEL_SPRITES } from '../src/three/pixelSprite';
+import { DRAPE, FOLK_SPRITES, PIXEL_SPRITES, SEATS } from '../src/three/pixelSprite';
+import { MONSTERS, SEAT } from '../src/three/monsters';
+import { BEASTS } from '../src/saga/cells';
 import { CHARACTER_ART } from '../src/three/portrait';
 import { MOD, MODS, WEAR } from '../src/saga/gear';
 import { HONORS, blank, count, peak, readMeta, settleHonors } from '../src/saga/meta';
@@ -78,5 +80,11 @@ describe('前の版のセーブ', () => {
       expect(spriteFiles[`../src/assets/sprites/${id}.png`], id).toBeTruthy();
     }
     expect(spriteFiles['../src/assets/sprites/made.png']).toBeTruthy();
+  });
+  it('敵・獣・街の人のコマがそろい、乗れる獣には座る場所がある', () => {
+    for (const f of Object.values(FOES)) expect(PIXEL_SPRITES[f.fig] || (f.fig.startsWith('mon:') ? MONSTERS[f.fig.slice(4)] : f.fig.startsWith('mob:')), f.id).toBeTruthy();
+    for (const b of BEASTS) { expect(MONSTERS[b.fig.slice(4)], b.id).toBeTruthy(); expect(SEAT[b.fig.slice(4)], b.id).toBeTruthy(); expect(DRAPE[b.fig.slice(4)], b.id).toBeGreaterThan(0); }
+    for (const p of PEOPLE) { const s = SEATS[p.id]; const spec = PIXEL_SPRITES[p.id]!; expect(s, p.id).toBeTruthy(); expect(s!.seat[0]).toBeLessThan(spec.w); expect(s!.seat[1]).toBeGreaterThan(spec.h * 0.6); expect(s!.seat[1]).toBeLessThan(spec.h * 0.85); }
+    const files = import.meta.glob('../src/assets/folk/*.png'); expect(Object.keys(files)).toHaveLength(Object.keys(FOLK_SPRITES).length); for (const [k, s] of Object.entries(FOLK_SPRITES)) expect(s.url, k).toBeTruthy();
   });
 });

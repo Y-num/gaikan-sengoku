@@ -1,10 +1,10 @@
-/** 会話や一覧に出す肖像。名前つきの主要人物と自作の仲間は描き下ろし2D立ち絵・顔グラを使い、魔物は撮影台で撮る */
+/** 会話や一覧に出す肖像。名前つきの主要人物と自作の仲間は描き下ろし2D立ち絵・顔グラを使い、魔物や兵は3Dの型を撮って、線と塗りを立ち絵に寄せる */
 import * as THREE from 'three';
 import { FOES } from '../saga/foes';
 import { DYES, PAINTS, TINTS } from '../saga/make';
 import { figOf } from '../saga/people';
 import type { Look } from '../saga/types';
-import { figure } from './figures';
+import { sculpt } from './figures';
 import { keyLight, makeRenderer, skyMap } from './light';
 
 import noaUrl from '../assets/portraits/noa.webp';
@@ -234,7 +234,7 @@ function ensureImage(key: string): HTMLImageElement | null {
 /** 2D立ち絵の読み込み完了を購読する（読み込み前に描画されたキャンバスの再転写用） */
 export function onPortraitReady(who: string, fn: () => void): () => void {
   const raw = FOES[who]?.fig ?? figOf(who);
-  const isMade = raw.startsWith('look:') && readLook(raw).mask !== 'human';
+  const isMade = raw.startsWith('look:');
   const key = isMade ? MADE_KEY : raw;
   if (key !== MADE_KEY && !Object.hasOwn(CHARACTER_ART, key)) return () => {};
   const img = ensureImage(key);
@@ -263,6 +263,22 @@ function setup() {
   return studio;
 }
 
+/** 人物の立ち絵に合わせて、塗りを段に分け、色を強め、外まわりに墨の線を引く */
+function ink(g: CanvasRenderingContext2D, w: number, h: number, line: number) {
+  const img = g.getImageData(0, 0, w, h); const d = img.data; const solid = new Uint8Array(w * h); const STEP = 9;
+  for (let i = 0; i < w * h; i++) {
+    const k = i * 4; if (d[k + 3]! > 110) solid[i] = 1; if (!d[k + 3]) continue;
+    const r = d[k]!; const e = d[k + 1]!; const b = d[k + 2]!; const l = (r * 0.3 + e * 0.59 + b * 0.11) / 255; const up = Math.pow(l, 0.72) * STEP; const f = up - Math.floor(up); const s = Math.max(0, Math.min(1, (f - 0.35) / 0.3)); const to = ((Math.floor(up) + s * s * (3 - 2 * s)) / STEP) * 255; const m = to / Math.max(6, l * 255);
+    for (let c = 0; c < 3; c++) d[k + c] = Math.max(0, Math.min(255, to + (d[k + c]! - l * 255) * m * 1.16));
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (solid[i]) continue; let near = false;
+    for (let j = -line; j <= line && !near; j++) for (let n = -line; n <= line; n++) { const X = x + n; const Y = y + j; if (n * n + j * j <= line * line + 1 && X >= 0 && Y >= 0 && X < w && Y < h && solid[Y * w + X]) { near = true; break; } }
+    if (near) { const k = i * 4; d[k] = 24; d[k + 1] = 20; d[k + 2] = 22; d[k + 3] = 255; }
+  }
+  g.putImageData(img, 0, 0);
+}
+
 export function portrait(who: string, shot: Shot): HTMLCanvasElement {
   const key = FOES[who]?.fig ?? figOf(who);
   const id = `${shot}:${key}`; const hit = cache.get(id); if (hit) return hit;
@@ -276,7 +292,7 @@ export function portrait(who: string, shot: Shot): HTMLCanvasElement {
     return out;
   }
 
-  if (key.startsWith('look:') && readLook(key).mask !== 'human') {
+  if (key.startsWith('look:')) {
     const img = ensureImage(MADE_KEY);
     if (img?.complete && img.naturalWidth > 0) {
       const tinted = buildTintedMade(img, readLook(key));
@@ -290,12 +306,12 @@ export function portrait(who: string, shot: Shot): HTMLCanvasElement {
 
   const st = setup();
   if (st) {
-    const f = figure(key, '#5a5470', { fine: true }); f.rotation.y = 0.28; st.s.add(f); st.c.aspect = w / h;
+    const f = sculpt(key, '#5a5470', { fine: true }); f.rotation.y = key.startsWith('mon:') ? 0.6 : 0.34; st.s.add(f); st.c.aspect = w / h;
     const mon = key.startsWith('mon:'); if (shot === 'face') { const q = new THREE.Box3().setFromObject(f); const y = mon ? (q.min.y + q.max.y) / 2 + (q.max.y - q.min.y) * 0.08 : 1.56; st.c.position.set(0, y + (mon ? 0.55 : 0.12), 4.5); st.c.lookAt(0, y, 0); st.c.zoom = mon ? Math.max(0.5, Math.min(1.9, 0.78 / Math.max((q.max.y - q.min.y) / 2, Math.max(q.max.x, -q.min.x) * 0.86))) : 2.0; } else {
       // 背の高い帽子や冠も切れないように、高さに合わせて引く
       const box = new THREE.Box3().setFromObject(f); const top = box.max.y; const wide = mon ? (Math.max(box.max.x, -box.min.x) * 1.05) / (w / h) : 0; const mid = Math.max(0.98, top / 2); const d = Math.max(7.1, Math.max((top / 2) * 1.05, wide) / Math.tan((9 * Math.PI) / 180) + 0.5); st.c.position.set(0, mid + 0.47, d); st.c.lookAt(0, mid, 0); st.c.zoom = 1;
     }
-    st.c.updateProjectionMatrix(); st.r.setSize(w, h, false); st.r.render(st.s, st.c); out.getContext('2d')!.drawImage(st.r.domElement, 0, 0); st.s.remove(f);
+    st.c.updateProjectionMatrix(); st.r.setSize(w, h, false); st.r.render(st.s, st.c); const q = out.getContext('2d', { willReadFrequently: true })!; q.drawImage(st.r.domElement, 0, 0); ink(q, w, h, shot === 'face' ? 2 : 3); st.s.remove(f);
   }
   cache.set(id, out); return out;
 }

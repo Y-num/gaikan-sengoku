@@ -1,11 +1,13 @@
 /**
  * HD-2D ドット絵キャラ駒。
+ * 名のある人物と自作の仲間は手描きの絵、街の人はその絵の組みかえ、敵と獣は3Dの型から焼いた絵（pixelBake.ts）を使う。
  * 3Dの台座・六角マスの上にニアレストネイバー（くっきりしたドット）の立ち姿スプライトを立て、
  * カメラへ正対させつつ進行方向・向きに合わせて左右反転し、足元にドット輪郭の影を落とす。
  */
 import * as THREE from 'three';
 import { DYES, PAINTS, TINTS } from '../saga/make';
 import type { Look } from '../saga/types';
+import type { BakeOpt, Baked } from './pixelBake';
 
 import noaPng from '../assets/sprites/noa.png';
 import garmPng from '../assets/sprites/garm.png';
@@ -58,7 +60,27 @@ export const PIXEL_SPRITES: Record<string, SpriteSpec> = {
 const MADE_KEY = '__made_sprite__';
 export const MADE_SPRITE: SpriteSpec = { url: madePng, w: 87, h: 146, dir: 1, height: 1.94 };
 
-/** 1x1 の単位板。各キャラの実ピクセル縦横比 (w/h * height, height) でスケールする */
+/** 街の人。人物の絵の頭と服を組みかえて作る（scripts/folk.py） */
+const FOLK_URL = import.meta.glob<string>('../assets/folk/*.png', { eager: true, query: '?url', import: 'default' });
+const FOLK_SIZE = [[80, 132], [62, 103], [72, 113], [70, 130], [80, 122], [78, 117], [72, 126], [70, 119], [60, 120], [78, 113], [60, 116], [66, 118]] as const;
+export const FOLK_SPRITES: Record<string, SpriteSpec> = Object.fromEntries(
+  FOLK_SIZE.map(([w, h], i) => [`folk:${i}`, { url: FOLK_URL[`../assets/folk/folk${String(i).padStart(2, '0')}.png`]!, w, h, dir: 1, height: h / 66 }]),
+);
+const specOf = (key: string): SpriteSpec | undefined => PIXEL_SPRITES[key] ?? FOLK_SPRITES[key];
+
+/** 駒にする1枚の絵。足元の中心が、いつも絵の横の中央に来る */
+export interface Src {
+  tex: THREE.CanvasTexture;
+  w: number;
+  h: number;
+  /** 下の余白（ドット） */
+  foot: number;
+  /** 1の長さが何ドットか */
+  unit: number;
+  dir: 1 | -1;
+}
+
+/** 1x1 の単位板 */
 function makePlane(flipX: boolean): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(1, 1, 1, 1);
   g.translate(0, 0.5, 0);
@@ -82,8 +104,10 @@ const waiting = new Map<string, Set<(img: HTMLImageElement) => void>>();
 function pixelCanvasTexture(cvs: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(cvs);
   t.magFilter = THREE.NearestFilter;
-  t.minFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
+  // 小さく映る所でドットがちらつかないよう、縮めるときだけならす
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
   t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
   return t;
@@ -258,71 +282,194 @@ function readLook(key: string): Look | null {
   }
 }
 
-/** ドット絵スプライト駒に対応するキーか判定する（街の背景住民 mask==='human' は除く） */
+/** 手描きの絵がある姿か */
 export function hasPixelSprite(key: string): boolean {
-  if (Object.hasOwn(PIXEL_SPRITES, key)) return true;
-  const look = readLook(key);
-  return !!look && look.mask !== 'human';
+  return !!specOf(key) || key.startsWith('look:');
 }
 
-const _camPos = new THREE.Vector3();
-const _objPos = new THREE.Vector3();
+/** 人物や自作の仲間の、手描きの絵 */
+function handSrc(key: string): Src {
+  const named = specOf(key);
+  const spec = named ?? MADE_SPRITE;
+  return { tex: named ? namedTexture(key, spec) : madeTexture(readLook(key)!), w: spec.w, h: spec.h, foot: 2, unit: spec.h / spec.height, dir: spec.dir };
+}
 
-/** ドット絵の立ち駒メッシュを生成する（3D台座グループへそのまま追加できる） */
-export function buildPixelSpriteMesh(key: string): THREE.Mesh {
-  const isNamed = Object.hasOwn(PIXEL_SPRITES, key);
-  const spec = isNamed ? PIXEL_SPRITES[key]! : MADE_SPRITE;
-  const tex = isNamed ? namedTexture(key, spec) : madeTexture(readLook(key)!);
+const baked = new Map<string, Src>();
+/** 3Dの型から焼いた絵。1度焼いたら使い回す */
+function bakedSrc(id: string, make: () => Baked | null): Src | null {
+  const hit = baked.get(id);
+  if (hit) return hit;
+  const b = make();
+  if (!b) return null;
+  const s: Src = { tex: pixelCanvasTexture(centred(b.cvs, b.cx)), w: 2 * Math.max(b.cx, b.w - b.cx), h: b.h, foot: 3, unit: b.unit, dir: 1 };
+  baked.set(id, s);
+  return s;
+}
+/** 足元の中心が横の中央に来るように、余白を足す */
+function centred(cvs: HTMLCanvasElement, cx: number): HTMLCanvasElement {
+  const half = Math.max(cx, cvs.width - cx);
+  const c = document.createElement('canvas');
+  c.width = half * 2;
+  c.height = cvs.height;
+  c.getContext('2d')!.drawImage(cvs, half - cx, 0);
+  return c;
+}
 
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    alphaTest: 0.5,
-    roughness: 0.94,
-    metalness: 0,
-    side: THREE.DoubleSide,
-  });
-  const depthMat = new THREE.MeshDepthMaterial({
-    depthPacking: THREE.RGBADepthPacking,
-    map: tex,
-    alphaTest: 0.5,
-  });
+/* ───── またがった姿 ───── */
+type Poly = readonly (readonly [number, number])[];
+/** seat は腰を下ろす点。far は獣の向こう側へ回る脚の範囲で描かない。keep はその範囲でも残す得物 */
+interface Seat { seat: readonly [number, number]; far?: Poly; keep?: Poly }
+const right = (x: number, y: number): Poly => [[x, y], [400, y], [400, 400], [x, 400]];
+const left = (x: number, y: number, from = 0): Poly => [[from, y], [x, y], [x, 400], [from, 400]];
+export const SEATS: Record<string, Seat> = {
+  noa: { seat: [44, 106], far: right(42, 104), keep: [[20, 92], [33, 95], [81, 128], [79, 133], [36, 107], [20, 112]] },
+  garm: { seat: [42, 88], far: right(37, 87) },
+  tsubame: { seat: [42, 104], far: right(41, 103), keep: [[47, 114], [47, 110], [67, 92], [84, 88], [84, 98], [70, 106]] },
+  melchi: { seat: [42, 110] },
+  brunna: { seat: [38, 84], far: right(34, 83) },
+  mireille: { seat: [43, 99], far: left(44, 99, 22) },
+  kohaku: { seat: [43, 84] },
+  shigure: { seat: [37, 89], far: right(37, 88), keep: [[69, 75], [80, 75], [73, 98], [60, 112], [55, 110], [66, 92]] },
+  crow: { seat: [38, 92], far: right(38, 93) },
+  zanga: { seat: [45, 92], far: left(45, 94, 14) },
+  oswald: { seat: [42, 88], far: left(43, 88) },
+  gardrik: { seat: [57, 88], far: right(58, 92) },
+  ignacia: { seat: [32, 86] },
+  balthazar: { seat: [43, 88], far: left(28, 92, 26) },
+  violetta: { seat: [70, 94] },
+  bruno: { seat: [53, 96], far: left(54, 96) },
+};
+const MADE_SEAT: Seat = { seat: [44, 108], far: right(42, 107), keep: [[20, 92], [34, 94], [81, 128], [79, 134], [36, 107], [20, 112]] };
+/** 獣ごとに、脚を腰からどこまで見せるか。背の広い獣では、足先が毛や甲羅にかくれる */
+export const DRAPE: Record<string, number> = { horse: 1, bonehorse: 1, deer: 1, boar: 0.62, wolf: 0.72, snowwolf: 0.72, bear: 0.66, turtle: 0.3, crab: 0.34, lizard: 0.5, eagle: 0.5, moth: 0.5, drake: 0.8 };
+/** 獣は少し手前を向いた横向きで焼く */
+export const MOUNT_YAW = 1.02;
+const RIDER = 0.84;
+const inside = (p: Poly | undefined, x: number, y: number) => {
+  if (!p) return false;
+  let on = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [ax, ay] = p[i]!;
+    const [bx, by] = p[j]!;
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) on = !on;
+  }
+  return on;
+};
 
+const mounted = new Map<string, Src>();
+/** 乗り手と獣を、重なりを正しく1枚にまとめる。seat は獣の背の位置（高さ, 前後） */
+function mountSrc(key: string, fig: string, seat: readonly [number, number], make: (o: BakeOpt) => Baked | null): Src | null {
+  const id = `${key}|${fig}`;
+  const hit = mounted.get(id);
+  if (hit) return hit;
+  const rider = handSrc(key);
+  const kind = fig.slice(4);
+  const world = rider.unit / RIDER;
+  const beast = make({ yaw: MOUNT_YAW, unit: world * 1.06 });
+  const front = make({ yaw: MOUNT_YAW, unit: world * 1.06, front: seat[1] + 0.2 });
+  if (!beast || !front) return null;
+  const how = SEATS[key] ?? MADE_SEAT;
+  const up = Math.ceil(how.seat[1] + 4);
+  const side = Math.ceil(Math.max(beast.cx, beast.w - beast.cx, rider.w));
+  const pitch = 0.2;
+  const sx = Math.round(seat[1] * Math.sin(MOUNT_YAW) * beast.unit);
+  const sy = Math.round((seat[0] * Math.cos(pitch) - seat[1] * Math.cos(MOUNT_YAW) * Math.sin(pitch)) * beast.unit);
+  const ground = Math.max(beast.h - beast.foot, sy + up);
+  const cvs = document.createElement('canvas');
+  cvs.width = side * 2;
+  cvs.height = ground + beast.foot;
+  const tex = pixelCanvasTexture(cvs);
+  const out: Src = { tex, w: cvs.width, h: cvs.height, foot: 3, unit: world, dir: 1 };
+  const draw = () => {
+    const img = rider.tex.image as HTMLCanvasElement;
+    const cut = document.createElement('canvas');
+    cut.width = img.width;
+    cut.height = img.height;
+    const q = cut.getContext('2d', { willReadFrequently: true })!;
+    q.drawImage(img, 0, 0);
+    const data = q.getImageData(0, 0, cut.width, cut.height);
+    const d = data.data;
+    const low = how.seat[1] + (cut.height - how.seat[1]) * (DRAPE[kind] ?? 0.8);
+    for (let y = Math.floor(how.seat[1]) - 8; y < cut.height; y++) for (let x = 0; x < cut.width; x++) {
+      if (inside(how.keep, x + 0.5, y + 0.5)) continue;
+      if (y > low || inside(how.far, x + 0.5, y + 0.5)) d[(y * cut.width + x) * 4 + 3] = 0;
+    }
+    q.putImageData(data, 0, 0);
+    const g = cvs.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, cvs.width, cvs.height);
+    g.drawImage(beast.cvs, side - beast.cx, ground + beast.foot - beast.h);
+    g.save();
+    g.translate(side + sx, ground - sy + 5);
+    if (rider.dir < 0) g.scale(-1, 1);
+    g.drawImage(cut, -how.seat[0], -how.seat[1]);
+    g.restore();
+    g.drawImage(front.cvs, side - front.cx, ground + front.foot - front.h);
+    tex.needsUpdate = true;
+  };
+  draw();
+  const named = PIXEL_SPRITES[key];
+  loadRaw(named ? key : MADE_KEY, (named ?? MADE_SPRITE).url, draw);
+  if (mounted.size > 24) {
+    const old = mounted.keys().next().value!;
+    mounted.get(old)!.tex.dispose();
+    mounted.delete(old);
+  }
+  mounted.set(id, out);
+  return out;
+}
+
+const _cam = new THREE.Vector3();
+const _obj = new THREE.Vector3();
+
+/** 絵を1枚、カメラへ正対する板として立てる */
+function stand(src: Src): THREE.Mesh {
+  const mat = new THREE.MeshStandardMaterial({ map: src.tex, emissive: '#ffffff', emissiveMap: src.tex, emissiveIntensity: 0.16, alphaTest: 0.5, roughness: 0.94, metalness: 0, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(PLANE_NORM, mat);
-  mesh.customDepthMaterial = depthMat;
+  mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: src.tex, alphaTest: 0.5 });
   mesh.castShadow = true;
   mesh.receiveShadow = false;
-  mesh.scale.set(spec.height * (spec.w / spec.h), spec.height, 1);
-  mesh.position.y = 0.005;
+  mesh.frustumCulled = false;
+  const wide = src.w / src.unit;
+  const tall = src.h / src.unit;
+  mesh.scale.set(wide, tall, 1);
 
-  mesh.onBeforeRender = (_renderer, _scene, camera) => {
-    if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
+  /** 描く直前に向きを決める。見下ろす分だけ縦にのばして、絵がつぶれて見えないようにする */
+  const turn = (camera: THREE.Camera, flat: boolean) => {
     const parent = mesh.parent;
-    if (!parent) return;
-    _camPos.setFromMatrixPosition(camera.matrixWorld);
-    _objPos.setFromMatrixPosition(parent.matrixWorld);
-
+    if (!parent || !(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
+    _cam.setFromMatrixPosition(camera.matrixWorld);
+    _obj.setFromMatrixPosition(parent.matrixWorld);
     const e = parent.matrixWorld.elements;
-    const parentYaw = Math.atan2(e[8]!, e[10]!);
-    const yawToCam = Math.atan2(_camPos.x - _objPos.x, _camPos.z - _objPos.z);
-    mesh.rotation.y = yawToCam - parentYaw;
-
     const ce = camera.matrixWorld.elements;
-    const screenX = e[8]! * ce[0]! + e[9]! * ce[1]! + e[10]! * ce[2]!;
-    if (Math.abs(screenX) > 0.24) {
-      const wantDir = screenX > 0 ? 1 : -1;
-      mesh.geometry = wantDir !== spec.dir ? PLANE_FLIP : PLANE_NORM;
-    } else {
-      mesh.geometry = PLANE_NORM;
-    }
+    mesh.rotation.y = Math.atan2(_cam.x - _obj.x, _cam.z - _obj.z) - Math.atan2(e[8]!, e[10]!);
+    const k = flat ? 1 : Math.min(1.75, 1 / Math.sqrt(Math.max(0.05, 1 - ce[9]! * ce[9]!)));
+    mesh.scale.y = tall * k;
+    mesh.position.y = 0.005 - (src.foot / src.unit) * k;
+    // 横へはっきり向いたときだけ左右を変え、まっすぐ動く間は、そのままの向きを保つ
+    const len = Math.hypot(e[8]!, e[9]!, e[10]!) || 1;
+    const sx = (e[8]! * ce[0]! + e[9]! * ce[1]! + e[10]! * ce[2]!) / len;
+    if (Math.abs(sx) > 0.2) mesh.geometry = sx > 0 === src.dir > 0 ? PLANE_NORM : PLANE_FLIP;
+    mesh.updateWorldMatrix(false, false);
   };
-
+  mesh.onBeforeRender = (_r, _s, camera) => turn(camera, false);
+  mesh.onBeforeShadow = (_r, _o, camera) => turn(camera, true);
   return mesh;
 }
+
+/** 手描きの絵の駒 */
+export const buildPixelSpriteMesh = (key: string): THREE.Mesh => stand(handSrc(key));
+/** 3Dの型から焼いた絵の駒 */
+export function bakedMesh(id: string, make: () => Baked | null): THREE.Mesh | null { const s = bakedSrc(id, make); return s && stand(s); }
+/** 獣にまたがった駒 */
+export function mountedMesh(key: string, fig: string, seat: readonly [number, number], make: (o: BakeOpt) => Baked | null): THREE.Mesh | null { const s = mountSrc(key, fig, seat, make); return s && stand(s); }
+/** 焼いた絵そのもの。画面の部品に出すとき用 */
+export const bakedCanvas = (id: string, make: () => Baked | null): HTMLCanvasElement | null => (bakedSrc(id, make)?.tex.image as HTMLCanvasElement | undefined) ?? null;
 
 /** 起動時にドット絵スプライト全種を先読みする */
 export function preloadPixelSprites(): void {
   if (typeof Image === 'undefined') return;
-  for (const [id, spec] of Object.entries(PIXEL_SPRITES)) loadRaw(id, spec.url, () => {});
+  for (const [id, spec] of Object.entries({ ...PIXEL_SPRITES, ...FOLK_SPRITES })) loadRaw(id, spec.url, () => {});
   loadRaw(MADE_KEY, MADE_SPRITE.url, () => {});
 }
 preloadPixelSprites();

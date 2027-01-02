@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import { Builder, ball, blades, box, coat, cone, drape, hairCap, hoodShell, horn, mixColor, plate, ring, rnd, rod, sleeve, toGroup, turned, type Finish, type Parts, type V3 } from './kit';
 import { HY, animeFace, bangs, cowl, helm, scarf, shade, type Helm } from './headgear';
 import { GRAIN, Sculpt } from './sculpt';
-import { MONSTERS } from './monsters';
-import { buildPixelSpriteMesh, hasPixelSprite } from './pixelSprite';
+import { MONSTERS, SEAT } from './monsters';
+import { bake, type BakeOpt, type Baked } from './pixelBake';
+import { bakedMesh, buildPixelSpriteMesh, hasPixelSprite, mountedMesh } from './pixelSprite';
 import { figOf } from '../saga/people';
 import { DYES, PAINTS, TINTS } from '../saga/make';
 import type { Look } from '../saga/types';
@@ -562,7 +563,7 @@ const readLook = (key: string): Look => { try { return JSON.parse(key.slice(5)) 
 /** 盤に立てる台座。黒い塗りの台に、土をひとすくい */
 function plinth(b: B, c: string, r = 0.5) { b.add(turned([[0, -0.11], [r, -0.11], [r + 0.02, -0.095], [r + 0.016, -0.06], [r - 0.012, -0.035], [r - 0.006, -0.012], [r - 0.03, 0], [r - 0.05, 0]], undefined, 56), '#16130f', {}, 'gloss'); b.add(ring(r + 0.008, 0.0085, Math.PI * 2, 56), c, { at: [0, -0.062, 0], rot: [Math.PI / 2, 0, 0] }, 'metal'); b.add(turned([[r - 0.045, -0.004], [r * 0.7, 0.004], [r * 0.3, 0.007], [0, 0.008]], undefined, 40), '#5a4a38', {}, 'ground'); b.add(blades(70, (i) => { const a = rnd(i, 1) * 6.283; const d = r * (0.62 + 0.27 * rnd(i, 2)); return { p: [Math.cos(a) * d, 0, Math.sin(a) * d], d: [(rnd(i, 3) - 0.5) * 0.8, 1, (rnd(i, 4) - 0.5) * 0.8], l: 0.035 + rnd(i, 5) * 0.045, w: 0.0045, c: new THREE.Color('#5f6a38').lerp(new THREE.Color('#a39a5c'), rnd(i, 6)) }; }), '', {}, 'leaf'); }
 
-export interface FigureOpt { plinth?: string; /** またがった姿 */ ride?: boolean; /** 大写し用の細かい彫り */ fine?: boolean; /** 遠くに小さく立つとき用の、軽い彫り */ far?: boolean }
+export interface FigureOpt { plinth?: string; /** またがった姿 */ ride?: boolean; /** 乗っている獣（mon:…） */ mount?: string; /** 大写し用の細かい彫り */ fine?: boolean; /** 遠くに小さく立つとき用の、軽い彫り */ far?: boolean }
 const cache = new Map<string, Parts>();
 const plinthCache = new Map<string, Parts>();
 function plinthGroup(color: string): THREE.Group {
@@ -580,11 +581,21 @@ function trim() { const o = [...cache.keys()].filter((k) => k.startsWith('look:'
 /** key: 人物ID / look:自作の見た目 / mon:魔物 / mob:勢力:兵種。color は一般兵の旗の色 */
 export function figure(who: string, color: string, opt: FigureOpt = {}): THREE.Group {
   const key = figOf(who);
-  if (hasPixelSprite(key)) {
-    const g = opt.plinth ? plinthGroup(opt.plinth) : new THREE.Group();
-    g.add(buildPixelSpriteMesh(key));
-    return g;
-  }
+  const g = opt.plinth ? plinthGroup(opt.plinth) : new THREE.Group(); const hand = hasPixelSprite(key);
+  const mesh = opt.mount && hand ? mountedMesh(key, opt.mount, SEAT[opt.mount.slice(4)] ?? [0.8, -0.1], (o) => baking(opt.mount!, color, o)) : hand ? buildPixelSpriteMesh(key) : bakedMesh(key, () => baking(key, color));
+  if (mesh) g.add(mesh); return g;
+}
+/** 勢力ごとの布の色 */
+const CLOTH: Record<string, string> = { crimson: '#a8342a', banquet: '#6d4688', coffin: '#4a6a72', fang: '#8a5a34', free: '#3f6ea3' };
+/** 3Dの型を組み、ドット絵に焼いて、型は手放す。獣や魔物は横顔が見える向き、人は正面寄り */
+function baking(key: string, color: string, o: Partial<BakeOpt> = {}): Baked | null {
+  const mon = key.startsWith('mon:'); const man = sculpt(key, color, { fine: true }); const out = bake(man, { yaw: mon ? (UPRIGHT.has(key.slice(4)) ? 0.5 : 0.95) : 0.45, unit: 66, chibi: !mon, ...o });
+  man.traverse((q) => { (q as THREE.Mesh).geometry?.dispose(); }); for (const k of [...cache.keys()]) if (k.startsWith(`${key}@`)) cache.delete(k); return out;
+}
+const UPRIGHT = new Set(['golem', 'maw', 'shade', 'slime', 'treant', 'wisp']);
+/** 3Dの型 */
+export function sculpt(key: string, flag: string, opt: FigureOpt = {}): THREE.Group {
+  const color = (key.startsWith('mob:') && CLOTH[key.split(':')[1]!]) || flag;
   const id = `${key}@${key in FIGURES ? '' : color}@${opt.plinth ?? ''}${opt.ride ? 'r' : ''}${opt.fine ? 'f' : opt.far ? 'l' : ''}`; let parts = cache.get(id);
   if (!parts) {
     const b = new Builder(0.34); b.base = 'cloth'; b.mute = 0.16; b.dim = 0.84; riding = !!opt.ride; GRAIN.k = opt.fine ? 1 : opt.far ? 2.6 : 1.5; GRAIN.sharp = !!opt.far;

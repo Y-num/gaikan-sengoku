@@ -42,7 +42,7 @@ npm test         # ルールとGMの単体テスト + 3人の物語の自動プ�
 
 主人公は、灰狼の領主ノア（守りがかたく、はじめて向け）、ギルドを抜けた盗賊スワロー、魔女メルキオラの3人。物語も仲間も別々。
 
-絵はすべて three.js の3Dで、起動時にプログラムで組み立てる（外部画像なし）。遊ぶには WebGL が必要。
+盤・街・戦場は three.js の3Dで、プログラムで組み立てる。コマはドット絵で、立体の場面に1枚の板として立てる（HD-2D）。名のある人物と自作の仲間は手描きの絵（`src/assets/sprites`）、街の人はその頭と服の組みかえ（`scripts/folk.py` で作る `src/assets/folk`）、敵と獣は3Dの型をその場でドット絵に焼いたもの（`pixelBake.ts`）。獣に乗ると、乗り手と獣を1枚に重ねる（`pixelSprite.ts` の `SEATS` が腰の位置）。遊ぶには WebGL が必要。
 
 ## AI-GM（任意）
 既定は通信不要の内蔵GM。設定から Gemini / OpenAI互換（Ollama・LM Studio など）/ Claude に切り替えられる。
@@ -79,5 +79,5 @@ npm test         # ルールとGMの単体テスト + 3人の物語の自動プ�
 | 成長の計算 / 街・保存 | `src/saga/grow.ts` / `game.ts` |
 | 進行（行動 → リール → 結果 → ターン） | `src/play/field.ts` / `battle.ts` |
 | GMの裁定、AIへの指示、返事の検証 | `src/gm/gm.ts` |
-| コマ / 魔物 / マス / 戦場の動き | `src/three/figures.ts` / `monsters.ts` / `tiles.ts` / `battleView.ts` |
+| コマ / 魔物 / マス / 戦場の動き | `src/three/figures.ts`・`pixelSprite.ts`・`pixelBake.ts` / `monsters.ts` / `tiles.ts` / `battleView.ts` |
 | 画面の色・文字・余白 | `src/styles.css` |

@@ -23,7 +23,7 @@ const FX: Record<string, string[]> = {
 const tone = (fx: string) => FX[fx] ?? FX.slash!;
 const TILT = 0.6; const SIZE = 0.8;
 const seat = (side: Fighter['side'], i: number, n: number, form = 'line') => side === 'ally' ? new THREE.Vector3(FORM[form]!.seat(i, n)[0], 0, 1.78 + FORM[form]!.seat(i, n)[1]) : new THREE.Vector3((i - (n - 1) / 2) * (n > 3 ? 1.25 : 1.7), 0, -1.3 - (i % 2) * 0.85);
-const facing = (s: Fighter['side']) => (s === 'ally' ? Math.PI - 0.4 : 0.22);
+const facing = (s: Fighter['side']) => (s === 'ally' ? Math.PI - 0.4 : -0.5);
 
 interface Piece { f: Fighter; key: string; root: THREE.Group; man: THREE.Group; mats: THREE.MeshStandardMaterial[]; size: number; home: THREE.Vector3; goal: THREE.Vector3; pos: THREE.Vector3; hp: number; lp: number; shown: number; flash: number; jolt: number; lunge: number; hop: number; out: number; gone: boolean; ail: Set<Ail>; el: HTMLButtonElement; bar: HTMLElement; num: HTMLElement; life: HTMLElement; marks: HTMLElement; guard: HTMLElement | null }
 interface Shot { mesh: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; t: number; life: number; arc: number; delay: number; trail: string[] | null }
@@ -46,7 +46,7 @@ export class BattleView implements View {
   }
   private add(f: Fighter, home: THREE.Vector3) {
     const def = f.side === 'foe' ? FOES[f.ref]! : null; const key = def ? def.fig : f.ref; const size = SIZE * (def ? Math.min(1.5, def.size) : 1); const man = figure(key, '#5a5470', { plinth: f.side === 'ally' ? '#c9a45c' : f.boss ? '#c8402f' : '#7d879c' }); man.scale.setScalar(size); const mats: THREE.MeshStandardMaterial[] = [];
-    man.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) { const c = (m.material as THREE.MeshStandardMaterial).clone(); c.emissive.set('#ffffff'); c.emissiveIntensity = 0; m.material = c; mats.push(c); } });
+    man.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) { const c = (m.material as THREE.MeshStandardMaterial).clone(); c.emissive.set('#ffffff'); c.emissiveMap = null; c.emissiveIntensity = 0; m.material = c; mats.push(c); } });
     const root = new THREE.Group(); root.add(man); root.rotation.y = facing(f.side); this.scene.add(root); const pos = home.clone(); pos.z += f.side === 'ally' ? 2.5 : -2.5;
     const e = document.createElement('button'); e.type = 'button'; e.className = `unit ${f.side} ${f.boss ? 'boss' : ''}`; const name = el('unit-name', f.name); const bar = el('unit-bar'); const fill = document.createElement('i'); bar.append(fill); const guard = f.side === 'foe' ? el('unit-poise') : null; if (guard) { const gi = document.createElement('i'); gi.style.width = `${((f.poise ?? 1) / (f.firm ?? 1)) * 100}%`; guard.append(gi); } const row = el('unit-row'); const num = el('unit-num'); const life = el('unit-lp'); row.append(num, life); const marks = el('unit-marks'); e.append(marks, name, bar, ...(guard ? [guard] : []), row); e.onclick = () => this.onPick(f.uid); this.ui.append(e);
     const p: Piece = { f, key, root, man, mats, size, home, goal: home.clone(), pos, hp: f.hp, lp: f.lp, shown: f.hp, flash: 0, jolt: 0, lunge: 0, hop: 0, out: 0, gone: f.out, ail: new Set(Object.keys(f.ail) as Ail[]), el: e, bar: fill, num, life, marks, guard }; this.pieces.set(f.uid, p); this.paint(p);

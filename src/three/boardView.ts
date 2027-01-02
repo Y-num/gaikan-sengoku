@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { Builder, toGroup } from './kit';
 import { figure } from './figures';
-import { SEAT } from './monsters';
 import { keyLight } from './light';
 import { damp, pin, type View } from './stage';
 import { LAND, Puffs, freeGroup } from './world';
@@ -13,6 +12,7 @@ import type { Cell, Elem, Token, Trip } from '../saga/types';
 import { rumor, spot } from '../saga/board';
 import { shown, shutDoor } from '../saga/trip';
 import { PLACES } from '../saga/places';
+import { BEAST } from '../saga/cells';
 import { FOES } from '../saga/foes';
 import { sfx } from '../audio/sfx';
 
@@ -42,7 +42,7 @@ export class BoardView implements View {
       const known = c.seen || hint.has(c.id); let e = this.tiles.get(c.id); if (!known) continue; const p = spot(c);
       if (!e) { const root = new THREE.Group(); const pivot = new THREE.Group(); pivot.position.y = -THICK / 2; root.add(pivot); root.position.set(p.x, yOf(c), p.z); const b = new Builder(); slab(b, terrain, c.id * 7 + t.tale.size, c.kind === 'goal' ? 0.6 : 0, undefined, c.kind === 'start' ? 0 : c.lv); back(b); const g = toGroup(b.merged()); g.position.y = THICK / 2; pivot.add(g); e = { id: c.id, root, pivot, decor: null, sig: '', angle: c.seen ? 0 : Math.PI, goal: c.seen ? 0 : Math.PI, show: first ? 1 : 0, pop: first ? 1 : 0, wait: first ? 0 : Math.random() * 0.15, mark: null }; pivot.rotation.x = e.angle; this.tiles.set(c.id, e); this.scene.add(root); }
       if (c.seen) e.goal = 0; const work = workAt(t, c.id); const sig = c.seen ? `${c.kind === 'goal' && shutDoor(t) ? 'shut' : ''}${c.kind}${c.beast ?? ''}${c.chest?.open ? 'o' : ''}${c.done ? 'd' : ''}${c.block?.open ? 'b' : ''}${work ? `${work.id}${work.lv}` : ''}` : '';
-      if (sig !== e.sig) { if (e.decor) { e.pivot.remove(e.decor); freeGroup(e.decor); e.decor = null; } if (sig) { const b = new Builder(0.12); decor(b, terrain, c.kind, c.id * 13 + c.look, { block: c.block?.type, by: c.block?.by, open: c.chest?.open || c.block?.open, done: c.done, shut: c.kind === 'goal' && shutDoor(t) > 0, beast: c.beast }); if (work) workHouse(b, work.id, work.lv, c.kind === 'plain' || c.kind === 'start'); e.decor = toGroup(b.merged()); e.decor.position.y = THICK / 2; if (e.sig) e.pop = 1; e.pivot.add(e.decor); } e.sig = sig; }
+      if (sig !== e.sig) { if (e.decor) { e.pivot.remove(e.decor); freeGroup(e.decor); e.decor = null; } if (sig) { const b = new Builder(0.12); decor(b, terrain, c.kind, c.id * 13 + c.look, { block: c.block?.type, by: c.block?.by, open: c.chest?.open || c.block?.open, done: c.done, shut: c.kind === 'goal' && shutDoor(t) > 0, beast: c.beast }); if (work) workHouse(b, work.id, work.lv, c.kind === 'plain' || c.kind === 'start'); e.decor = toGroup(b.merged()); if (c.beast && !c.done) { const wild = figure(BEAST[c.beast]!.fig, '#5a5470'); wild.scale.setScalar(0.62); wild.position.set(0.02, 0.01, -0.22); wild.rotation.y = c.look % 2 ? -0.9 : 0.9; e.decor.add(wild); } e.decor.position.y = THICK / 2; if (e.sig) e.pop = 1; e.pivot.add(e.decor); } e.sig = sig; }
       const trap = c.seen && !!c.trap?.known && c.trap.live; if (trap && !e.mark) { const b = new Builder(); trapMark(b); e.mark = toGroup(b.merged(), false); e.mark.position.y = THICK / 2; e.pivot.add(e.mark); } else if (!trap && e.mark) { e.pivot.remove(e.mark); freeGroup(e.mark); e.mark = null; }
     }
     const ride = t.boons.find((b) => b.id === 'ride')?.fig ?? ''; if (this.hero && this.mate && leader !== this.hero.who && leader === this.mate.who) { const m = this.mate; this.mate = this.hero; this.hero = m; const el = m.el; m.el = null; this.mate.el = el; this.pan.set(0, 0); } if (this.hero && (ride !== this.hero.mount || leader !== this.hero.who)) this.saddle(this.hero, leader, ride);
@@ -56,7 +56,7 @@ export class BoardView implements View {
   /** 獣の背に乗る、または降りる */
   private saddle(p: Piece, leader: string, fig: string) {
     p.root.remove(p.man); const man = new THREE.Group(); p.mount = fig; p.who = leader;
-    if (fig) { const beast = figure(fig, '#5a5470', { plinth: '#d9a94a' }); beast.scale.setScalar(1.06); const [y, z] = SEAT[fig.slice(4)] ?? [0.8, -0.1]; const rider = figure(leader, '#3f6ea3', { ride: true }); rider.scale.setScalar(0.84); rider.position.set(0, y * 1.06 - 0.74, z * 1.06); man.add(beast, rider); } else man.add(figure(leader, '#3f6ea3', { plinth: '#d9a94a' }));
+    man.add(figure(leader, '#3f6ea3', { plinth: '#d9a94a', ...(fig ? { mount: fig } : {}) }));
     man.scale.setScalar(MAN); man.position.y = 0.09 * MAN; p.man = man; p.root.add(man); this.puffs.emit(p.root.position.x, p.root.position.y + 0.4, p.root.position.z, ['#e8dcc4', '#c9a45c'], 16, { spread: 0.5, speed: 0.8, up: 0.9, g: 1.2, r: 0.07, life: 0.6 });
   }
   private addToken(k: Token) { const f = FOES[k.foes[0]!]!; const man = figure(f.fig, '#5a5470', { plinth: k.boss ? '#c8402f' : '#7d879c' }); man.scale.setScalar(MAN * Math.min(1.25, f.size)); man.position.y = 0.08; const root = new THREE.Group(); root.add(man); const el = document.createElement('div'); el.className = `token ${k.boss ? 'boss' : k.elite ? 'elite' : ''}`; el.textContent = k.boss ? '主' : k.elite ? '猛' : `${k.foes.length}`; this.ui.append(el); const p: Piece = { root, man, path: null, at: this.stand(k.at, true), face: 0, el }; root.position.copy(p.at); this.scene.add(root); this.tokens.set(k.id, p); }
@@ -108,7 +108,7 @@ export class BoardView implements View {
     if (this.hum) { const p = this.hum.ring.position; pin(this.hum.el, p.x, p.y + 0.75, p.z, this.camera, this.w, this.h); }
     for (const p of [...this.tokens.values(), ...(this.mate ? [this.mate] : [])]) if (p.el) pin(p.el, p.root.position.x + 0.42, p.root.position.y + 1.34, p.root.position.z, this.camera, this.w, this.h);
   }
-  private pose(p: Piece, dt: number, t: number, i: number) { if (p.path) { p.path.t = Math.min(1, p.path.t + dt * 3.2); const u = ease(p.path.t); p.root.position.lerpVectors(p.path.a, p.path.b, u); p.root.position.y += Math.sin(Math.PI * u) * 0.62; if (p.path.t >= 1) p.path = null; } else p.root.position.lerp(p.at, 1 - Math.exp(-9 * dt)); let a = p.face - p.root.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); p.root.rotation.y += a * (1 - Math.exp(-9 * dt)); const s = p.man.scale.x; p.man.scale.y = s * (1 + Math.sin(t * 1.7 + i * 1.3) * 0.012); if (!p.path && this.trip?.meet == null && i === 0) p.face = damp(Math.atan2(Math.sin(p.face), Math.cos(p.face)), 0.35, 2.2, dt); }
+  private pose(p: Piece, dt: number, t: number, i: number) { if (p.path) { p.path.t = Math.min(1, p.path.t + dt * 3.2); const u = ease(p.path.t); p.root.position.lerpVectors(p.path.a, p.path.b, u); p.root.position.y += Math.sin(Math.PI * u) * 0.62; if (p.path.t >= 1) p.path = null; } else p.root.position.lerp(p.at, 1 - Math.exp(-9 * dt)); let a = p.face - p.root.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); p.root.rotation.y += a * (1 - Math.exp(-9 * dt)); const s = p.man.scale.x; p.man.scale.y = s * (1 + Math.sin(t * 1.7 + i * 1.3) * 0.012); if (!p.path && this.trip?.meet == null && i === 0) { const f = Math.atan2(Math.sin(p.face), Math.cos(p.face)); p.face = damp(f, f < 0 ? -0.35 : 0.35, 2.2, dt); } }
   dispose() {
     this.alive = false; const h = this.host; h.removeEventListener('pointerdown', this.down); h.removeEventListener('pointermove', this.move); h.removeEventListener('pointerup', this.up); h.removeEventListener('pointercancel', this.cancel); for (const e of this.tiles.values()) freeGroup(e.root); for (const p of this.tokens.values()) p.el?.remove(); this.mate?.el?.remove(); this.hum?.el.remove(); this.drop(); this.humMat.dispose(); this.ringGeo.dispose(); this.ringMat.dispose(); this.puffs.dispose(); freeSheet(this.sheet); this.sun.dispose();
   }
