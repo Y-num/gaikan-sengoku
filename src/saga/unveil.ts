@@ -10,7 +10,7 @@ import { topSeat } from './tower';
 import { TOWN, TRUST_AT } from './wares';
 
 export type Veil = 'moves' | 'props' | 'ult' | 'forms' | 'sway' | 'snipe' | 'toss' | 'part'
-  | 'board' | 'forge' | 'book' | 'maker' | 'wares' | 'path' | 'mage' | 'deep' | 'melt' | 'homes' | 'rune' | 'invest' | 'bond' | 'brand' | 'vice' | 'house' | 'gem'
+  | 'board' | 'forge' | 'book' | 'maker' | 'wares' | 'path' | 'mage' | 'deep' | 'melt' | 'homes' | 'rune' | 'invest' | 'bond' | 'brand' | 'vice' | 'house' | 'gem' | 'order'
   | 'brew' | 'school' | 'mix';
 interface Rule { id: Veil; name: string; when: (g: Game) => boolean; /** もう使ったことがある */ used?: (g: Game) => boolean; /** 出来事を待たずに開く */ quiet?: true }
 
@@ -41,6 +41,7 @@ export const VEILS: Rule[] = [
   { id: 'bond', name: '仲間との仲', when: (g) => went(g) >= 7, used: (g) => ties(g).some((k) => !k.includes('.')) },
   { id: 'brand', name: '街の刻印', when: (g) => known(g, 'forge') && known(g, 'wares') && went(g) >= 7 && roamed(g, 3), used: (g) => gears(g).some((w) => !!w.brand) },
   { id: 'vice', name: '裏の稼業', when: (g) => known(g, 'homes') && went(g) >= 9 && roamed(g, 3), used: (g) => Object.keys(g.life?.heat ?? {}).length > 0 },
+  { id: 'order', name: '注文打ち', when: (g) => known(g, 'forge') && went(g) >= 12 && g.gold >= 3000, used: (g) => (g.orders ?? 0) > 0 },
   { id: 'house', name: '自分の家', quiet: true, when: (g) => known(g, 'homes') && went(g) >= 8, used: (g) => Object.keys(g.life?.homes ?? {}).length > 0 },
   { id: 'brew', name: '錬金術', quiet: true, when: (g) => studied(g) >= 1 }, { id: 'mix', name: '混ぜる力', quiet: true, when: (g) => made(g).length >= 2 }, { id: 'school', name: '盤の魔法', quiet: true, when: (g) => studied(g) >= 3 || Object.keys(g.lab.school).length > 0 },
   /* 禁じられた本。塔で位を上げ、釜に慣れ、いくつもの街を見てきた者の前にだけ現れる */

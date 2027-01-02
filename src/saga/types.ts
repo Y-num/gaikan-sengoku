@@ -275,6 +275,7 @@ export interface Game {
   reward: { queue: string[]; offers: Record<string, Panel[]>; /** パネルを引き直した回数 */ re: number; /** 身に刻む証の候補 */ keep: Gift[]; /** 刻める数 */ keepN?: number; /** お礼の候補。1つ選ぶ */ thanks?: Thanks[]; rank: number; /** 果たしたときに身についたスキルと、もう少しのもの */ mastery?: { got: { who: string; k: Kind; lv: number }[]; near: { who: string; k: Kind; have: number; need: number }[] } } | null;
   /** 旅立つ前の控え。失敗したときにここへ戻す */
   /** 次の旅へ持っていく効き目 */ flask?: Boon[];
+  /** 鍛冶に注文して打たせた数 */ orders?: number;
   camp: string | null; ended: boolean; told: Record<string, boolean>; /** 新しい仕組みに出会った、最後の日と街 */ greet?: string; stock: Weapon[];
   /** まだ使っていないスキルブック / 街に並ぶスキルブック */
   books: Kind[]; shelf: Kind[];
@@ -335,7 +336,7 @@ export interface Fighter {
   /** 戦いのはじめのLP */ lp0: number;
   /** 敵が次に出す手。big は溜めている大技、broken はくずされたもの */ next?: { i: number; big?: boolean; broken?: boolean; /** 特別な手 */ sp?: string }[];
   /** 体勢。0でくずれる */ poise?: number; firm?: number; /** 姿を変えたあとの弱点 */ weak?: Elem; /** かばっている相手 */ cover?: string; /** もう盗まれた */ robbed?: boolean;
-  /** 1ターンの手数 / エリート / 毒の牙 / 本気になった */ moves?: number; elite?: string; venom?: boolean; wild?: boolean;
+  /** 1ターンの手数 / エリート / 毒の牙 / 本気になった */ moves?: number; elite?: string; /** 冒険地の主 */ lord?: boolean; venom?: boolean; wild?: boolean;
 }
 export interface Plan { who: string; art: string; weapon: number | null; target: string; /** 合体技の相手 */ mate?: string }
 export interface Link { plan: Plan; lv: number }

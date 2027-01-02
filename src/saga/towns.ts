@@ -33,7 +33,7 @@ export function profit(g: Game, n: number): number | null { const was = guildLv(
 /** 店に並ぶ武具の段1〜8。街の流通と商会の大きさで決まる。高地の2つの街だけは、はじめからとびぬけている */
 export const WARE_TOP = 8; export const wareLv = (g: Game, at = g.at) => clamp(Math.floor(1 + (lvOf(g, at) - 1) * 0.75 + (guildLv(g) - 1) * 0.6 + (TOWN[at]!.land === 'high' ? 2 : 0) + 1e-6), 1, WARE_TOP);
 /** 街に出資する額 */
-export const investCost = (g: Game) => 90 + lvOf(g) * 70;
+export const investCost = (g: Game) => 90 + lvOf(g) * 70 + Math.max(0, lvOf(g) - 2) ** 2 * 90;
 export function invest(g: Game): { ok: boolean; up: number | null } { const n = investCost(g); if (g.gold < n || lvOf(g) >= SHOP_TOP) return { ok: false, up: null }; g.gold -= n; profit(g, n / 10); return { ok: true, up: trust(g, g.at, 12) }; }
 /** 街の店での割引 */
 export const townOff = (g: Game) => (lvOf(g) - 1) * 0.03;
@@ -76,10 +76,12 @@ export { SITE, SITES, SITE_TOP, sitesAt, sitesOf, siteOf, type Site } from './si
 export const siteLv = (g: Game, id: string) => clamp((g.sites[id]?.lv ?? 0) + 1, 1, SITE_TOP);
 /** 札に書く土地の名 */
 export const landName = (x: Site) => (x.far ? farName({ sites: {}, seed: x.id.split(':')[1]!, heard: [] }, x.far) : x.inn ? { hunt: '賞金首', lair: '隠し場', myth: '伝説の品' }[x.inn] : x.n !== undefined ? `${townName(x.at)}の近く` : townName(x.at));
+/** 冒険地のつまみ。自動プレイの結果を見て決めた。盤の広さに対する手数の倍率、段ごとの強さとお礼の伸び */
+export const SITE_TUNE = { gather: 1.5, reach: 1.1, boss: 1.24, rank: 0.05, step: 0.2, /** 7段からの上乗せ */ high: 0.5, pay: 0.24 };
 /** 冒険地の1回ぶん。段が上がるほど広く、敵が強く、お礼も多い。盤は行くたびに変わる */
 export function siteTale(id: string, lv: number): Tale {
-  const x = siteOf(id)!; const q = TOWN[x.at]!; const place = x.place ?? x.at; const p = PLACES[place]!; const rank = clamp(q.level + Math.floor((lv - 1) * 0.75), 1, 6); const size = Math.min(11, x.size + Math.floor((lv - 1) / 3)); const lead = x.lead ?? pick(p.foes); const mate = pick(p.foes.filter((f) => f !== lead && FOES[f])); const k = x.kind === 'gather' ? 1.25 : x.kind === 'reach' ? 1.02 : 1.12;
-  const need = lv >= 5 ? 3 : 2; const lore = LORE[id]; const law = lore?.law ?? wildLaw(x); return { id: `site:${id}`, site: id, lv, title: `${x.name}　${lv}段`, place, land: landName(x), rank, size, turns: Math.round((size * 6.6 + 12) * k * (LAW_TIME[law.id] ?? 1)), brief: x.desc, open: lore && lv === 1 ? [[null, lore.open]] : [], close: [], events: lore && lv % 3 === 1 ? [lore.event] : shuffle(HAPPENINGS).slice(0, 1), law, ...(lore && lv === 1 ? { after: lore.after } : {}), goal: { kind: x.kind, text: x.what, ...(x.kind === 'gather' ? { need } : {}), ...(x.kind === 'boss' ? { foes: lv >= 6 ? [lead, mate, mate, lead] : lv >= 3 ? [lead, mate, lead] : [lead, mate] } : {}) }, main: false, gold: Math.round((50 + rank * 30 + lv * 14) * (x.kind === 'gather' ? 1.1 : 1)), power: 1 + (lv - 1) * 0.13 + (x.far ? 0.1 + x.far * 0.12 : 0) + (x.inn === 'myth' ? 0.3 : x.v ? x.v * 0.04 : 0), ...(x.twist ? { twist: x.twist } : {}), ...(lv >= 7 || x.inn === 'myth' ? { fierce: true } : {}) };
+  const x = siteOf(id)!; const q = TOWN[x.at]!; const place = x.place ?? x.at; const p = PLACES[place]!; const rank = clamp(q.level + Math.floor((lv - 1) * 0.75), 1, 6); const size = Math.min(11, x.size + Math.floor((lv - 1) / 3)); const lead = x.lead ?? pick(p.foes); const mate = pick(p.foes.filter((f) => f !== lead && FOES[f])); const k = x.kind === 'gather' ? SITE_TUNE.gather : x.kind === 'reach' ? SITE_TUNE.reach : SITE_TUNE.boss;
+  const need = lv >= 5 ? 3 : 2; const lore = LORE[id]; const law = lore?.law ?? wildLaw(x); return { id: `site:${id}`, site: id, lv, title: `${x.name}　${lv}段`, place, land: landName(x), rank, size, turns: Math.round((size * 6.6 + 12) * k * (LAW_TIME[law.id] ?? 1)), brief: x.desc, open: lore && lv === 1 ? [[null, lore.open]] : [], close: [], events: lore && lv % 3 === 1 ? [lore.event] : shuffle(HAPPENINGS).slice(0, 1), law, ...(lore && lv === 1 ? { after: lore.after } : {}), goal: { kind: x.kind, text: x.what, ...(x.kind === 'gather' ? { need } : {}), ...(x.kind === 'boss' ? { foes: lv >= 6 ? [lead, mate, mate, lead] : lv >= 3 ? [lead, mate, lead] : [lead, mate] } : {}) }, main: false, gold: Math.round((56 + rank * 32) * (1 + (lv - 1) * SITE_TUNE.pay) * (x.kind === 'reach' ? 1 : 1.1)), power: 1 + rank * SITE_TUNE.rank + (lv - 1) * SITE_TUNE.step + Math.max(0, lv - 6) * SITE_TUNE.high + (x.far ? 0.1 + x.far * 0.12 : 0) + (x.inn === 'myth' ? 0.3 : x.v ? x.v * 0.04 : 0), ...(x.twist ? { twist: x.twist } : {}), ...(lv >= 7 || x.inn === 'myth' ? { fierce: true } : {}) };
 }
 /** 冒険地を果たした。はじめての段なら、特産品が多くもらえる */
 export function clearSite(g: Game, tale: Tale, stars: number, seen: number): { ware: string; n: number; fresh: boolean; up: number | null } {

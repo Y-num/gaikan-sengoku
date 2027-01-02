@@ -23,7 +23,7 @@ const FIT: Record<Site['kind'], LawId[]> = { boss: ['beat', 'runner', 'sleeper',
 export const wildLaw = (x: Site): Law => hashPick(WILD[hashPick(FIT[x.kind], `${x.id}~law`)], `${x.id}~law2`);
 
 /** 手間のかかる決まりには、期限を足す */
-export const LAW_TIME: Partial<Record<LawId, number>> = { tide: 1.18, mirage: 1.28, holes: 1.28, stalk: 1.18, load: 1.15, dim: 1.12, crumble: 1.08, beat: 1.06, runner: 1.25 };
+export const LAW_TIME: Partial<Record<LawId, number>> = { stall: 1.15, echo: 1.1, tide: 1.18, mirage: 1.4, holes: 1.4, gale: 1.1, stalk: 1.18, load: 1.15, dim: 1.12, crumble: 1.08, beat: 1.06, runner: 1.25 };
 /* ───── はじめの仕込み ───── */
 const shutCell = (c: Cell) => !!c.block && !c.block.open;
 /** なくてはならない所。灯、目的地、探し物の箱 */

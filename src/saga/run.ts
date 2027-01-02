@@ -26,7 +26,7 @@ import { chance, clamp, irand, pick, rnd, shuffle } from './rng';
 /** はじめに連れていける人数（主人公をふくむ） */
 export const CREW = 3;
 /** 難しさのつまみ。自動プレイの結果を見て決めた */
-export const DEPTH = { power: 1.5, slope: 0.07, heal: 0.2, ease: 0.002, cap: 10, /** はじめの10層だけの上乗せ */ dawn: 0.3 };
+export const DEPTH = { power: 1.5, slope: 0.07, heal: 0.2, ease: 0.002, cap: 60, /** はじめの10層だけの上乗せ */ dawn: 0.3 };
 const team = (g: Game) => g.party.map((id) => g.members[id]!);
 export const refitAll = (g: Game) => { for (const m of Object.values(g.members)) { refit(g, m); const s = sheetOf(m); m.hp = Math.min(m.hp, s.max); m.lp = Math.min(m.lp, s.maxLp); } };
 /** 潜りはじめられる層。主を倒した地帯の、次の地帯の入口から */

@@ -3,17 +3,18 @@ import type { Tale } from './types';
 
 export interface Hero { id: string; title: string; level: string; intro: string; party: string[]; start: string; tales: Tale[]; end: string }
 /** 盤が広く、灯を探して歩くぶん、期限をのばす */
-const tale = (t: Omit<Tale, 'main'>): Tale => ({ ...t, turns: Math.round(t.turns * (t.goal.kind === 'gather' ? 1.55 : 1.9)), power: 1 + t.rank * 0.05, main: true });
+/** ease は、格の割に急に難しくなる章をならす */
+const tale = ({ ease = 1, ...t }: Omit<Tale, 'main'> & { ease?: number }): Tale => ({ ...t, turns: Math.round(t.turns * (t.goal.kind === 'gather' ? 1.6 : 2)), power: (1 + t.rank * 0.05) * ease, main: true });
 
 const NOA: Tale[] = [
-  tale({ id: 'n1', title: '灰の朝', place: 'fort', rank: 1, size: 6, turns: 26, gold: 160, join: ['melchi'],
+  tale({ id: 'n1', title: '灰の朝', place: 'fort', rank: 1, size: 6, turns: 28, gold: 160, join: ['melchi'],
     brief: '砦の家畜をおそう大狼を追い、丘の奥の巣まで進む。',
     open: [[null, '魔王が倒れて百日。つぶされた領地の砦に、ノアはようやく帰ってきた。'], ['garm', 'ノア様。喜ぶのは早うございます。今朝も羊が三頭やられました。灰色の、家ほどもある狼です。'], ['tsubame', '帰って最初の仕事が狼退治？ しけてるねえ。'], ['noa', '羊も守れない領主に、誰がついてくる。行こう。']],
     events: [{ title: '折れた旗竿', lines: [[null, '草の中に、灰狼家の古い旗竿が倒れている。根もとの土が、新しく掘り返されていた。'], ['garm', '先代様の旗……。狼が埋めたとも思えませんな。']],
       choices: [{ label: '土を掘り返す', kind: 'eye', diff: 2, ok: '革に包まれた銀貨が出てきた。逃げた者が、いつか帰るつもりで隠したのだろう。', ng: '出てきたのは骨だけだった。何かの気配が近づいてくる。', good: { gold: 70 }, bad: { foe: 'anger' } }, { label: '旗竿を立て直す', kind: 'talk', diff: 1, ok: '風が旗の切れはしを鳴らした。皆の背すじがのびる。', ng: '竿は途中で折れ、手のひらを切った。', good: { hp: 30 }, bad: { hp: -14 } }] }],
     goal: { kind: 'boss', text: '丘の奥の大狼をたおす', foes: ['B:alpha', 'wolf'], lines: [[null, '巣の中央で、灰色の背がゆっくりと持ち上がった。首に、黒い金属のかけらが食いこんでいる。'], ['noa', 'あれは……狼の目じゃない。']] },
     close: [[null, '倒れた狼の首から、黒いかけらが落ちた。触れると、耳の奥で誰かがささやく。'], ['melchi', 'それに素手で触らないほうがいい。「骸の王冠」——魔王の冠の欠片です。'], ['noa', '君は？'], ['melchi', '帝国を追われた、ただの読書家ですよ。続きを調べたい。ついて行っても？']] }),
-  tale({ id: 'n2', title: '霧の船頭', place: 'ferry', rank: 2, size: 7, turns: 30, gold: 220,
+  tale({ id: 'n2', title: '霧の船頭', place: 'ferry', rank: 2, size: 7, turns: 32, gold: 220,
     brief: '川を渡れなくしている沼の主を探し、舟を通す。',
     open: [['melchi', '欠片はどうやら引き合うようです。次は川の向こう……霧の船着き場ですね。'], [null, '船着き場には舟が一そうもなかった。残っていた老人が、霧の奥を指さす。'], [null, '「沼の主が、夜ごと舟をかじるんだ。背中に黒い物を光らせてな」']],
     events: [{ title: '沈みかけの舟', lines: [[null, '葦の間で、荷を積んだ舟がかたむいている。中から細い声がした。']],
@@ -40,7 +41,7 @@ const NOA: Tale[] = [
       choices: [{ label: '弁護に立つ', kind: 'talk', diff: 4, ok: '理屈の穴を一つずつ突くと、書記は紙を破いて老婆を帰した。', ng: '「おまえも同罪だ」焼きごての熱が肩をかすめた。', good: { gold: 80, hp: 20 }, bad: { hp: -28 } }, { label: '罪状の束を盗む', kind: 'sneak', diff: 4, ok: '束は谷風に乗って、赤い空へ散っていった。', ng: '紙の鳴る音で気づかれた。', good: { gold: 110 }, bad: { foe: 'anger' } }] }],
     goal: { kind: 'boss', text: '審問官バルタザルをたおす', foes: ['B:balthazar', 'zealot', 'acolyte'], lines: [['balthazar', '聞こえるぞ、灰狼。おまえは冠を集めながら、かぶってみたいと思っている。'], ['noa', '……一度も思わなかったと言えば、嘘になる。'], ['balthazar', '自白とみなす！']] },
     close: [['mireille', 'あんたら、すごいな！ ……よし決めた。教国はやめだ。あんたの隣が一番面白そうだ！'], ['noa', '欠片はあと一つ。皇帝の頭の中だ。'], ['garm', 'ノア様。冠がそろったら、どうなさるおつもりで。'], ['noa', '決めてある。心配するな。']] }),
-  tale({ id: 'n5', title: '棺の玉座', place: 'castle', rank: 6, size: 10, turns: 44, gold: 600,
+  tale({ id: 'n5', title: '棺の玉座', place: 'castle', rank: 6, ease: 0.82, size: 10, turns: 48, gold: 600,
     brief: '鉄棺城の奥で棺帝と戦い、冠の行く先を決める。',
     open: [[null, '棺を積み上げた城は、近づくほど静かだった。門番も、旗も、息をしていない。'], ['melchi', '最後に忠告を。冠がそろえば、かぶる者は不死になります。ただし、生きてはいない。'], ['noa', '玉座まで行こう。話はそれからだ。']],
     events: [{ title: '名のない棺', lines: [[null, '並んだ棺の一つに、灰狼家の紋が刻まれている。'], ['garm', '……先代様で、ございます。']],
@@ -52,14 +53,14 @@ const NOA: Tale[] = [
 ];
 
 const TSUBAME: Tale[] = [
-  tale({ id: 't1', title: '夜逃げの舟', place: 'ferry', rank: 1, size: 6, turns: 24, gold: 150, join: ['shigure'],
+  tale({ id: 't1', title: '夜逃げの舟', place: 'ferry', rank: 1, size: 6, turns: 28, gold: 150, join: ['shigure'],
     brief: '追っ手をふりきって、霧の船着き場の一番舟に乗る。',
     open: [[null, '夜宴商会を抜けて三日目。スワローの首には、もう値札がついていた。'], ['kohaku', 'ねえ、きみ。追われてるのに、ケーキを買う余裕はあるんだね。'], ['tsubame', '腹が減ったら走れないでしょ。……ていうか、なんでついてくんの？'], ['kohaku', 'そのケーキを、まだひと口ももらってないからね。']],
     events: [{ title: '船賃', lines: [[null, '船頭は、値札のついた首をじろじろとながめている。'], [null, '「商会の賞金のほうが、船賃より高いなあ」']],
       choices: [{ label: '口でまるめこむ', kind: 'talk', diff: 2, ok: '「商会は約束の金を払わない」と教えると、船頭は笑って舟の場所を教えてくれた。', ng: '船頭は、にやにやしながら笛に手をのばした。', good: { reveal: 3 }, bad: { foe: 'anger' } }, { label: '財布をすりとる', kind: 'sneak', diff: 2, ok: '船頭の財布で、船頭に船賃を払った。', ng: '手をたたかれた。', good: { gold: 60 }, bad: { hp: -12 } }] }],
     goal: { kind: 'reach', text: '期限までに一番舟に乗る', lines: [[null, '霧の向こうで、舟のベルが鳴っている。つなぎ綱は、もう解かれていた。']] },
     close: [[null, '舟が岸を離れたとき、先客がひとり、弓を抱えてこちらを見ていた。'], ['shigure', '君、いい走り方をするね。足音が雨みたいだ。'], ['tsubame', '……変なのが増えた。'], ['shigure', '森を出てみたかったんだ。君についていけば、退屈しなさそうだから。']] }),
-  tale({ id: 't2', title: '森の隠れ家', place: 'forest', rank: 2, size: 7, turns: 30, gold: 220, join: ['zanga'],
+  tale({ id: 't2', title: '森の隠れ家', place: 'forest', rank: 2, size: 7, turns: 33, gold: 220, join: ['zanga'],
     brief: '蒼牙の民にかくまってもらうため、暴れるエルダートレントをしずめる。',
     open: [['shigure', '森の民は、よそ者を泊めない。でも、頼みを聞けば別だよ。'], ['zanga', 'お前ら、小さい。だが足は速そうだ。エルダートレントが怒ってる。しずめたら、肉をやる。'], ['kohaku', 'ミートパイはある？'], ['zanga', 'ない。']],
     events: [{ title: '子鹿とわな', lines: [[null, '人の仕掛けたわなに、子鹿が足をはさまれている。荷札には夜宴商会の印。']],
@@ -68,7 +69,7 @@ const TSUBAME: Tale[] = [
       choices: [{ label: '受けて立つ', kind: 'fist', diff: 3, ok: 'ひじの角度ひとつで、大男がひっくり返った。森じゅうが笑った。', ng: '腕ごと地面にめりこんだ。', good: { gold: 50, hp: 30 }, bad: { hp: -18 } }, { label: '木の上から抜ける', kind: 'climb', diff: 2, ok: '枝から枝へ。戦士たちは口を開けて見上げていた。', ng: '枝が折れた。よりによって三人の真上で。', good: { reveal: 3 }, bad: { hp: -14, turn: 1 } }] }],
     goal: { kind: 'boss', text: 'エルダートレントをしずめる', foes: ['B:treant', 'moth'], lines: [[null, '大樹が根をひきぬき、立ち上がる。幹には、商会の斧の跡がいくつも残っていた。'], ['shigure', 'ごめん。痛かったよね。……今だけ、おとなしくして。']] },
     close: [[null, '大樹は根を下ろし、葉を一枚、スワローの手のひらに落とした。'], ['zanga', 'お前、強い。よく食う。兄弟だ！ 俺も行く。商会、気に食わん。'], [null, 'その夜、焚き火の向こうに黒い羽が一枚、突き立っていた。スワローのよく知る羽だった。']] }),
-  tale({ id: 't3', title: '黒い鴉', place: 'gate', rank: 3, size: 8, turns: 34, gold: 280,
+  tale({ id: 't3', title: '黒い鴉', place: 'gate', rank: 3, size: 8, turns: 36, gold: 280,
     brief: '赤土の関所で待つ元相棒、クロウと決着をつける。',
     open: [['tsubame', 'クロウ。あたしの元相棒。羽を残すのは「逃げろ」の合図だった。……昔はね。'], ['kohaku', '今は違うの？'], ['tsubame', '今は、あいつが追っ手だよ。関所で待ってるってさ。']],
     events: [{ title: '壁の落書き', lines: [[null, '崖の壁に、古い落書きがある。ツバメと鴉が、下手な線で並んでいた。'], ['tsubame', '……まだ残ってたんだ、これ。']],
@@ -77,7 +78,7 @@ const TSUBAME: Tale[] = [
       choices: [{ label: '一緒に祈る', kind: 'talk', diff: 3, ok: '祈りの文句を最後まで言えたので、偽の巡礼たちは引っこみがつかなくなった。', ng: '「祈りの順番が逆だ」剣が抜かれた。', good: { gold: 70 }, bad: { hp: -24 } }, { label: '煙にまぎれる', kind: 'sneak', diff: 3, ok: '香の煙が晴れたとき、道には誰もいなかった。', ng: 'くしゃみが出た。', good: { reveal: 2 }, bad: { foe: 'anger' } }] }],
     goal: { kind: 'boss', text: 'クロウと戦う', foes: ['B:crow'], lines: [['crow', '……なぜ来た。羽を見ただろう。'], ['tsubame', '見たよ。だから来た。あんた、逃げろって書いたつもりだったんでしょ。'], ['crow', '……契約書がある。俺は断れない。構えろ。']] },
     close: [['crow', '……強くなったな。'], ['tsubame', 'あんたが弱くなったの。いくらよ、その契約書。'], ['crow', '燃やさなければ消えない。原本は、ブルーノの鉱山だ。……行くな。'], ['tsubame', '聞こえなーい。']] }),
-  tale({ id: 't4', title: '金貸しの坑道', place: 'mine', rank: 4, size: 9, turns: 62, gold: 340, join: ['crow'],
+  tale({ id: 't4', title: '金貸しの坑道', place: 'mine', rank: 4, size: 9, turns: 68, gold: 340, join: ['crow'],
     brief: 'ブルーノの坑道に隠された契約書を、三つとも盗み出す。',
     open: [[null, '借金を返せない者は、坑道で骨を掘る。掘った骨の分だけ、利子が増える。'], ['kohaku', 'よくできた仕組みだね。悪い意味で。'], ['tsubame', '契約書は三つに分けてあるって。盗みがいがあるじゃん。']],
     events: [{ title: '帳簿係の男', lines: [[null, 'ろうそくの下で、やせた男が帳簿をつけている。こちらを見て、ペンを止めた。'], [null, '「……私も、借金の身でしてね」']],
@@ -98,14 +99,14 @@ const TSUBAME: Tale[] = [
 ];
 
 const MELCHI: Tale[] = [
-  tale({ id: 'm1', title: '散った頁', place: 'forest', rank: 1, size: 6, turns: 44, gold: 150, join: ['mireille'],
+  tale({ id: 'm1', title: '散った頁', place: 'forest', rank: 1, size: 6, turns: 50, gold: 150, join: ['mireille'],
     brief: '森に散らばった禁書の頁を、二枚ひろい集める。',
     open: [[null, '帝国の書庫が焼けた夜、一冊の本から頁が飛び去った。「不死」の章だけが、きれいに。'], ['melchi', '正確には、逃げたのです。あの本は、読まれるのが嫌いでしたから。'], ['oswald', '紙が逃げる！ すばらしい！ で、見つけたら予算はどこから出る？'], ['melchi', '売りますよ。あなたの発明を。']],
     events: [{ title: '木に登った頁', lines: [[null, '枝の先で、黄ばんだ紙が一枚、鳥のように首をかしげている。']],
       choices: [{ label: '声に出して読む', kind: 'lore', diff: 2, ok: '読まれた頁は、照れたように丸まって落ちてきた。森の地図が書いてある。', ng: '頁は怒って、鼻先を切って飛び去った。', good: { reveal: 4 }, bad: { hp: -10 } }, { label: '歯車の鳥で追う', kind: 'metal', diff: 2, ok: '博士の鳥は頁を追い越して、なぜか銀貨の袋をくわえて帰ってきた。', ng: '鳥は空中で分解した。', good: { gold: 70 }, bad: { turn: 1 } }] }],
     goal: { kind: 'gather', text: '宝箱から頁を2枚集め、森を出る', need: 2, foes: ['wolf', 'wolf', 'moth'], lines: [[null, '森の出口で、頁の匂いにつられた獣たちが待っていた。'], ['oswald', '計算外だ！ 戦闘は予算外だ！']] },
     close: [['mireille', 'なんだ、もう終わっちゃったの？ 槍を温めてたのに！'], ['melchi', '教国の方ですね。異端の本を取り上げに？'], ['mireille', '本？ どうでもいい。強いやつが寄ってくる紙なんだろ？ じゃあ、あんたの隣にいれば退屈しない！'], ['oswald', '護衛だ！ 無料だ！ 採用！']] }),
-  tale({ id: 'm2', title: '石の問い', place: 'gate', rank: 3, size: 7, turns: 32, gold: 240, join: ['kohaku'],
+  tale({ id: 'm2', title: '石の問い', place: 'gate', rank: 3, ease: 0.78, size: 7, turns: 34, gold: 240, join: ['kohaku'],
     brief: '関所の地下で眠るゴーレムが守る、三枚目の頁を手に入れる。',
     open: [['melchi', '集めた頁によれば、不死の魔法は「五つの属性の釣り合い」でできています。次の頁は、石が持っている。'], ['mireille', '石？ 殴っていいやつ？'], ['melchi', '殴る以外の方法が思いつけば、苦労しません。']],
     events: [{ title: '問いかける石', lines: [[null, '人の顔の形をした岩が、口を開いた。'], [null, '「火に強く、土に負けるものは何か」']],
@@ -114,7 +115,7 @@ const MELCHI: Tale[] = [
       choices: [{ label: 'パンをわける', kind: 'aid', diff: 2, ok: '狐は満腹になると、傷をなめて消えた。痛みも一緒に消えていた。', ng: '狐はパンだけくわえて逃げた。', good: { hp: 70 }, bad: { turn: 1 } }, { label: '捕まえる', kind: 'swift', diff: 4, ok: '尾をつかまれた狐は、しぶしぶエリクサーを差しだした。', ng: 'つかんだのは、しっぽの形の枯れ枝だった。', good: { item: 'elixir' }, bad: { hp: -14 } }] }],
     goal: { kind: 'boss', text: '巨像コロッサスをたおす', foes: ['B:golem'], lines: [[null, '崖が起き上がる。胸の奥で、頁が一枚、心臓のように光っていた。'], ['oswald', '動力源は紙！ 紙一枚！ なんたる効率！']] },
     close: [['kohaku', 'へえ。石を泣かせたんだ。きみたち、なかなかやるね。'], ['melchi', '泣いていたのですか、あれは。'], ['kohaku', '千年も問いかけて、答えたのはきみたちが初めてだよ。……その本の終わり、わたしも見届けようかな。']] }),
-  tale({ id: 'm3', title: '骨の歯車', place: 'mine', rank: 3, size: 8, turns: 58, gold: 300, join: ['zanga'],
+  tale({ id: 'm3', title: '骨の歯車', place: 'mine', rank: 3, size: 8, turns: 62, gold: 300, join: ['zanga'],
     brief: '博士の昔の研究所から、魔法を止める部品を三つ持ち帰る。',
     open: [['oswald', 'この鉱山には、私の昔の研究所がある。死体に歯車をつめて歩かせた。若かった。'], ['mireille', '……それ、笑うところ？'], ['oswald', '予算が出たのだ。だが、止める部品も作った。三つ。誰にも言わなかったがね。']],
     events: [{ title: '動きつづける助手', lines: [[null, '骨だけになった助手が、今も机で歯車をみがいている。博士を見て、椅子を引いた。'], ['oswald', '……まだ、働いていたのか。']],
@@ -123,7 +124,7 @@ const MELCHI: Tale[] = [
       choices: [{ label: '食べ物を分ける', kind: 'aid', diff: 2, ok: '「お前、いいやつ！」大男は檻をこじ開けて出てくると、石の壁を殴って近道を作った。', ng: '「足りん！」もう一度寝てしまった。', good: { reveal: 4, hp: 20 }, bad: { turn: 1 } }, { label: '力くらべを申しこむ', kind: 'spear', diff: 4, ok: '三度押し合って、三度とも引き分けた。大男は腹をかかえて笑った。', ng: '壁まで飛ばされた。', good: { hp: 60 }, bad: { hp: -28 } }] }],
     goal: { kind: 'gather', text: '宝箱から部品を3つ集め、地上へ出る', need: 3, foes: ['golem', 'bones', 'bonebow'], lines: [[null, '出口の広間で、骨と石の寄せ集めが立ち上がった。胸に「オズワルト製」と刻んである。'], ['oswald', '傑作だ！ ……壊してくれ。']] },
     close: [['zanga', '話は聞いてない。だが、お前ら面白い。行く。'], ['melchi', '残る頁は一枚。聖火大聖堂の聖女が、肌身離さず持っているそうです。'], ['kohaku', 'あの聖女からは、いつも灰の匂いがしてたね。']] }),
-  tale({ id: 'm4', title: '聖女の嘘', place: 'cathedral', rank: 5, size: 9, turns: 40, gold: 380,
+  tale({ id: 'm4', title: '聖女の嘘', place: 'cathedral', rank: 5, ease: 0.78, size: 9, turns: 42, gold: 380,
     brief: '燃えない聖女イグナシアから、最後の頁を手に入れる。',
     open: [[null, '聖女は、炎に焼かれても死なない。人はそれを奇跡と呼ぶ。'], ['melchi', '私は、頁の効き目と呼びます。'], ['mireille', '……あの人、そんなに悪い人じゃないよ。いつも、手がふるえてた。']],
     events: [{ title: '懺悔の小部屋', lines: [[null, '格子の向こうから、知らない声がする。「罪を話しなさい。軽くなりますよ」']],
@@ -132,7 +133,7 @@ const MELCHI: Tale[] = [
       choices: [{ label: '炎の息を読んで走る', kind: 'swift', diff: 4, ok: '最後の一歩で、髪の先だけが焦げた。', ng: '半拍、遅れた。', good: { reveal: 3, gold: 80 }, bad: { hp: -36 } }, { label: '水魔法で道を作る', kind: 'water', diff: 4, ok: '白い湯気の中を、皆で歩いて渡った。', ng: '火の力が強すぎる。水は届く前に消えた。', good: { hp: 60 }, bad: { hp: -24 } }] }],
     goal: { kind: 'boss', text: '聖女イグナシアと戦う', foes: ['B:ignacia', 'acolyte', 'zealot'], lines: [['ignacia', 'その頁を取れば、私はただの、よく燃える女になります。'], ['melchi', 'それは、生きているという意味です。'], ['ignacia', '……ひどい人。では、奪ってごらんなさい。私の嘘ごと。']] },
     close: [[null, '頁がはがれ落ちると、聖女の指先に、初めて小さなやけどができた。'], ['ignacia', '痛い。……痛いのね、これ。'], ['mireille', '泣くか笑うか、どっちかにしなよ。'], ['melchi', '頁はそろいました。本の持ち主に、返しに行きましょう。死なない皇帝に。']] }),
-  tale({ id: 'm5', title: '死なない皇帝', place: 'castle', rank: 6, size: 10, turns: 46, gold: 600,
+  tale({ id: 'm5', title: '死なない皇帝', place: 'castle', rank: 6, ease: 0.76, size: 10, turns: 50, gold: 600,
     brief: '鉄棺城で不死の魔法をほどき、棺帝を眠らせる。',
     open: [['melchi', '私は昔、あの皇帝に仕えていました。死なない方法を調べろと言われ、調べた。よくできた研究でした。'], ['kohaku', 'つまり、きみのせい？'], ['melchi', 'ええ。だから、これは後片づけです。']],
     events: [{ title: '昔の机', lines: [[null, '書庫の隅に、焼け残った机がある。引き出しには、書きかけの紙。「陛下、この魔法には欠点がひとつ——」']],
