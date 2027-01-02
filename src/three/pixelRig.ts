@@ -97,7 +97,7 @@ export function drawPose(c: Cut, act: Act, i: number): HTMLCanvasElement {
 }
 
 /** 街の人の絵の分け方。絵といっしょに scripts/folk.py が書き出す。絵は 体・下ろした腕・後ろ姿 の順に横へ並ぶ */
-export interface FolkInfo { w: number; h: number; dir: number; hip: number; split: number; hem: number; cape: string; off: number[]; at: number[] | null }
+export interface FolkInfo { w: number; h: number; tall: number; dir: number; hip: number; split: number; hem: number; cape: string; off: number[]; at: number[] | null }
 export const FOLK_INFO: readonly FolkInfo[] = folkInfo;
 export function rigOf(key: string): Rig | null {
   if (key.startsWith('look:')) return MADE_RIG; if (!key.startsWith('folk:')) return RIGS[key] ?? null;

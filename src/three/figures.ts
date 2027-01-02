@@ -592,7 +592,8 @@ const CLOTH: Record<string, string> = { crimson: '#a8342a', banquet: '#6d4688', 
 function model(key: string, color: string): Model {
   const mon = key.startsWith('mon:'); let man: THREE.Group | null = null;
   return {
-    shot: (act, i, o = {}) => { man ??= sculpt(key, color, { fine: true }); return bake(man, { yaw: mon ? (UPRIGHT.has(key.slice(4)) ? 0.5 : 0.95) : 0.45, unit: 66, chibi: !mon, ...(act ? { warp: warpOf(key, act, i) } : {}), ...o }); },
+    // 兵は頭身を縮めた分だけ低くなるので、大きめに焼いて名のある人物と背をそろえる
+    shot: (act, i, o = {}) => { man ??= sculpt(key, color, { fine: true }); const q = bake(man, { yaw: mon ? (UPRIGHT.has(key.slice(4)) ? 0.5 : 0.95) : 0.45, unit: mon ? 66 : 71, chibi: !mon, ...(act ? { warp: warpOf(key, act, i) } : {}), ...o }); return q && !mon ? { ...q, unit: 66 } : q; },
     free: () => { man?.traverse((q) => { (q as THREE.Mesh).geometry?.dispose(); }); man = null; for (const k of [...cache.keys()]) if (k.startsWith(`${key}@`)) cache.delete(k); },
   };
 }

@@ -9,6 +9,7 @@ import { MEDALS, medalsOf } from '../src/saga/medals';
 import { BONDS, bondsNow } from '../src/saga/bonds';
 import { NAMES, PEOPLE, PERSON } from '../src/saga/people';
 import { DRAPE, FOLK_SPRITES, MADE_SPRITE, PIXEL_SPRITES, SEATS } from '../src/three/pixelSprite';
+import { FOLK } from '../src/three/townView';
 import { ACT_FRAMES, rigOf, type Act } from '../src/three/pixelRig';
 import { warpOf } from '../src/three/gait';
 import { MONSTERS, SEAT } from '../src/three/monsters';
@@ -88,6 +89,13 @@ describe('前の版のセーブ', () => {
     for (const b of BEASTS) { expect(MONSTERS[b.fig.slice(4)], b.id).toBeTruthy(); expect(SEAT[b.fig.slice(4)], b.id).toBeTruthy(); expect(DRAPE[b.fig.slice(4)], b.id).toBeGreaterThan(0); }
     for (const p of PEOPLE) { const s = SEATS[p.id]; const spec = PIXEL_SPRITES[p.id]!; expect(s, p.id).toBeTruthy(); expect(s!.seat[0]).toBeLessThan(spec.w); expect(s!.seat[1]).toBeGreaterThan(spec.h * 0.6); expect(s!.seat[1]).toBeLessThan(spec.h * 0.85); }
     const files = import.meta.glob('../src/assets/folk/*.png'); expect(Object.keys(files)).toHaveLength(Object.keys(FOLK_SPRITES).length); for (const [k, s] of Object.entries(FOLK_SPRITES)) expect(s.url, k).toBeTruthy();
+  });
+});
+
+describe('大きさ', () => {
+  it('街の人と仲間の背がそろい、家の扉をくぐれる', () => {
+    const door = 0.645; const tall = [...Object.values(PIXEL_SPRITES), ...Object.values(FOLK_SPRITES)].map((s) => s.height * FOLK);
+    for (const h of tall) { expect(h).toBeGreaterThan(0.5); expect(h).toBeLessThan(door + 0.02); }
   });
 });
 

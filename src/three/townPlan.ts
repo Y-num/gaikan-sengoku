@@ -66,7 +66,7 @@ function draw(place: string): Plan {
   /** 家のかげに、道がかくれないか */
   const hides = (x: number, z: number, tall: number) => line.some(([a, b]) => Math.abs(a - x) < 0.5 && b < z - 0.45 && b > z - tall);
   const off = (x: number, z: number) => { const n = nearRoad(base, x, z); return n.d - roads[n.road]!.w / 2; };
-  const house = (x: number, z: number, ry: number) => { if (houses.length >= 74 || (Math.abs(x - mark[0]) < 1.45 && z > mark[1] && z < mark[1] + 2.5) || off(x, z) < 0.58 || !clear(x, z, 0.5) || hides(x, z, 1.55)) return false; houses.push({ x, z, ry, k: Math.floor(rnd() * HOUSE_KINDS), s: 0.94 + rnd() * 0.18 }); return true; };
+  const house = (x: number, z: number, ry: number) => { if (houses.length >= 74 || (Math.abs(x - mark[0]) < 1.45 && z > mark[1] && z < mark[1] + 2.5) || off(x, z) < 0.58 || !clear(x, z, 0.5) || hides(x, z, 1.8)) return false; houses.push({ x, z, ry, k: Math.floor(rnd() * HOUSE_KINDS), s: 0.94 + rnd() * 0.18 }); return true; };
   // 道にそって、家をならべる
   for (const r of roads) { if (r.ring || r.pier) continue; const a = nodes[r.a]!; const b = nodes[r.b]!; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); const u: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; for (const s of [-1, 1]) { const n: P2 = [-u[1] * s, u[0] * s]; const face = Math.atan2(-n[0], -n[1]); if (Math.cos(face) < -0.15) continue; for (let t = 0.6; t < L - 0.3; t += 0.42) house(a[0] + u[0] * t + n[0] * (r.w / 2 + 0.66), a[1] + u[1] * t + n[1] * (r.w / 2 + 0.66), Math.max(-0.72, Math.min(0.72, face)) + (rnd() - 0.5) * 0.1); } }
   // 残った所に、裏の家と庭と木

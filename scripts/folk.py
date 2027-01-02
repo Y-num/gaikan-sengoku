@@ -64,6 +64,8 @@ GONE = {
 # 体の向き。頭はこれに合わせて裏返す
 FACING = {'hunter': 1, 'gown': -1, 'robe': -1, 'coat': -1, 'mage': -1, 'dress': -1}
 # 脚の付け根, 左右の脚の境, 長い裾の下端, マントの動きを借りる人物（src/three/pixelRig.ts の RIGS）
+# 背の高さ（人物の絵と同じ目盛り）
+TALL = {'short': 1.82, 'hat': 1.86, 'elder': 1.74, 'tail': 1.74, 'long': 1.7, 'veil': 1.68}
 LEGS = {'hunter': (88, 39, 0, 'shigure'), 'gown': (78, 44, 103, ''), 'robe': (80, 44, 104, 'balthazar'), 'mage': (92, 43, 134, ''), 'dress': (92, 43, 134, ''), 'coat': (88, 42, 0, '')}
 # 後ろ姿で布だけにする所と、その色
 BACK = {
@@ -172,7 +174,7 @@ def build(body, head, b_rules, h_rules):
     sheet = Image.new('RGBA', (w * 3, h))
     for i, q in enumerate((front, hand, rear)): sheet.paste(q.crop(box), (w * i, 0))
     dx, dy = half - bneck[0], OY - bneck[1] - box[1]; hip, mid, hem, cape = LEGS[body]; at = ARMS[body][1] if body in ARMS else None
-    return sheet, {'w': w, 'h': h, 'dir': FACING[body], 'hip': hip + dy, 'split': mid + dx, 'hem': hem and hem + dy, 'cape': cape, 'off': [dx, dy], 'at': at and [at[0] + dx, at[1] + dy]}
+    return sheet, {'w': w, 'h': h, 'tall': TALL[head], 'dir': FACING[body], 'hip': hip + dy, 'split': mid + dx, 'hem': hem and hem + dy, 'cape': cape, 'off': [dx, dy], 'at': at and [at[0] + dx, at[1] + dy]}
 if __name__ == '__main__':
     info = []
     for i, f in enumerate(FOLK):

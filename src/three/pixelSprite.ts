@@ -64,7 +64,7 @@ export const MADE_SPRITE: SpriteSpec = { url: madePng, w: 87, h: 146, dir: 1, he
 /** 街の人。人物の絵の頭と服を組みかえて作る（scripts/folk.py） */
 const FOLK_URL = import.meta.glob<string>('../assets/folk/*.png', { eager: true, query: '?url', import: 'default' });
 export const FOLK_SPRITES: Record<string, SpriteSpec> = Object.fromEntries(
-  FOLK_INFO.map((q, i) => [`folk:${i}`, { url: FOLK_URL[`../assets/folk/folk${String(i).padStart(2, '0')}.png`]!, w: q.w, h: q.h, dir: q.dir as 1 | -1, height: q.h / 66 }]),
+  FOLK_INFO.map((q, i) => [`folk:${i}`, { url: FOLK_URL[`../assets/folk/folk${String(i).padStart(2, '0')}.png`]!, w: q.w, h: q.h, dir: q.dir as 1 | -1, height: q.tall }]),
 );
 const specOf = (key: string): SpriteSpec | undefined => PIXEL_SPRITES[key] ?? FOLK_SPRITES[key];
 
