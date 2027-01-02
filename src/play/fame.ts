@@ -23,7 +23,7 @@ const OWN = ['cast', 'lamp', 'pry'];
 export function pursue(k: string, n = 1) { const g = ui.game; if (!g) return; /* 迷宮の中のことは控えておき、地上へもどってから数える */ if (g.run) { g.run.log[k] = (g.run.log[k] ?? 0) + n; return; } if (notice(g, k, rankNow(g))) setTimeout(() => void trace(), 900); const done = questStep(g, k, n); if (done.length) { sfx('capture'); toast(done.map((q) => `クエスト「${q.title}」を果たした。街で報告しよう`).join('\n')); } }
 /** 見つけたものがあれば、その場面を見せて、地図に書きこむ。街でも盤でも、手のあいたときに1つずつ */
 export async function trace(): Promise<boolean> {
-  const g = ui.game; if (!g || g.run || ui.busy || ui.talk || ui.fin || ui.over || ui.battle || ui.event || ui.propose || ui.river || ui.squad || ui.parley || ui.brace || ui.rite || !(ui.screen === 'town' || ui.screen === 'field') || (g.trip && meeting(g.trip))) return false;
+  const g = ui.game; if (!g || g.run || ui.busy || ui.talk || ui.fin || ui.over || ui.battle || ui.event || ui.propose || ui.river || ui.squad || ui.parley || ui.brace || ui.rite || !(ui.screen === 'town' || ui.screen === 'field') || (g.trip && (!!g.trip.draft || meeting(g.trip)))) return false;
   arrive(g, rankNow(g)); const x = nextTrail(g); if (!x) return false; const town = TOWN[x.to]; const land = town && !regionOpen(g, town.land) ? REGION[town.land]! : null; const name = nameOfPlace(x.to) || farName(g, 1);
   findBy(g, x); keep(); sfx('page'); await talk([[null, x.text], ...(land ? [[null, land.say] as [null, string]] : [])], name); if (ui.game !== g) return true; sfx(town ? 'victory' : 'capture'); toast(`地図に「${name}」を書きこんだ`); tally('found'); keep(); bump(); return true;
 }
