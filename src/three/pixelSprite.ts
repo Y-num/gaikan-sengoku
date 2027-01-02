@@ -8,33 +8,59 @@ import { DYES, PAINTS, TINTS } from '../saga/make';
 import type { Look } from '../saga/types';
 
 import noaPng from '../assets/sprites/noa.png';
+import garmPng from '../assets/sprites/garm.png';
 import tsubamePng from '../assets/sprites/tsubame.png';
 import melchiPng from '../assets/sprites/melchi.png';
+import brunnaPng from '../assets/sprites/brunna.png';
+import mireillePng from '../assets/sprites/mireille.png';
+import kohakuPng from '../assets/sprites/kohaku.png';
+import shigurePng from '../assets/sprites/shigure.png';
+import crowPng from '../assets/sprites/crow.png';
+import zangaPng from '../assets/sprites/zanga.png';
+import oswaldPng from '../assets/sprites/oswald.png';
+import gardrikPng from '../assets/sprites/gardrik.png';
+import ignaciaPng from '../assets/sprites/ignacia.png';
+import balthazarPng from '../assets/sprites/balthazar.png';
+import violettaPng from '../assets/sprites/violetta.png';
+import brunoPng from '../assets/sprites/bruno.png';
 import madePng from '../assets/sprites/made.png';
 
-interface SpriteSpec {
+export interface SpriteSpec {
   url: string;
+  /** ドット画像のピクセル幅・高さ（縦横比を正確に保って1:1の正方形ドットで描画する） */
+  w: number;
+  h: number;
   /** 原画が向いている左右の向き（+1=右向き、-1=左向き） */
   dir: 1 | -1;
-  /** 盤面での背の高さ（標準の人物 1.8〜1.95 に合わせる） */
+  /** 盤面での背の高さ（標準の人物 1.75〜2.0 に合わせる） */
   height: number;
 }
 
 export const PIXEL_SPRITES: Record<string, SpriteSpec> = {
-  noa:     { url: noaPng,     dir: 1,  height: 1.86 },
-  tsubame: { url: tsubamePng, dir: 1,  height: 1.8  },
-  melchi:  { url: melchiPng,  dir: -1, height: 1.98 },
+  noa:       { url: noaPng,       w: 87,  h: 146, dir: 1,  height: 1.96 },
+  garm:      { url: garmPng,      w: 87,  h: 121, dir: 1,  height: 1.84 },
+  tsubame:   { url: tsubamePng,   w: 87,  h: 146, dir: 1,  height: 1.9  },
+  melchi:    { url: melchiPng,    w: 87,  h: 146, dir: -1, height: 2.0  },
+  brunna:    { url: brunnaPng,    w: 75,  h: 115, dir: 1,  height: 1.78 },
+  mireille:  { url: mireillePng,  w: 79,  h: 135, dir: -1, height: 1.98 },
+  kohaku:    { url: kohakuPng,    w: 85,  h: 114, dir: -1, height: 1.76 },
+  shigure:   { url: shigurePng,   w: 78,  h: 124, dir: 1,  height: 1.82 },
+  crow:      { url: crowPng,      w: 81,  h: 123, dir: 1,  height: 1.8  },
+  zanga:     { url: zangaPng,     w: 86,  h: 131, dir: -1, height: 1.98 },
+  oswald:    { url: oswaldPng,    w: 81,  h: 128, dir: -1, height: 1.84 },
+  gardrik:   { url: gardrikPng,   w: 104, h: 123, dir: 1,  height: 1.92 },
+  ignacia:   { url: ignaciaPng,   w: 64,  h: 120, dir: 1,  height: 1.82 },
+  balthazar: { url: balthazarPng, w: 82,  h: 121, dir: -1, height: 1.86 },
+  violetta:  { url: violettaPng,  w: 118, h: 137, dir: 1,  height: 1.92 },
+  bruno:     { url: brunoPng,     w: 101, h: 131, dir: -1, height: 1.84 },
 };
 
 const MADE_KEY = '__made_sprite__';
-const MADE_SPEC: SpriteSpec = { url: madePng, dir: 1, height: 1.92 };
+export const MADE_SPRITE: SpriteSpec = { url: madePng, w: 87, h: 146, dir: 1, height: 1.94 };
 
-/** スプライト画像のキャンバス寸法（87x146）の縦横比 */
-const ASPECT = 87 / 146;
-
-/** 法線を上向き寄りに固定し、左右反転時も gl_FrontFacing が崩れないよう UV 反転版と2枚用意する */
+/** 1x1 の単位板。各キャラの実ピクセル縦横比 (w/h * height, height) でスケールする */
 function makePlane(flipX: boolean): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(ASPECT, 1, 1, 1);
+  const g = new THREE.PlaneGeometry(1, 1, 1, 1);
   g.translate(0, 0.5, 0);
   const n = g.attributes.normal as THREE.BufferAttribute;
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 0.76, 0.65);
@@ -120,8 +146,8 @@ function parseHex(hex: string): [number, number, number] {
 }
 
 function paintTintedSprite(cvs: HTMLCanvasElement, img: HTMLImageElement, look: Look) {
-  const w = img.naturalWidth || 87;
-  const h = img.naturalHeight || 146;
+  const w = img.naturalWidth || MADE_SPRITE.w;
+  const h = img.naturalHeight || MADE_SPRITE.h;
   cvs.width = w;
   cvs.height = h;
   const g = cvs.getContext('2d');
@@ -151,7 +177,6 @@ function paintTintedSprite(cvs: HTMLCanvasElement, img: HTMLImageElement, look: 
       const [hue, lum, sat] = rgbToHls(rf, gf, bf);
       const deg = hue * 360;
 
-      // 1. 青マント・外套縁（衣カラー c1）
       if (deg >= 190 && deg <= 255 && sat > 0.2 && b - r > 14) {
         const k = Math.min(1, (sat - 0.2) / 0.18);
         const nl = Math.max(0.05, Math.min(0.92, lum * (0.74 + 0.56 * cl)));
@@ -161,7 +186,6 @@ function paintTintedSprite(cvs: HTMLCanvasElement, img: HTMLImageElement, look: 
         d[i + 1] = Math.round((gf * (1 - k) + tg * k) * 255);
         d[i + 2] = Math.round((bf * (1 - k) + tb * k) * 255);
       } else if (y < helmMaxY && (deg >= 330 || deg <= 22) && sat > 0.3 && r - b > 24) {
-        // 2. 兜の羽根飾り（髪・飾りカラー c2）
         const k = Math.min(1, (sat - 0.3) / 0.18);
         const nl = Math.max(0.06, Math.min(0.95, lum * (0.55 + 0.85 * pl)));
         const ns = Math.min(0.95, ps * 0.92);
@@ -170,7 +194,6 @@ function paintTintedSprite(cvs: HTMLCanvasElement, img: HTMLImageElement, look: 
         d[i + 1] = Math.round((gf * (1 - k) + tg * k) * 255);
         d[i + 2] = Math.round((bf * (1 - k) + tb * k) * 255);
       } else if (y < helmMaxY && sat < 0.18 && lum > 0.2) {
-        // 3. 兜の鋼鉄色（兜カラー c3 をほんのり反映）
         const ls = lum / 0.58;
         const k = 0.28;
         d[i] = Math.round((rf * (1 - k) + Math.min(1, hr * ls) * k) * 255);
@@ -185,9 +208,9 @@ function paintTintedSprite(cvs: HTMLCanvasElement, img: HTMLImageElement, look: 
 function namedTexture(id: string, spec: SpriteSpec): THREE.CanvasTexture {
   let tex = baseTextures.get(id);
   if (tex) return tex;
-  const cvs = typeof document !== 'undefined' ? document.createElement('canvas') : ({ width: 87, height: 146 } as HTMLCanvasElement);
-  cvs.width = 87;
-  cvs.height = 146;
+  const cvs = typeof document !== 'undefined' ? document.createElement('canvas') : ({ width: spec.w, height: spec.h } as HTMLCanvasElement);
+  cvs.width = spec.w;
+  cvs.height = spec.h;
   tex = pixelCanvasTexture(cvs);
   baseTextures.set(id, tex);
   loadRaw(id, spec.url, (img) => {
@@ -211,9 +234,9 @@ function madeTexture(look: Look): THREE.CanvasTexture {
   const tag = `${c1}:${c2}:${c3}`;
   let tex = tintedTextures.get(tag);
   if (tex) return tex;
-  const cvs = typeof document !== 'undefined' ? document.createElement('canvas') : ({ width: 87, height: 146 } as HTMLCanvasElement);
-  cvs.width = 87;
-  cvs.height = 146;
+  const cvs = typeof document !== 'undefined' ? document.createElement('canvas') : ({ width: MADE_SPRITE.w, height: MADE_SPRITE.h } as HTMLCanvasElement);
+  cvs.width = MADE_SPRITE.w;
+  cvs.height = MADE_SPRITE.h;
   tex = pixelCanvasTexture(cvs);
   tintedTextures.set(tag, tex);
   if (tintedTextures.size > 32) {
@@ -221,7 +244,7 @@ function madeTexture(look: Look): THREE.CanvasTexture {
     tintedTextures.get(old)?.dispose();
     tintedTextures.delete(old);
   }
-  loadRaw(MADE_KEY, MADE_SPEC.url, (img) => {
+  loadRaw(MADE_KEY, MADE_SPRITE.url, (img) => {
     paintTintedSprite(cvs, img, look);
     tex!.needsUpdate = true;
   });
@@ -248,7 +271,7 @@ const _objPos = new THREE.Vector3();
 /** ドット絵の立ち駒メッシュを生成する（3D台座グループへそのまま追加できる） */
 export function buildPixelSpriteMesh(key: string): THREE.Mesh {
   const isNamed = Object.hasOwn(PIXEL_SPRITES, key);
-  const spec = isNamed ? PIXEL_SPRITES[key]! : MADE_SPEC;
+  const spec = isNamed ? PIXEL_SPRITES[key]! : MADE_SPRITE;
   const tex = isNamed ? namedTexture(key, spec) : madeTexture(readLook(key)!);
 
   const mat = new THREE.MeshStandardMaterial({
@@ -268,10 +291,9 @@ export function buildPixelSpriteMesh(key: string): THREE.Mesh {
   mesh.customDepthMaterial = depthMat;
   mesh.castShadow = true;
   mesh.receiveShadow = false;
-  mesh.scale.set(spec.height, spec.height, 1);
+  mesh.scale.set(spec.height * (spec.w / spec.h), spec.height, 1);
   mesh.position.y = 0.005;
 
-  // カメラの水平角度へ常時正対させ、親の向き（移動方向・陣営向き）に応じて左右反転を切り替える
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
     const parent = mesh.parent;
@@ -284,7 +306,6 @@ export function buildPixelSpriteMesh(key: string): THREE.Mesh {
     const yawToCam = Math.atan2(_camPos.x - _objPos.x, _camPos.z - _objPos.z);
     mesh.rotation.y = yawToCam - parentYaw;
 
-    // 画面横方向の向き成分（右向きなら >0、左向きなら <0）
     const ce = camera.matrixWorld.elements;
     const screenX = e[8]! * ce[0]! + e[9]! * ce[1]! + e[10]! * ce[2]!;
     if (Math.abs(screenX) > 0.24) {
@@ -298,10 +319,10 @@ export function buildPixelSpriteMesh(key: string): THREE.Mesh {
   return mesh;
 }
 
-/** 起動時にドット絵スプライトを先読みする */
+/** 起動時にドット絵スプライト全種を先読みする */
 export function preloadPixelSprites(): void {
   if (typeof Image === 'undefined') return;
   for (const [id, spec] of Object.entries(PIXEL_SPRITES)) loadRaw(id, spec.url, () => {});
-  loadRaw(MADE_KEY, MADE_SPEC.url, () => {});
+  loadRaw(MADE_KEY, MADE_SPRITE.url, () => {});
 }
 preloadPixelSprites();

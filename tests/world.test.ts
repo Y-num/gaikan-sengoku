@@ -8,6 +8,7 @@ import { FOES } from '../src/saga/foes';
 import { MEDALS, medalsOf } from '../src/saga/medals';
 import { BONDS, bondsNow } from '../src/saga/bonds';
 import { NAMES, PEOPLE, PERSON } from '../src/saga/people';
+import { PIXEL_SPRITES } from '../src/three/pixelSprite';
 import { CHARACTER_ART } from '../src/three/portrait';
 import { MOD, MODS, WEAR } from '../src/saga/gear';
 import { HONORS, blank, count, peak, readMeta, settleHonors } from '../src/saga/meta';
@@ -51,11 +52,15 @@ describe('会話・石板・実績', () => {
 describe('前の版のセーブ', () => {
   it('街の記録が無くても、物語の街から始まる', () => { const g = G.newGame('tsubame'); g.chapter = 2; const old = JSON.parse(JSON.stringify(g)); for (const k of ['at', 'day', 'towns', 'goods', 'costs', 'market', 'sites', 'quests', 'posts', 'sagas', 'served', 'medals', 'bonds']) delete old[k]; const r = G.revive(old)!; expect(r.at).toBe(G.mainTale(r)!.place); expect(Object.keys(r.posts).length).toBeGreaterThan(0); expect(r.quests).toEqual([]); });
   it('こわれた値は、使える形に直す', () => { const g = G.newGame('noa'); const bad = JSON.parse(JSON.stringify(g)); Object.assign(bad, { at: 'nowhere', day: 'x', towns: { fort: 1e9, zzz: 3 }, goods: { wool: -4, fish: 2.5, x: 1 }, market: { 'fort:wool': 50, a: 1 }, sites: { 'fort:0': { lv: 99 }, no: {} }, quests: [{ id: 1 }, null], medals: { n1: ['map', 'zzz'] }, bonds: ['noa1', 'noa1', 'x'] }); const r = G.revive(bad)!; expect(TOWN[r.at]).toBeTruthy(); expect(r.goods).toEqual({ fish: 2 }); expect(r.sites['fort:0']!.lv).toBe(W.SITE_TOP); expect(r.quests).toEqual([]); expect(r.medals.n1).toEqual(['map']); expect(r.bonds).toEqual(['noa1']); expect(W.lvOf(r, 'fort')).toBe(SHOP_TOP); expect(TRUST_AT.length).toBe(5); });
-  it('名前つきの主要人物16名すべてに描き下ろし立ち絵と顔グラ切り出し座標がある', () => {
+  it('名前つきの主要人物16名すべてに描き下ろし立ち絵・顔グラとHD-2Dドット絵スプライトがある', () => {
     const portraitFiles = import.meta.glob('../src/assets/portraits/*.webp');
+    const spriteFiles = import.meta.glob('../src/assets/sprites/*.png');
     const ids = Object.keys(NAMES);
     expect(ids.length).toBeGreaterThanOrEqual(16);
-    for (const p of PEOPLE) expect(CHARACTER_ART[p.id], p.id).toBeTruthy();
+    for (const p of PEOPLE) {
+      expect(CHARACTER_ART[p.id], p.id).toBeTruthy();
+      expect(PIXEL_SPRITES[p.id], p.id).toBeTruthy();
+    }
     for (const id of ids) {
       const spec = CHARACTER_ART[id];
       expect(spec, id).toBeTruthy();
@@ -65,6 +70,13 @@ describe('前の版のセーブ', () => {
       expect(cy).toBeGreaterThan(60); expect(cy).toBeLessThan(360);
       expect(sz).toBeGreaterThan(150); expect(sz).toBeLessThan(300);
       expect(portraitFiles[`../src/assets/portraits/${id}.webp`], id).toBeTruthy();
+
+      const spr = PIXEL_SPRITES[id];
+      expect(spr, id).toBeTruthy();
+      expect(spr!.url, id).toBeTruthy();
+      expect(spr!.w).toBeGreaterThan(50); expect(spr!.h).toBeGreaterThan(90);
+      expect(spriteFiles[`../src/assets/sprites/${id}.png`], id).toBeTruthy();
     }
+    expect(spriteFiles['../src/assets/sprites/made.png']).toBeTruthy();
   });
 });
